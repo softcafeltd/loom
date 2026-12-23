@@ -41,6 +41,21 @@ pub(crate) fn loading<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a
             .size(TEXT_SM)
             .color(t.text_muted),
     );
+    if let Some(download) = &tab.download {
+        let saving = column![
+            text(download.title())
+                .size(TEXT_MD)
+                .line_height(line(LINE_MD))
+                .font(UI_FONT_MEDIUM)
+                .color(t.text),
+            text(download.amount()).size(TEXT_SM).color(t.text_muted),
+            Space::new().height(SPACE_XS),
+            hint(t, "Press", "Esc", "to cancel"),
+        ]
+        .spacing(SPACE_XS)
+        .align_x(Alignment::Center);
+        return column![bar, centered(saving)].into();
+    }
     let waiting = tab
         .sent
         .as_ref()
@@ -110,16 +125,21 @@ fn prompt<'a>(
             .line_height(line(LINE_MD))
             .font(UI_FONT_MEDIUM)
             .color(t.text),
-        row![
-            text(before).size(TEXT_SM).color(t.text_muted),
-            kbd(t, KeyCap::Text(keys), Surface::Canvas),
-            text(after).size(TEXT_SM).color(t.text_muted),
-        ]
-        .spacing(SPACE_XS + 2.0)
-        .align_y(Alignment::Center),
+        hint(t, before, keys, after),
     ]
     .spacing(SPACE_XS)
     .align_x(Alignment::Center)
+    .into()
+}
+
+fn hint<'a>(t: &'a Tokens, before: &'a str, keys: &'a str, after: &'a str) -> Element<'a, Message> {
+    row![
+        text(before).size(TEXT_SM).color(t.text_muted),
+        kbd(t, KeyCap::Text(keys), Surface::Canvas),
+        text(after).size(TEXT_SM).color(t.text_muted),
+    ]
+    .spacing(SPACE_XS + 2.0)
+    .align_y(Alignment::Center)
     .into()
 }
 

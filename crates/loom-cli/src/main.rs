@@ -115,6 +115,7 @@ fn client_options(options: &RunOptions) -> Result<ClientOptions, String> {
         }),
         cookies: None,
         pool_max_idle_per_host: None,
+        connect_timeout: None,
     })
 }
 

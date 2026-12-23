@@ -36,6 +36,7 @@ static FOCUSED_EDITOR_ID: AtomicU64 = AtomicU64::new(0);
 
 // Re-export submodules
 mod canvas_impl;
+pub use canvas_impl::preload_highlighting;
 mod clipboard;
 pub mod command;
 mod context_menu;

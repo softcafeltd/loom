@@ -62,6 +62,13 @@ pub(crate) enum AppMsg {
         update: loom_http::StreamUpdate,
     },
 
+    /// More of a response body reached its file.
+    DownloadProgress {
+        generation: u64,
+        tab_id: String,
+        progress: loom_http::Progress,
+    },
+
     /// The pre-request scripts of a send finished, off the UI thread.
     PreRequestDone {
         generation: u64,

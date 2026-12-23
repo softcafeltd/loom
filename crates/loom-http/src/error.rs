@@ -1,4 +1,6 @@
 use std::error::Error;
+use std::path::PathBuf;
+use std::time::Duration;
 
 use crate::client::ClientError;
 
@@ -35,6 +37,11 @@ pub enum SendError {
     ReadBody(reqwest::Error),
     #[error("Read body: error decoding response body: {0}")]
     Decode(std::io::Error),
+    #[error("Can't save the response to {}: {reason}", .path.display())]
+    SaveBody {
+        path: PathBuf,
+        reason: std::io::Error,
+    },
     #[error("Too many redirects (more than {})", crate::redirect::MAX_REDIRECTS)]
     TooManyRedirects,
     #[error(
@@ -65,6 +72,8 @@ pub enum ConnectError {
         address: String,
         reason: std::io::Error,
     },
+    #[error("Can't reach {address}: no connection after {} seconds", .after.as_secs())]
+    TimedOut { address: String, after: Duration },
     #[error("Invalid host {host}: {reason}")]
     InvalidHost { host: String, reason: String },
     #[error("TLS with {host} failed: {reason}")]
@@ -143,7 +152,9 @@ impl SendError {
 }
 
 fn category(e: &reqwest::Error) -> &'static str {
-    if e.is_timeout() {
+    if e.is_timeout() && e.is_connect() {
+        "Connection timed out"
+    } else if e.is_timeout() {
         "Request timed out"
     } else if e.is_connect() {
         "Connection failed"

@@ -9,6 +9,7 @@ mod capture;
 mod capture_ca;
 mod checks;
 mod cookies;
+pub(crate) mod download;
 mod envs;
 mod examples;
 mod find;
@@ -154,6 +155,7 @@ fn leaves_session_alone(message: &Message) -> bool {
                 | crate::message::AppMsg::MenuDismissed
                 | crate::message::AppMsg::TabStripScrolled { .. }
                 | crate::message::AppMsg::StreamUpdate { .. }
+                | crate::message::AppMsg::DownloadProgress { .. }
         ) | Message::Window(
             crate::message::WindowMsg::Drag
                 | crate::message::WindowMsg::DragResize(_)
@@ -167,6 +169,7 @@ fn leaves_session_alone(message: &Message) -> bool {
                 | crate::message::ResponseMsg::SentSecretsToggled
                 | crate::message::ResponseMsg::CopySentRequest
                 | crate::message::ResponseMsg::SaveBody
+                | crate::message::ResponseMsg::SaveWhole
                 | crate::message::ResponseMsg::BodySaved(_)
                 | crate::message::ResponseMsg::OpenBodyInBrowser
                 | crate::message::ResponseMsg::BodyOpened(_)

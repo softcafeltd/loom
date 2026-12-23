@@ -1,9 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use reqwest::redirect::Policy;
 use reqwest::tls::Version;
 use reqwest::{Certificate, Client, ClientBuilder, Identity, NoProxy, Proxy};
+
+/// How long a connection may take, encryption included. The timeout of a
+/// request can be much longer, and an unreachable host shouldn't use it up.
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 const USER_AGENT: &str = concat!("loom/", env!("CARGO_PKG_VERSION"));
 
@@ -39,6 +44,14 @@ pub struct ClientOptions {
     /// private one.
     pub cookies: Option<crate::CookieJar>,
     pub pool_max_idle_per_host: Option<usize>,
+    /// How long a connection may take; `None` for the usual 15 seconds.
+    pub connect_timeout: Option<Duration>,
+}
+
+impl ClientOptions {
+    pub(crate) fn connect_timeout(&self) -> Duration {
+        self.connect_timeout.unwrap_or(CONNECT_TIMEOUT)
+    }
 }
 
 /// A client certificate and its private key, each a PEM file.
@@ -155,6 +168,7 @@ fn build(
     // carry to another host.
     let mut builder = builder
         .redirect(Policy::none())
+        .connect_timeout(options.connect_timeout())
         .dns_resolver(Arc::new(crate::timing::TimedResolver))
         .connector_layer(crate::timing::TimedConnect)
         .no_gzip()

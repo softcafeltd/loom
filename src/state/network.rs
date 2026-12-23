@@ -95,6 +95,7 @@ impl NetworkSettings {
             }),
             cookies: None,
             pool_max_idle_per_host: None,
+            connect_timeout: None,
         })
     }
 }

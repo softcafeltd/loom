@@ -21,10 +21,11 @@ use crate::{
     services::http::{HttpResult, ReqwestTransport},
     state::tabs::{RequestTabState, TokenFetch},
 };
-use loom_http::{EventSink, StreamUpdate};
+use loom_http::{BodyFile, EventSink, StreamUpdate};
 
 use super::AppState;
 use super::scripting::{self, Engine};
+use super::update::download;
 
 pub(crate) fn format_body(
     tab: &mut RequestTabState,
@@ -214,15 +215,6 @@ fn send_prepared(
             return Task::none();
         }
     };
-    let (updates, received) = tokio::sync::mpsc::channel(STREAM_BACKLOG);
-    let stop = CancellationToken::new();
-    let runner = Runner::new(
-        transport.with_events(EventSink {
-            updates,
-            stop: stop.clone(),
-        }),
-        send_options(timeout, model.retry),
-    );
     let Some(tab) = state.tabs.tabs.iter().find(|t| t.id == tab_id) else {
         return Task::none();
     };
@@ -234,7 +226,28 @@ fn send_prepared(
     tab.sent_unresolved = model.unresolved(active_env.as_ref());
     let (generation, cancel) = tab.jobs.start(JobKind::Request);
     let tab_id = tab.id.clone();
-    let streamed = stream_updates(received, generation, tab_id.clone(), stop);
+    let (transport, arriving) = match &tab.download {
+        Some(download) => {
+            let (file, progress) = BodyFile::new(download.path.clone());
+            (
+                transport.with_body_file(file),
+                download::follow(progress, generation, tab_id.clone()),
+            )
+        }
+        None => {
+            let (updates, received) = tokio::sync::mpsc::channel(STREAM_BACKLOG);
+            let stop = CancellationToken::new();
+            let sink = EventSink {
+                updates,
+                stop: stop.clone(),
+            };
+            (
+                transport.with_events(sink),
+                stream_updates(received, generation, tab_id.clone(), stop),
+            )
+        }
+    };
+    let runner = Runner::new(transport, send_options(timeout, model.retry));
 
     let answered = Task::perform(
         async move {
@@ -254,7 +267,7 @@ fn send_prepared(
             None => Message::App(AppMsg::Noop),
         },
     );
-    Task::batch([answered, streamed])
+    Task::batch([answered, arriving])
 }
 
 /// Updates of an event stream waiting for the reducer; a full backlog slows

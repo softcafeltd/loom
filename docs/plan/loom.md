@@ -2,13 +2,13 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-23 · **4 / 7 phases done** · L0, L1, L2 and L4 are done and committed on `loom-foundation`, not pushed
+Last updated: 2026-12-24 · **5 / 7 phases done** · L0 to L4 are done and committed on `loom-foundation`, not pushed
 
 ## Resume here
 
-L0, L1, L2 and L4 are done and committed on branch `loom-foundation`. The owner asked on 2026-12-23 for the remaining phases in order, with one commit for each. Any push waits until the owner asks.
+L0 to L4 are done and committed on branch `loom-foundation`. The owner asked on 2026-12-23 for the remaining phases in order, with one commit for each. Any push waits until the owner asks.
 
-L3 is the next unblocked phase, then L5 and L6.
+L5 is the next unblocked phase, then L6.
 
 ## Progress dashboard
 
@@ -17,7 +17,7 @@ L3 is the next unblocked phase, then L5 and L6.
 | L0 | Clean import and baseline | DONE | all | plan approval |
 | L1 | Rebrand and identity purge | DONE | L2 to L6 | L0 |
 | L2 | Audit and cleanup | DONE | L3, L5 | L1 |
-| L3 | Performance | NOT STARTED | L6 | L2 |
+| L3 | Performance | DONE | L6 | L2 |
 | L4 | "Dye house" signature look | DONE | L6 | L1, G2 |
 | L5 | GraphQL explorer, import and export | NOT STARTED | L6 | L2 |
 | L6 | Release readiness | NOT STARTED | release | L3, L4, L5 |
@@ -88,6 +88,9 @@ Measured on Windows 11 with Rust 1.100.1 and debug builds. macOS and Linux have 
 | 16 | Interface typeface is Atkinson Hyperlegible Next, bundled in three weights | You approved it with the mockups. It keeps similar letters and digits apart, and its licence (OFL 1.1) allows bundling | AGREED |
 | 17 | No icon rail: text tabs for Collections, History and Environments, labelled rows for the tools | You approved it with the mockups. Every panel stays one click away and has a name | AGREED |
 | 18 | PUT and PATCH have their own colours, and Send has a deeper fill in Loom Dark | You approved it with the mockups. White text on Send stays readable | AGREED |
+| 19 | Release builds use `opt-level = 3` | Actions are about a third faster than with `z` or more, and the build takes as long. The app grows by about 16 MB. Figures are in `docs/PERFORMANCE.md` | AGREED |
+| 20 | Connecting has its own limit of 15 seconds, which is not a setting. Idle connections keep the defaults of the HTTP library | A dead address fails early even when the request may take minutes. A limit for the whole request exists already, so a second setting would only confuse | AGREED |
+| 21 | Where a body is saved is a property of the transport, beside the event sink, not of `SendOptions` | `SendOptions` belongs to `loom-core`, which does no I/O. A run or a script can then never write a file by accident | AGREED |
 
 **Approaches considered.** *Import then transform* (chosen) keeps about 70k lines of tested behaviour. *Clean-room rewrite* would remove the MIT notice, but discards that work. *Import with git history* keeps the old name in every past commit.
 
@@ -200,14 +203,14 @@ Run on 2026-12-23 on Windows 11 with debug builds. macOS and Linux have not been
 | 172 screenshots against L4 | 164 identical. The other 8 differ only in a relative time and in the position of the moving shuttle |
 
 # Phase L3: Performance
-Status: NOT STARTED · Blocks: L6 · Depends on: L2 · Est: medium
+Status: DONE · Blocks: L6 · Depends on: L2 · Est: medium
 
-- [ ] L3.1 Extend the existing harness (`src/app/boot/bench.rs`): release binary size, cold start, idle memory, 1/10/100 MB responses, typing in a large JSON body, 5,000-request sidebar.
-- [ ] L3.2 Compare `opt-level` 3, `s` and `z` on speed, size and build time, then choose. Keep LTO, strip, one codegen unit and `panic = "abort"`.
-- [ ] L3.3 Stream full responses to a file, so bodies over 10 MB can be saved whole while the viewer shows the first part. Cancelling removes the partial file.
-- [ ] L3.4 Add a separate connect timeout and review idle-pool settings. Whole-request deadline and cancellation already exist.
-- [ ] L3.5 Move highlighting and font setup off the UI thread if measurements show blocked frames.
-- [ ] L3.6 Remove clones on hot paths only, starting with `state/tabs.rs` (108), `update/runner.rs` (79) and `update/request.rs` (64).
+- [x] L3.1 Extend the existing harness (`src/app/boot/bench.rs`): release binary size, cold start, idle memory, 1/10/100 MB responses, typing in a large JSON body, 5,000-request sidebar.
+- [x] L3.2 Compare `opt-level` 3, `s` and `z` on speed, size and build time, then choose. Keep LTO, strip, one codegen unit and `panic = "abort"`.
+- [x] L3.3 Stream full responses to a file, so bodies over 10 MB can be saved whole while the viewer shows the first part. Cancelling removes the partial file.
+- [x] L3.4 Add a separate connect timeout and review idle-pool settings. Whole-request deadline and cancellation already exist.
+- [x] L3.5 Move highlighting and font setup off the UI thread if measurements show blocked frames. Loading the syntax definitions blocked one frame, so it moved to a thread of its own. Highlighting itself is already limited to 8 ms a frame, and fonts are set up before the window opens.
+- [x] L3.6 Remove clones on hot paths only, starting with `state/tabs.rs` (108), `update/runner.rs` (79) and `update/request.rs` (64).
 
 ## 1. Backend Architecture
 `SendOptions` gains a connect timeout and an optional body destination; `loom-http/src/response.rs` writes chunks to it.
@@ -217,8 +220,20 @@ None.
 Save-full-response action with progress and cancel.
 
 **Exit criteria**
-- [ ] Before and after figures recorded in `docs/PERFORMANCE.md`; no benchmark regresses.
-- [ ] 100 MB response: no frame over 32 ms and memory stays bounded.
+- [x] Before and after figures recorded in `docs/PERFORMANCE.md`; no benchmark regresses.
+- [x] 100 MB response: no frame over 32 ms and memory stays bounded.
+
+### Results of L3
+
+| Check | Result |
+|---|---|
+| Tests, default features | 1,715 passed, 0 failed, 20 ignored (benchmarks and screenshots) |
+| Tests, `--no-default-features`, app and `loom-cli` | 696 passed, 0 failed, 19 ignored |
+| Before and after | `docs/PERFORMANCE.md` |
+| Longest frame while a 100 MB response arrives and is shown | 11.9 ms; 23.5 ms before |
+| Screenshots against L2 | 168 of 172 identical, 8 new; the other 4 differ only in the moving shuttle |
+
+The benchmark used to draw the editor without telling it its height, which no real frame does, and so reported frames of 800 ms that the app never had. Frames in the benchmark now follow the same steps as in the app, and the "before" programs were measured again.
 
 # Phase L4: "Dye house" signature look
 Status: DONE · Blocks: L6 · Depends on: L1, G2 · Est: large
@@ -347,13 +362,13 @@ Run after every phase and report failures as they are. Build tests once, then ru
 
 | Claim | How | Status |
 |---|---|---|
-| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1, L2 and L4 |
-| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1, L2 and L4 |
-| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | DONE for L2: no warnings in any package |
-| Dependencies and licences | `cargo deny check` | DONE for L1, L2 and L4 |
-| No old name | G1 search | DONE for L1 and L2 (source) |
+| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1 to L4 |
+| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1 to L4 |
+| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | DONE for L2 to L4: no warnings in any package |
+| Dependencies and licences | `cargo deny check` | DONE for L1 to L4 |
+| No old name | G1 search | DONE for L1 to L4 (source) |
 | Company links open only on click; licences view shows the MIT notice | app tests and smoke check | DONE for L1: app tests and rendered screens pass, both links clicked by hand on 2026-12-23 |
-| No hidden traffic | `tests/offline_guard.rs` | DONE for L1, L2 and L4 (source and dependency check only) |
+| No hidden traffic | `tests/offline_guard.rs` | DONE for L1 to L4 (source and dependency check only) |
 
 **Manual smoke checklist** (release build, empty data directory)
 - [ ] First launch creates `com.softcafesolution.loom/loom.db`; a second window opens read-only.
@@ -368,4 +383,4 @@ Run after every phase and report failures as they are. Build tests once, then ru
 
 ## Critical files
 
-Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request/`, `src/state/tabs/`, `src/ui/theme.rs`, `src/ui/fonts.rs`, `src/ui/start/`, `src/ui/sidebar/nav/`, `src/ui/components/shuttle/`, `src/ui/widgets/key_target.rs`, `src/gallery.rs`, `assets/brand/`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/migrations/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,response,transport}.rs`, `crates/loom-formats/src/import/{registry,swagger}.rs`, `crates/loom-formats/src/import/postman/`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`.
+Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request/`, `src/state/tabs/`, `src/ui/theme.rs`, `src/ui/fonts.rs`, `src/ui/start/`, `src/ui/sidebar/nav/`, `src/ui/components/shuttle/`, `src/ui/widgets/key_target.rs`, `src/gallery.rs`, `assets/brand/`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/migrations/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,download,response,transport}.rs`, `src/app/update/download.rs`, `src/app/boot/bench.rs`, `scripts/measure.ps1`, `docs/PERFORMANCE.md`, `crates/loom-formats/src/import/{registry,swagger}.rs`, `crates/loom-formats/src/import/postman/`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`.

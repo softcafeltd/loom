@@ -74,27 +74,56 @@ pub(crate) fn headers(response: &reqwest::Response) -> Headers {
 /// it. Reading stops just past the limit, so a small body that decodes to
 /// gigabytes is never held whole. The headers are kept as received.
 pub(crate) async fn read(response: reqwest::Response, limit: usize) -> Result<Response, SendError> {
-    let status = response.status();
-    let headers = headers(&response);
+    let mut out = without_body(&response);
     let (mut body, size) = match Encoding::of(response.headers()) {
         None => read_plain(response, limit).await?,
         Some(encoding) => read_decoded(response, encoding, limit).await?,
     };
     body.truncate(limit);
     body.shrink_to_fit();
-    Ok(Response {
+    out.body = body;
+    out.truncated = size.decoded > limit;
+    out.size = size;
+    Ok(out)
+}
+
+pub(crate) fn without_body(response: &reqwest::Response) -> Response {
+    let status = response.status();
+    Response {
         status: status.as_u16(),
         reason: status.canonical_reason().unwrap_or_default().to_owned(),
-        headers,
-        body,
-        truncated: size.decoded > limit,
-        size,
+        headers: headers(response),
+        body: Vec::new(),
+        truncated: false,
+        size: BodySize::default(),
         redirects: Vec::new(),
         sent: None,
         attempts: 1,
         timings: None,
         grpc: None,
-    })
+    }
+}
+
+/// The body as it arrives, adding the size of each piece to `wire`.
+pub(crate) fn counted(
+    response: reqwest::Response,
+    wire: &AtomicUsize,
+) -> impl AsyncBufRead + Send + '_ {
+    StreamReader::new(
+        response
+            .bytes_stream()
+            .inspect_ok(|chunk| {
+                wire.fetch_add(chunk.len(), Ordering::Relaxed);
+            })
+            .map_err(io::Error::other),
+    )
+}
+
+pub(crate) fn unreadable(e: io::Error) -> SendError {
+    match e.downcast::<reqwest::Error>() {
+        Ok(e) => SendError::ReadBody(e),
+        Err(e) => SendError::Decode(e),
+    }
 }
 
 async fn read_plain(
@@ -124,15 +153,8 @@ async fn read_decoded(
     limit: usize,
 ) -> Result<(Vec<u8>, BodySize), SendError> {
     let wire = AtomicUsize::new(0);
-    let input = StreamReader::new(
-        response
-            .bytes_stream()
-            .inspect_ok(|chunk| {
-                wire.fetch_add(chunk.len(), Ordering::Relaxed);
-            })
-            .map_err(io::Error::other),
-    );
     let mut body = Vec::new();
+    let input = counted(response, &wire);
     let decoded = drain(encoding.decoder(input), limit, &mut body).await;
     let wire = wire.into_inner();
     match decoded {
@@ -140,13 +162,8 @@ async fn read_decoded(
         // A HEAD or 304 response is labelled with the encoding but has no
         // body to decode.
         Err(_) if wire == 0 => body.clear(),
-        Err(e) => {
-            return Err(match e.downcast::<reqwest::Error>() {
-                Ok(e) => SendError::ReadBody(e),
-                Err(e) => SendError::Decode(e),
-            });
-        }
-    };
+        Err(e) => return Err(unreadable(e)),
+    }
     let size = BodySize {
         wire,
         decoded: body.len(),

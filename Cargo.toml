@@ -201,7 +201,7 @@ iced_runtime = "0.14"
 zip.workspace = true
 
 [profile.release]
-opt-level = 'z'
+opt-level = 3
 strip = true
 lto = true
 codegen-units = 1

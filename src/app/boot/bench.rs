@@ -6,10 +6,11 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt as _;
+use iced::advanced::clipboard;
 use iced::advanced::graphics::text::font_system;
 use iced::advanced::renderer::{Headless, Style};
 use iced::advanced::text::{self, Paragraph as _};
-use iced::{Color, Pixels, Size, Task, alignment, mouse};
+use iced::{Color, Event, Pixels, Size, Task, alignment, mouse, window};
 use iced_runtime::Action;
 use iced_runtime::user_interface::{Cache, UserInterface};
 
@@ -29,11 +30,15 @@ use crate::state::tabs::{RequestTabState, TabManager, TabSnapshot};
 use crate::test_support::bench_data;
 use crate::ui::theme::{MONO, TEXT_MD, UI_FONT};
 
+mod responses;
+
+/// How often the app lets widgets answer a redraw before it draws.
+const REDRAW_PASSES: usize = 3;
 const VIEWPORT: Size = Size::new(1280.0, 800.0);
 const CHILD: &str = "LOOM_BENCH_CHILD";
 const SYNTH_TABS: usize = 50;
 const SYNTH_FOLDERS: usize = 30;
-const SYNTH_REQUESTS: usize = 2000;
+const SYNTH_REQUESTS: usize = 5000;
 const LARGE_BODY: usize = 5 * 1024 * 1024;
 const LARGE_RESPONSE: usize = 10 * 1024 * 1024;
 
@@ -171,18 +176,48 @@ impl Frames {
         }
     }
 
-    fn frame(&mut self, scenario: &str, label: &str, state: &AppState) -> Frame {
+    fn interface<'a>(
+        &mut self,
+        state: &'a AppState,
+    ) -> UserInterface<'a, Message, iced::Theme, iced::Renderer> {
+        UserInterface::build(
+            crate::ui::layout::view(state),
+            VIEWPORT,
+            self.cache.take().unwrap_or_default(),
+            &mut self.renderer,
+        )
+    }
+
+    /// One redraw as the app does it: widgets hear of the redraw first, and
+    /// what they answer (an editor learns the height it is shown at this way)
+    /// is applied before anything is drawn.
+    fn frame(&mut self, scenario: &str, label: &str, state: &mut AppState) -> Frame {
         let theme = crate::ui::theme::Palette::iced_theme();
         let style = Style {
             text_color: state.tokens().text,
         };
         let start = Instant::now();
-        let mut ui = UserInterface::build(
-            crate::ui::layout::view(state),
-            VIEWPORT,
-            self.cache.take().unwrap_or_default(),
-            &mut self.renderer,
-        );
+        for _ in 0..REDRAW_PASSES {
+            let mut answers = Vec::new();
+            let mut ui = self.interface(state);
+            let _ = ui.update(
+                &[Event::Window(
+                    window::Event::RedrawRequested(Instant::now()),
+                )],
+                mouse::Cursor::Unavailable,
+                &mut self.renderer,
+                &mut clipboard::Null,
+                &mut answers,
+            );
+            self.cache = Some(ui.into_cache());
+            if answers.is_empty() {
+                break;
+            }
+            for answer in answers {
+                let _ = send(state, answer);
+            }
+        }
+        let mut ui = self.interface(state);
         let layout = start.elapsed();
         ui.draw(
             &mut self.renderer,
@@ -303,7 +338,7 @@ fn snapshot_of(req: &SavedRequest) -> TabSnapshot {
     (&RequestTabState::from_saved(req)).into()
 }
 
-/// Adds 2,000 requests in 30 folders and a 50-tab session (one tab holds a
+/// Adds 5,000 requests in 30 folders and a 50-tab session (one tab holds a
 /// 5 MB body) to the profile in `dir`.
 fn make_synthetic(dir: &Path) -> String {
     let conn = storage::open(dir).unwrap();
@@ -397,7 +432,7 @@ fn startup_as_app() {
     let executor = timed(s, "tokio runtime (iced executor)", || {
         <iced::executor::Default as iced::Executor>::new().unwrap()
     });
-    let state = timed(
+    let mut state = timed(
         s,
         "boot::load (cold: font system starts in the first editor)",
         || super::load(scratch.path()),
@@ -420,22 +455,21 @@ fn startup_as_app() {
     });
     timed(s, "compositor font registration (4 fonts)", load_fonts);
     let mut frames = Frames::new();
-    let first = frames.frame(s, "first frame", &state);
+    let first = frames.frame(s, "first frame", &mut state);
     report(
         s,
         "process start to first frame, CPU stages (no window/wgpu)",
         process.elapsed() - first.render,
     );
-    frames.frame(s, "second frame", &state);
-    let mut state = state;
+    frames.frame(s, "second frame", &mut state);
     let active = state.tabs.active;
     state.tabs.tabs[active].active_request_tab = RequestTab::Body;
     frames.frame(
         s,
         "first frame with a code editor on screen (syntect loads)",
-        &state,
+        &mut state,
     );
-    frames.frame(s, "next frame", &state);
+    frames.frame(s, "next frame", &mut state);
     drop(executor);
 }
 
@@ -619,7 +653,7 @@ fn bench_shutdown() {
 
 // ── Everyday actions ──────────────────────────────────────────────────────────
 
-/// Update plus the frame iced draws after it, on a 50-tab, 2,000-request profile.
+/// Update plus the frame iced draws after it, on a 50-tab, 5,000-request profile.
 #[test]
 #[ignore = "bench: everyday actions on a copy of LOOM_BENCH_DATA"]
 #[expect(clippy::too_many_lines, reason = "one scenario, checked step by step")]
@@ -633,7 +667,7 @@ fn bench_everyday() {
     let synth_id = make_synthetic(&dir);
     let mut state = super::load(dir.clone());
     let mut frames = Frames::new();
-    frames.frame("warm-up", "first frame", &state);
+    frames.frame("warm-up", "first frame", &mut state);
 
     let s = "switch tab";
     for (label, i) in [
@@ -645,8 +679,8 @@ fn bench_everyday() {
         let _ = timed(s, &format!("{label}: update"), || {
             send(&mut state, Message::Request(RequestMsg::SwitchTab(i)))
         });
-        frames.frame(s, &format!("{label}: frame"), &state);
-        frames.frame(s, &format!("{label}: next frame"), &state);
+        frames.frame(s, &format!("{label}: frame"), &mut state);
+        frames.frame(s, &format!("{label}: next frame"), &mut state);
     }
     timed(s, "of which persist_session (50 tabs, 5 MB body)", || {
         crate::app::session::persist_session(&mut state);
@@ -654,20 +688,20 @@ fn bench_everyday() {
 
     let s = "type in URL bar";
     let _ = send(&mut state, Message::Request(RequestMsg::SwitchTab(10)));
-    frames.frame(s, "settle", &state);
+    frames.frame(s, "settle", &mut state);
     for c in ['/', 'x', 'y'] {
         let action =
             iced::widget::text_editor::Action::Edit(iced::widget::text_editor::Edit::Insert(c));
         let _ = timed(s, &format!("'{c}': update"), || {
             send(&mut state, Message::Request(RequestMsg::UrlEdited(action)))
         });
-        frames.frame(s, &format!("'{c}': frame"), &state);
+        frames.frame(s, &format!("'{c}': frame"), &mut state);
     }
 
     let s = "type in 5 MB body";
     let _ = send(&mut state, Message::Request(RequestMsg::SwitchTab(0)));
-    frames.frame(s, "open the body (first wrap pass)", &state);
-    frames.frame(s, "settle", &state);
+    frames.frame(s, "open the body (first wrap pass)", &mut state);
+    frames.frame(s, "settle", &mut state);
     for c in ['a', 'b', 'c'] {
         let _ = timed(s, &format!("'{c}': update"), || {
             send(
@@ -677,7 +711,7 @@ fn bench_everyday() {
                 )),
             )
         });
-        frames.frame(s, &format!("'{c}': frame"), &state);
+        frames.frame(s, &format!("'{c}': frame"), &mut state);
     }
     note(
         s,
@@ -694,11 +728,11 @@ fn bench_everyday() {
         &mut state,
         Message::Request(RequestMsg::FormatBody),
     );
-    frames.frame(s, "frame", &state);
+    frames.frame(s, "frame", &mut state);
 
     let s = "send + 10 MB response";
     let _ = send(&mut state, Message::Request(RequestMsg::SwitchTab(10)));
-    frames.frame(s, "settle", &state);
+    frames.frame(s, "settle", &mut state);
     let task = timed(s, "Send: update (until the request leaves)", || {
         send(&mut state, Message::Request(RequestMsg::Send))
     });
@@ -708,7 +742,7 @@ fn bench_everyday() {
     tab.is_loading = true;
     let request = tab.to_request();
     let tab_id = tab.id.clone();
-    frames.frame(s, "loading frame", &state);
+    frames.frame(s, "loading frame", &mut state);
     let body = json_array(LARGE_RESPONSE, false);
     let response = HttpResponse {
         status: 200,
@@ -734,12 +768,12 @@ fn bench_everyday() {
             result: Box::new(result),
         }),
     );
-    frames.frame(s, "viewer first page: frame", &state);
-    frames.frame(s, "viewer first page: next frame", &state);
+    frames.frame(s, "viewer first page: frame", &mut state);
+    frames.frame(s, "viewer first page: next frame", &mut state);
     let _ = timed(s, "page 2: update", || {
         send(&mut state, Message::Response(ResponseMsg::ViewerPageNext))
     });
-    frames.frame(s, "page 2: frame", &state);
+    frames.frame(s, "page 2: frame", &mut state);
 
     let s = "search in 10 MB response";
     let _ = send(&mut state, Message::Response(ResponseMsg::SearchOpen));
@@ -750,7 +784,7 @@ fn bench_everyday() {
                 Message::Response(ResponseMsg::SearchQueryChanged(query.to_owned())),
             )
         });
-        frames.frame(s, &format!("'{query}': frame"), &state);
+        frames.frame(s, &format!("'{query}': frame"), &mut state);
     }
     let _ = send(&mut state, Message::Response(ResponseMsg::SearchClose));
 
@@ -758,7 +792,7 @@ fn bench_everyday() {
     let _ = timed(s, "open: update", || {
         send(&mut state, Message::Palette(PaletteMsg::Open))
     });
-    frames.frame(s, "open: frame", &state);
+    frames.frame(s, "open: frame", &mut state);
     for query in ["r", "re", "req", "request 19"] {
         let _ = timed(s, &format!("'{query}': update"), || {
             send(
@@ -766,7 +800,7 @@ fn bench_everyday() {
                 Message::Palette(PaletteMsg::QueryChanged(query.to_owned())),
             )
         });
-        frames.frame(s, &format!("'{query}': frame"), &state);
+        frames.frame(s, &format!("'{query}': frame"), &mut state);
     }
     let _ = send(&mut state, Message::Palette(PaletteMsg::Close));
 
@@ -779,12 +813,12 @@ fn bench_everyday() {
             )),
         )
     });
-    frames.frame(s, "open: frame", &state);
-    frames.frame(s, "open: next frame", &state);
+    frames.frame(s, "open: frame", &mut state);
+    frames.frame(s, "open: next frame", &mut state);
     let _ = timed(s, "close: update", || {
         send(&mut state, Message::Settings(SettingsMsg::Closed))
     });
-    frames.frame(s, "close: frame", &state);
+    frames.frame(s, "close: frame", &mut state);
 
     let s = "sidebar tree";
     let click = |state: &mut AppState, id: &str| {
@@ -795,24 +829,24 @@ fn bench_everyday() {
         let _ = send(state, Message::Sidebar(SidebarMsg::ItemDragEnd));
     };
     state.sidebar.expanded.remove(&synth_id);
-    frames.frame(s, "settle", &state);
+    frames.frame(s, "settle", &mut state);
     timed(s, "expand the 30-folder collection: update", || {
         click(&mut state, &synth_id);
     });
-    frames.frame(s, "expand the 30-folder collection: frame", &state);
-    timed(s, "expand all 30 folders (2,000 rows): update", || {
+    frames.frame(s, "expand the 30-folder collection: frame", &mut state);
+    timed(s, "expand all 30 folders (5,000 rows): update", || {
         for f in 0..SYNTH_FOLDERS {
             click(&mut state, &format!("folder-{f}"));
         }
     });
-    frames.frame(s, "2,000 rows visible: frame", &state);
-    frames.frame(s, "2,000 rows visible: next frame", &state);
+    frames.frame(s, "5,000 rows visible: frame", &mut state);
+    frames.frame(s, "5,000 rows visible: next frame", &mut state);
     timed(s, "collapse the collection: update", || {
         click(&mut state, &synth_id);
     });
-    frames.frame(s, "collapse the collection: frame", &state);
+    frames.frame(s, "collapse the collection: frame", &mut state);
 
-    let s = "import Postman (2,000 requests)";
+    let s = "import Postman (5,000 requests)";
     let postman = postman_collection();
     note(s, &format!("file {} bytes", postman.len()));
     let outcome = timed(s, "parse (off the UI thread)", || {
@@ -828,7 +862,7 @@ fn bench_everyday() {
             )
         },
     );
-    frames.frame(s, "frame", &state);
+    frames.frame(s, "frame", &mut state);
 
     let s = "idle";
     crate::app::session::persist_session(&mut state);

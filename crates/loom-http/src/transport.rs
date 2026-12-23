@@ -9,6 +9,7 @@ use loom_core::secrets::CREDENTIAL_HEADERS;
 use reqwest::header::{AUTHORIZATION, HeaderValue, WWW_AUTHENTICATE};
 use reqwest::{Client, Request, StatusCode};
 
+use crate::download::{self, BodyFile};
 use crate::error::{GrpcError, SendError};
 use crate::events::{self, EventSink};
 use crate::grpc::GrpcClient;
@@ -21,6 +22,7 @@ use crate::{digest, redirect, request, response, sigv4, timing};
 pub struct ReqwestTransport {
     client: Client,
     events: Option<EventSink>,
+    body_file: Option<BodyFile>,
     grpc: Option<GrpcClient>,
 }
 
@@ -29,6 +31,7 @@ impl ReqwestTransport {
         Self {
             client,
             events: None,
+            body_file: None,
             grpc: None,
         }
     }
@@ -40,6 +43,17 @@ impl ReqwestTransport {
     pub fn with_events(self, sink: EventSink) -> Self {
         Self {
             events: Some(sink),
+            ..self
+        }
+    }
+
+    /// Writes the whole body of the response to `file`. The timeout then
+    /// covers the wait for the response, and after that each wait for more
+    /// of the body.
+    #[must_use]
+    pub fn with_body_file(self, file: BodyFile) -> Self {
+        Self {
+            body_file: Some(file),
             ..self
         }
     }
@@ -130,7 +144,13 @@ async fn exchange(
     options: &SendOptions,
     sent: &mut Option<SentRequest>,
 ) -> Result<Response, SendError> {
-    let ReqwestTransport { client, events, .. } = transport;
+    let ReqwestTransport {
+        client,
+        events,
+        body_file,
+        ..
+    } = transport;
+    let body_may_outlast_deadline = events.is_some() || body_file.is_some();
     let deadline = Instant::now() + options.timeout;
     let body_summary = request.body.sent_summary(SENT_BODY_PREVIEW);
     let api_key_header = match &request.auth {
@@ -147,24 +167,7 @@ async fn exchange(
         request: mut next,
         has_payload,
     } = request::build(client, request)?;
-    if let Auth::AwsSigV4 {
-        access_key,
-        secret_key,
-        session_token,
-        region,
-        service,
-    } = &auth
-    {
-        let credentials = sigv4::Credentials {
-            access_key,
-            secret_key,
-            session_token,
-            region,
-            service,
-        };
-        let now = loom_core::time::now_millis().div_euclid(1000);
-        sigv4::sign(&credentials, &mut next, now)?;
-    }
+    sign_aws(&auth, &mut next)?;
     let mut redirects = Vec::new();
     let mut answered_challenge = false;
     let mut dns = None;
@@ -173,15 +176,16 @@ async fn exchange(
         // A streamed body (a multipart upload) can't be sent twice, so its
         // redirect is returned rather than followed.
         let again = next.try_clone();
-        if events.is_none() {
+        if !body_may_outlast_deadline {
             *next.timeout_mut() = Some(deadline.saturating_duration_since(Instant::now()));
         }
         *sent = Some(snapshot(&next, &body_summary, api_key_header.as_deref()));
         let host = next.url().host_str().map(str::to_owned);
         let hop_started = Instant::now();
-        let response = match events {
-            Some(_) => within(deadline, client.execute(next)).await?,
-            None => client.execute(next).await,
+        let response = if body_may_outlast_deadline {
+            within(deadline, client.execute(next)).await?
+        } else {
+            client.execute(next).await
         }
         .map_err(SendError::Transport)?;
         let ttfb = hop_started.elapsed();
@@ -207,7 +211,10 @@ async fn exchange(
         let Some((again, to)) = followed else {
             let download_started = Instant::now();
             let limit = options.body_limit;
-            let mut out = read_body(response, events.as_ref(), limit, deadline).await?;
+            let mut out = match body_file {
+                Some(file) => download::read(response, limit, file, options.timeout).await?,
+                None => read_body(response, events.as_ref(), limit, deadline).await?,
+            };
             out.redirects = redirects;
             out.timings = Some(Timings {
                 dns_us: dns.map(micros),
@@ -226,6 +233,28 @@ async fn exchange(
         });
         next = redirect::follow(again, response.status(), to, has_payload)?;
     }
+}
+
+fn sign_aws(auth: &Auth<String>, request: &mut Request) -> Result<(), SendError> {
+    let Auth::AwsSigV4 {
+        access_key,
+        secret_key,
+        session_token,
+        region,
+        service,
+    } = auth
+    else {
+        return Ok(());
+    };
+    let credentials = sigv4::Credentials {
+        access_key,
+        secret_key,
+        session_token,
+        region,
+        service,
+    };
+    let now = loom_core::time::now_millis().div_euclid(1000);
+    sigv4::sign(&credentials, request, now)
 }
 
 async fn read_body(

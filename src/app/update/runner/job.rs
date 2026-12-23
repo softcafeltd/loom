@@ -9,7 +9,9 @@ use loom_core::domain::collection::{Collection, SavedRequest};
 use loom_core::domain::group::Group;
 use loom_core::domain::model::Scripts;
 use loom_core::run::{Runner, SendOptions};
+use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc::UnboundedSender;
@@ -19,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 pub(super) struct Listed {
     pub(super) index: usize,
     pub(super) row: Option<usize>,
-    pub(super) request: SavedRequest,
+    pub(super) request: Arc<SavedRequest>,
 }
 
 /// What a run needs, copied out of the app so the worker owns it.
@@ -105,19 +107,26 @@ fn listed_requests(state: &AppState, collection_id: &str, indices: &[usize]) -> 
     let Some(runner) = state.runner.as_ref() else {
         return Vec::new();
     };
-    let saved = state
+    let wanted: HashSet<&str> = indices
+        .iter()
+        .filter_map(|&index| Some(runner.items.get(index)?.request_id.as_str()))
+        .collect();
+    let saved: HashMap<&str, Arc<SavedRequest>> = state
         .requests
         .get(collection_id)
-        .map_or(&[][..], Vec::as_slice);
+        .into_iter()
+        .flatten()
+        .filter(|request| wanted.contains(request.id.as_str()))
+        .map(|request| (request.id.as_str(), Arc::new(request.clone())))
+        .collect();
     indices
         .iter()
         .filter_map(|&index| {
             let item = runner.items.get(index)?;
-            let request = saved.iter().find(|r| r.id == item.request_id)?;
             Some(Listed {
                 index,
                 row: item.iteration,
-                request: request.clone(),
+                request: Arc::clone(saved.get(item.request_id.as_str())?),
             })
         })
         .collect()
@@ -195,7 +204,7 @@ fn work(mut job: Job, out: &UnboundedSender<RunnerMsg>) {
     }
     let _ = out.send(RunnerMsg::Finished {
         generation: job.generation,
-        changes: Box::new(changes(&job)),
+        changes: Box::new(changes(job)),
     });
 }
 
@@ -316,13 +325,13 @@ fn pause(job: &Job, runtime: &Runtime) {
     });
 }
 
-pub(super) fn changes(job: &Job) -> RunChanges {
+pub(super) fn changes(mut job: Job) -> RunChanges {
     RunChanges {
-        env: job.batch.env.clone(),
-        globals: job.batch.globals.clone(),
-        collection_vars: job.batch.collection_vars.get(&job.collection.id).cloned(),
-        note: job.note.clone(),
-        recorded: job.batch.recorded.clone(),
+        env: job.batch.env,
+        globals: job.batch.globals,
+        collection_vars: job.batch.collection_vars.remove(&job.collection.id),
+        note: job.note,
+        recorded: job.batch.recorded,
     }
 }
 

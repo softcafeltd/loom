@@ -2,6 +2,7 @@ pub(crate) mod about;
 pub(crate) mod capture;
 pub(crate) mod comparison;
 pub(crate) mod cookies;
+pub(crate) mod download;
 pub(crate) mod env_tools;
 pub(crate) mod export;
 pub(crate) mod find;

@@ -20,6 +20,10 @@ pub(super) fn handle(state: &mut AppState, msg: ResponseMsg) -> Task<Message> {
         }
         ResponseMsg::CopyBody => return copy_body(state),
         ResponseMsg::SaveBody => return save_body(state),
+        ResponseMsg::SaveWhole => return super::download::pick_file(state),
+        ResponseMsg::SaveWholeTo { tab_id, path } => {
+            return super::download::start(state, &tab_id, path);
+        }
         ResponseMsg::BodySaved(Ok(path)) => {
             state.status_message = Some(format!("Response saved to {path}"));
         }
@@ -166,7 +170,7 @@ fn save_body(state: &mut AppState) -> Task<Message> {
     };
     let Some(bytes) = data else {
         state.status_message = Some(
-            "This response was too large to keep in memory, so it can't be saved here.".to_owned(),
+            "Loom kept only the start of this response. Use \"Send again and save\" to get all of it.".to_owned(),
         );
         return Task::none();
     };
@@ -514,7 +518,7 @@ fn select_in_viewer(
 /// Best-effort default filename for saving a binary response. Prefers the
 /// server's `Content-Disposition` filename, then picks an extension from the
 /// content type, so a PDF saves as `response.pdf` rather than `response.bin`.
-fn suggested_file_name(resp: &HttpResponse) -> String {
+pub(super) fn suggested_file_name(resp: &HttpResponse) -> String {
     if let Some(disposition) = header(resp, "content-disposition")
         && let Some(name) = filename_from_disposition(disposition)
     {
@@ -600,7 +604,10 @@ mod body_search_tests {
         let body = format!(
             "[\n{filler}  {{\"€\": \"Needle one\"}},\n{filler}{filler}  {{\"€\": \"needle two\"}}\n]"
         );
-        state.tabs.active_tab_mut().set_viewer_content(&body, true);
+        state
+            .tabs
+            .active_tab_mut()
+            .set_viewer_content(body.as_str(), true);
         assert!(state.tabs.active_tab().viewer_page_count() >= 3);
         (state, dir, body)
     }

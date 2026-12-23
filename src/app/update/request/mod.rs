@@ -51,10 +51,11 @@ fn send(state: &mut AppState) -> Task<Message> {
     }
     let tab_id = state.tabs.active_tab().id.clone();
     state.protection.forget_confirmation(&tab_id);
+    state.tabs.active_tab_mut().download = None;
     ask_or_send(state)
 }
 
-pub(super) fn ask_or_send(state: &mut AppState) -> Task<Message> {
+pub(in crate::app::update) fn ask_or_send(state: &mut AppState) -> Task<Message> {
     let tab = state.tabs.active_tab();
     if tab.url.trim().is_empty() {
         return Task::none();
@@ -417,6 +418,7 @@ fn abort(tab: &mut RequestTabState) {
     } else {
         tab.jobs.cancel(JobKind::Request);
         tab.is_loading = false;
+        tab.download = None;
     }
 }
 

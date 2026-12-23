@@ -3,7 +3,7 @@ use super::make_code_editor;
 use super::page_starts;
 
 impl RequestTabState {
-    pub(crate) fn set_viewer_content(&mut self, text: &str, is_json: bool) {
+    pub(crate) fn set_viewer_content(&mut self, text: impl Into<String>, is_json: bool) {
         // Very large bodies must not go into the editor verbatim.
         //
         // The editor keeps one `VisualLine` per wrapped segment and sizes its
@@ -14,7 +14,7 @@ impl RequestTabState {
         // text is kept in `viewer_full` and the editor holds one page at a
         // time; page navigation (not a bigger limit) is what makes the whole
         // body inspectable.
-        text.clone_into(&mut self.viewer_full);
+        self.viewer_full = text.into();
         self.viewer_full_is_json = is_json;
         self.viewer_page_starts = page_starts(&self.viewer_full);
         self.viewer_page = 0;
@@ -152,7 +152,7 @@ mod viewer_page_tests {
         assert_eq!(tab.response_editor.content(), "small");
 
         let huge = "y".repeat(VIEWER_PAGE_BYTES + 1_000);
-        tab.set_viewer_content(&huge, false);
+        tab.set_viewer_content(huge.as_str(), false);
         assert_eq!(tab.viewer_page_count(), 2);
         assert_eq!(tab.response_truncated_bytes, Some(huge.len()));
         // The editor must hold only the current page, not the whole body.

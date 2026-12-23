@@ -9,6 +9,7 @@ mod client;
 mod connect;
 mod cookies;
 mod digest;
+mod download;
 mod error;
 mod events;
 mod fetch;
@@ -31,6 +32,7 @@ pub use client::{
     try_build_client, try_build_client_with, try_build_forwarding_client,
 };
 pub use cookies::{CookieError, CookieJar, StoredCookie};
+pub use download::{BodyFile, Progress};
 pub use error::{ConnectError, GrpcError, SendError};
 pub use events::{EventSink, MAX_EVENTS, ReceivedEvent, StreamUpdate};
 pub use fetch::TransportFetch;

@@ -399,6 +399,37 @@ use iced::widget::canvas::Action;
 static SYNTAX_SET: OnceLock<SyntaxSet> = OnceLock::new();
 static THEME_SET: OnceLock<ThemeSet> = OnceLock::new();
 
+fn syntax_set() -> &'static SyntaxSet {
+    SYNTAX_SET.get_or_init(|| {
+        #[cfg(feature = "two-face")]
+        {
+            two_face::syntax::extra_newlines()
+        }
+        #[cfg(not(feature = "two-face"))]
+        {
+            SyntaxSet::load_defaults_newlines()
+        }
+    })
+}
+
+fn theme_set() -> &'static ThemeSet {
+    THEME_SET.get_or_init(ThemeSet::load_defaults)
+}
+
+/// Loads the syntax definitions and themes, and compiles the patterns that
+/// `sample` needs in the syntax of `extension`. Doing this off the UI thread
+/// spares the first editor that is drawn from doing it inside a frame.
+pub fn preload_highlighting(extension: &str, sample: &str) {
+    let syntaxes = syntax_set();
+    let theme = theme_set().themes.values().next();
+    if let Some((syntax, theme)) =
+        syntaxes.find_syntax_by_extension(extension).zip(theme)
+    {
+        let _ = highlight_line_spans(sample, syntax, theme, syntaxes);
+    }
+    let _ = TokenScopes::get();
+}
+
 /// Context for canvas rendering operations.
 ///
 /// This struct packages commonly used rendering parameters to reduce
@@ -2613,17 +2644,8 @@ impl canvas::Program<Message> for CodeEditor {
                     .set(super::HIGHLIGHT_LINES_PER_FRAME);
 
                 // syntect initialization is relatively expensive; keep it global.
-                let syntax_set = SYNTAX_SET.get_or_init(|| {
-                    #[cfg(feature = "two-face")]
-                    {
-                        two_face::syntax::extra_newlines()
-                    }
-                    #[cfg(not(feature = "two-face"))]
-                    {
-                        SyntaxSet::load_defaults_newlines()
-                    }
-                });
-                let theme_set = THEME_SET.get_or_init(ThemeSet::load_defaults);
+                let syntax_set = syntax_set();
+                let theme_set = theme_set();
                 // Pick a syntax theme whose tone matches the editor background:
                 // dark syntax colors on a light editor (or vice versa) are unreadable.
                 let bg = self.style.background;

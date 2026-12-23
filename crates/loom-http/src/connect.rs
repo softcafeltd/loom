@@ -9,7 +9,7 @@ use futures_util::future::select_ok;
 use rustls::pki_types::ServerName;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpStream, lookup_host};
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 use tokio_rustls::TlsConnector;
 
 use crate::client::ClientOptions;
@@ -121,6 +121,22 @@ async fn reach(address: &Address) -> io::Result<TcpStream> {
 
 /// Connects to `address`, offering `protocols` when it is encrypted.
 pub(crate) async fn open(
+    address: &Address,
+    client: &ClientOptions,
+    protocols: &[&[u8]],
+) -> Result<Box<dyn Stream>, ConnectError> {
+    let after = client.connect_timeout();
+    timeout(after, establish(address, client, protocols))
+        .await
+        .unwrap_or_else(|_| {
+            Err(ConnectError::TimedOut {
+                address: address.to_string(),
+                after,
+            })
+        })
+}
+
+async fn establish(
     address: &Address,
     client: &ClientOptions,
     protocols: &[&[u8]],

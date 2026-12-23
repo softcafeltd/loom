@@ -209,6 +209,11 @@ pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
         } => {
             return super::message_log::stream_update(state, generation, &tab_id, stop, update);
         }
+        AppMsg::DownloadProgress {
+            generation,
+            tab_id,
+            progress,
+        } => super::download::progressed(state, generation, &tab_id, progress),
         AppMsg::PreRequestDone {
             generation,
             tab_id,
@@ -251,7 +256,7 @@ pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
             tab_id,
             content_text,
             is_json,
-        } => return viewer_ready(state, generation, &tab_id, &content_text, is_json),
+        } => return viewer_ready(state, generation, &tab_id, content_text, is_json),
         AppMsg::SpreadsheetPreviewReady {
             generation,
             tab_id,
@@ -359,6 +364,10 @@ fn answered(state: &mut AppState, generation: u64, result: HttpResult) -> Task<M
     let (status, duration_ms) = (response.status, response.duration_ms);
     let preview = Preview::of(&response);
     tab.set_response(response, timeout_ms);
+    let saved = super::download::finished(tab);
+    if saved.is_some() {
+        state.status_message = saved;
+    }
 
     let chain = state.tabs.tabs.iter().find(|t| t.id == tab_id).map(|t| {
         (
@@ -493,7 +502,7 @@ fn viewer_ready(
     state: &mut AppState,
     generation: u64,
     tab_id: &str,
-    content_text: &str,
+    content_text: String,
     is_json: bool,
 ) -> Task<Message> {
     if let Some(tab) = state.tabs.get_mut(tab_id)

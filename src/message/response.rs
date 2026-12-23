@@ -6,6 +6,13 @@ pub(crate) enum ResponseMsg {
     SaveBody,
     /// Result of `SaveBody`; `Ok` carries the written path.
     BodySaved(Result<String, String>),
+    /// Choose a file for the whole of a response too large to keep, then
+    /// send the request again into it.
+    SaveWhole,
+    SaveWholeTo {
+        tab_id: String,
+        path: std::path::PathBuf,
+    },
     /// Render the current HTML response in the system browser.
     OpenBodyInBrowser,
     /// Result of `OpenBodyInBrowser`.

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -25,15 +26,25 @@ use super::store::Store;
 #[cfg(test)]
 mod bench;
 
+fn chosen_data_dir(mut arguments: impl Iterator<Item = OsString>) -> Option<PathBuf> {
+    arguments
+        .find(|argument| argument == "--data-dir")
+        .and_then(|_| arguments.next())
+        .map(PathBuf::from)
+}
+
 pub(crate) fn init() -> (AppState, Task<Message>) {
-    let data_dir = dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(loom_store::APP_ID);
+    let data_dir = chosen_data_dir(std::env::args_os().skip(1)).unwrap_or_else(|| {
+        dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(loom_store::APP_ID)
+    });
 
     let keys: Arc<dyn KeyStore> = match OsKeyring::for_data_dir(&data_dir) {
         Ok(keys) => Arc::new(keys),
         Err(e) => Arc::new(MemoryKeyStore::unavailable(&e.0)),
     };
+    preload_highlighting();
     let mut state = load_with(data_dir, keys);
     if !state.reduce_motion {
         state.splash = crate::ui::splash::Splash::Waiting;
@@ -60,6 +71,16 @@ pub(crate) fn init() -> (AppState, Task<Message>) {
         state,
         Task::batch([boot_task, appearance_task, frame_task, mocks_task]),
     )
+}
+
+/// The syntax definitions take longer to load than one frame lasts. When no
+/// thread starts, the first editor loads them as it is drawn.
+fn preload_highlighting() {
+    let _ = std::thread::Builder::new()
+        .name("highlighting".to_owned())
+        .spawn(|| {
+            iced_code_editor::preload_highlighting("json", r#"{"a": ["b\n", 1.5e3, true, null]}"#);
+        });
 }
 
 /// Build the app state from everything persisted under `data_dir`: the
@@ -385,6 +406,17 @@ fn keep_unreadable_session(conn: &storage::Connection, error: &str) -> String {
 mod tests {
     use super::*;
     use crate::test_support::TempDir;
+
+    #[test]
+    fn the_data_directory_can_be_chosen_on_the_command_line() {
+        let chosen = |arguments: &[&str]| chosen_data_dir(arguments.iter().map(OsString::from));
+        assert_eq!(
+            chosen(&["--data-dir", "D:/loom data"]),
+            Some(PathBuf::from("D:/loom data"))
+        );
+        assert_eq!(chosen(&["--data-dir"]), None);
+        assert_eq!(chosen(&["other"]), None);
+    }
 
     #[test]
     fn an_unreadable_session_is_backed_up_before_autosave_replaces_it() {

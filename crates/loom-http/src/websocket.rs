@@ -1,10 +1,15 @@
 //! WebSocket connections: frames in as [`WsEvent`]s, text out via [`WsHandle`].
 
+use std::io;
+
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use tokio::time::timeout;
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message as WsMessage};
+
+use crate::client::CONNECT_TIMEOUT;
 
 const EVENT_BUFFER: usize = 256;
 const OUTGOING_BUFFER: usize = 64;
@@ -40,8 +45,9 @@ pub struct WebSocketError(Box<tokio_tungstenite::tungstenite::Error>);
 pub async fn connect(url: String) -> Result<(WsHandle, mpsc::Receiver<WsEvent>), WebSocketError> {
     ensure_crypto_provider();
 
-    let (stream, _) = connect_async(url)
+    let (stream, _) = timeout(CONNECT_TIMEOUT, connect_async(url))
         .await
+        .unwrap_or_else(|_| Err(io::Error::from(io::ErrorKind::TimedOut).into()))
         .map_err(|e| WebSocketError(Box::new(e)))?;
     let (write, read) = stream.split();
     let (events, event_rx) = mpsc::channel(EVENT_BUFFER);

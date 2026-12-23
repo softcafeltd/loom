@@ -3,11 +3,13 @@
 use iced::widget::{Space, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
-use crate::message::{Message, RequestMsg, ResponseTab};
+use crate::message::{Message, RequestMsg, ResponseMsg, ResponseTab};
 use crate::state::tabs::RequestTabState;
+use crate::ui::components::button::{Size, Variant, button};
 use crate::ui::components::icon_button::{IconSize, icon_button};
 use crate::ui::icons;
-use crate::ui::theme::{SPACE_LG, SPACE_XS, TEXT_CAPTION, Tokens};
+use crate::ui::theme::{RADIUS_SM, SPACE_LG, SPACE_XS, TEXT_CAPTION, Tokens};
+use crate::ui::widgets::key_target::key_target;
 
 pub(crate) mod body;
 pub(crate) mod cookies;
@@ -67,6 +69,7 @@ pub(crate) fn pane<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, M
     column![bar]
         .push(toolbar)
         .push(unresolved_notice(tab, t))
+        .push(cut_notice(tab, t))
         .push(content)
         .into()
 }
@@ -93,6 +96,38 @@ fn manage_cookies<'a>(t: &'a Tokens) -> Element<'a, Message> {
     iced::widget::container(open)
         .padding([crate::ui::theme::SPACE_XS, crate::ui::theme::SPACE_MD])
         .into()
+}
+
+/// Shown for a response past the size Loom keeps: how to get all of it.
+fn cut_notice<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Option<Element<'a, Message>> {
+    let response = tab.response.as_ref().filter(|r| r.body_stored)?;
+    if tab.active_response_tab != ResponseTab::Body || !tab.effective_protocol().is_http() {
+        return None;
+    }
+    let kept = if response.is_binary {
+        "Loom doesn't keep a binary response this large.".to_owned()
+    } else {
+        format!(
+            "This is the first {} of the response.",
+            loom_core::text::human_size(response.body.len())
+        )
+    };
+    let message = Message::Response(ResponseMsg::SaveWhole);
+    let save = button(t, "Send again and save…", Variant::Secondary, Size::Compact)
+        .on_press(message.clone());
+    Some(
+        container(
+            row![
+                text(kept).size(TEXT_CAPTION).color(t.text_muted),
+                Space::new().width(Length::Fill),
+                key_target(t, save, Some(message), RADIUS_SM),
+            ]
+            .align_y(Alignment::Center),
+        )
+        .padding([SPACE_XS, SPACE_LG])
+        .width(Length::Fill)
+        .into(),
+    )
 }
 
 fn unresolved_notice<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Option<Element<'a, Message>> {

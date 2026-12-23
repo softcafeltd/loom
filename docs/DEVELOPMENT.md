@@ -64,7 +64,7 @@ Collection runs, flows and load tests use the same `Runner` from `loom-core`, in
 
 SQLite is the source of truth. Start-up reads it once, then every write is queued on a `StoreThread`, so the interface never waits for the disk. The session is saved 1.5 seconds after the last change.
 
-The data directory is `com.softcafesolution.loom` inside the operating system's data folder. One process writes to it; a second one opens it read-only. The database is `loom.db`.
+The data directory is `com.softcafesolution.loom` inside the operating system's data folder. `loom --data-dir <folder>` uses another one, which keeps experiments away from your own data. One process writes to it; a second one opens it read-only. The database is `loom.db`.
 
 The schema is in `crates/loom-store/migrations/`, one SQL file for each version. File names start with an ascending number. To change the schema, add the next file and list it in `MIGRATIONS` in `schema.rs`; never edit a released one.
 
@@ -75,7 +75,8 @@ The Git store is a version layer on top. Secrets are blanked when files are writ
 ## Rules worth knowing
 
 - **Release builds abort on a panic.** Return errors, and never panic on input. The crates return typed errors; the app turns them into text where it shows them.
-- **Large responses.** The transport keeps the first 10 MB of the decoded body. Formatting runs on a blocking worker, never in a view.
+- **Large responses.** The transport keeps the first 10 MB of the decoded body. **Send again and save** writes the whole body to a file as it arrives (`loom-http/src/download.rs`): first to a temporary file beside the chosen one, which is removed on cancel or failure and renamed when complete. Formatting runs on a blocking worker, never in a view.
+- **Two deadlines.** Connecting may take 15 seconds (`CONNECT_TIMEOUT`). The whole request has its own timeout, set in the request or in Settings.
 - **Errors must not leak URLs.** reqwest's messages can contain secrets in the URL. Use `SendError`, which gives a category and the deepest cause.
 - **Add the scheme after resolving variables.** A variable can hold a host or a full URL, so `resolve_url` decides about `https://` only after substitution.
 - **Scripts have limits.** Each runs on its own thread with a 15 second deadline, plus loop and recursion limits. boa has no memory limit.
@@ -96,6 +97,14 @@ cargo test --no-default-features -p loom -p loom-cli
 **Wire tests.** `crates/loom-http/tests/` sends requests to local servers and checks the bytes. `crates/loom-cli/tests/cli.rs` runs collections, flows, load tests and mocks from end to end.
 
 **Screenshots.** `src/gallery.rs` draws every main screen in Loom Light and Loom Dark, at 1280 x 800 and 960 x 700. Set `LOOM_BENCH_SHOTS` to an existing folder and run `cargo test -p loom --bin loom -- --ignored gallery`. Review the PNG files after a visual change.
+
+**Benchmarks.** `src/app/boot/bench.rs` times start-up, everyday actions with 50 tabs and 5,000 requests, closing, and responses of 1, 10 and 100 MB. They only run when asked:
+
+```sh
+LOOM_BENCH_DATA=<folder> cargo test --release -p loom --bin loom app::boot::bench -- --ignored --nocapture --test-threads=1
+```
+
+The folder may hold a copy of a `loom.db`, or be empty. On Windows, `scripts/measure.ps1 -Program <loom.exe>` starts a built program on an empty data directory and prints its size, time to the first window and idle memory. Results are in [PERFORMANCE.md](PERFORMANCE.md). Compare two builds on a quiet machine, and run them in turns.
 
 **Offline guard.** `tests/offline_guard.rs` fails on unapproved outside hosts, git dependencies, and updater or telemetry crates.
 

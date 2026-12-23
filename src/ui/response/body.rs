@@ -1,5 +1,3 @@
-use std::fmt::Write as _;
-
 use iced::{
     Alignment, Background, Border, Element, Length,
     widget::{Space, button, column, container, row, text, text_input},
@@ -31,8 +29,7 @@ pub(crate) fn view(tab: &RequestTabState) -> Element<'_, Message> {
         if resp.body_stored && resp.binary_data.is_none() {
             return binary_view_with_note(
                 resp,
-                "This download is too large to preview in the app. \
-                 The response completed successfully — only the in-app preview is skipped.",
+                "It is too large to preview here. The request itself succeeded.",
             );
         }
         return match &tab.response_preview {
@@ -50,10 +47,10 @@ pub(crate) fn view(tab: &RequestTabState) -> Element<'_, Message> {
         return simple_html_view(rendered, !resp.body_stored);
     }
 
-    text_body(tab, resp)
+    text_body(tab)
 }
 
-fn text_body<'a>(tab: &'a RequestTabState, resp: &'a HttpResponse) -> Element<'a, Message> {
+fn text_body(tab: &RequestTabState) -> Element<'_, Message> {
     let body: Element<Message> = if tab.viewer_processing {
         container(text("Parsing…").size(TEXT_SM).color(Palette::text_subtle()))
             .padding([8, 12])
@@ -88,7 +85,7 @@ fn text_body<'a>(tab: &'a RequestTabState, resp: &'a HttpResponse) -> Element<'a
             .push(container(shown).width(Length::Fill).height(Length::Fill))
             .into();
     }
-    if let Some(bar) = paging_bar(tab, resp) {
+    if let Some(bar) = paging_bar(tab) {
         panel = panel.push(bar);
     }
     if tab.viewer_search.open {
@@ -173,21 +170,17 @@ fn filter_bar(filter: &ResponseFilter) -> Element<'_, Message> {
 
 /// Shown only for a body too large for one viewer page: which page this
 /// is, how much of the body it holds, and the page arrows.
-fn paging_bar<'a>(tab: &RequestTabState, resp: &HttpResponse) -> Option<Element<'a, Message>> {
+fn paging_bar<'a>(tab: &RequestTabState) -> Option<Element<'a, Message>> {
     let held = tab.response_truncated_bytes?;
     let page_count = tab.viewer_page_count();
     let (start, end) = tab.viewer_page_span();
-    let mut note = format!(
+    let note = format!(
         "Page {} of {}, showing {} of {}",
         tab.viewer_page + 1,
         page_count,
         human_bytes(end - start),
         human_bytes(held),
     );
-    let beyond = resp.body_size.saturating_sub(resp.body.len());
-    if resp.body_stored && beyond > 0 {
-        let _ = write!(note, " (+{} past the preview limit)", human_bytes(beyond));
-    }
     let page = tab.viewer_page;
     let step = |icon: text::Text<'a>, enabled: bool, msg: ResponseMsg| {
         button(icon.size(11).color(Palette::text_muted()))

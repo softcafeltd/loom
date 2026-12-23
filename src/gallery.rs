@@ -241,6 +241,22 @@ fn shoot_workspace(theme: usize, size: Size) {
         std::time::Instant::now() - std::time::Duration::from_millis(1100),
     ));
     gallery.shoot("sending");
+    let tab = gallery.state.tabs.active_tab_mut();
+    tab.is_loading = false;
+    tab.active_response_tab = ResponseTab::Body;
+    if let Some(response) = &mut tab.response {
+        response.body_stored = true;
+    }
+    gallery.shoot("cut_response");
+    gallery.state.tabs.active_tab_mut().is_loading = true;
+    let mut download = crate::state::download::Download::to("users.json".into());
+    download.progress = loom_http::Progress {
+        written: 35_861_299,
+        expected: Some(104_857_600),
+    };
+    gallery.state.tabs.active_tab_mut().download = Some(download);
+    gallery.shoot("saving");
+    gallery.state.tabs.active_tab_mut().download = None;
 }
 
 fn shoot_failure(theme: usize, size: Size) {
