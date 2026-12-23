@@ -8,14 +8,14 @@ use super::row;
 /// The tree's rows with their labels measured, rebuilt only when the
 /// workspace fingerprint changes and re-fitted only when the width does.
 #[derive(Debug, Clone, Default)]
-pub struct TreeCache {
+pub(crate) struct TreeCache {
     fingerprint: Option<u64>,
     width_bits: Option<u32>,
     lines: Vec<Line>,
 }
 
 #[derive(Debug, Clone)]
-pub struct Line {
+pub(crate) struct Line {
     pub row: Row,
     pub label: Measured,
     /// The label cut to the current width, or `None` when it fits whole.
@@ -23,7 +23,7 @@ pub struct Line {
 }
 
 impl TreeCache {
-    pub fn sync(&mut self, state: &AppState) -> &[Line] {
+    pub(crate) fn sync(&mut self, state: &AppState) -> &[Line] {
         let fingerprint = model::fingerprint(state);
         if self.fingerprint != Some(fingerprint) {
             self.lines = model::rows(state)

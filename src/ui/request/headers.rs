@@ -63,10 +63,10 @@ const ACTIONS: Actions<Message> = Actions {
     append: Some(|field, s| Message::Request(RequestMsg::HeaderAppended(field, s))),
 };
 
-pub fn view<'a>(
+pub(crate) fn view<'a>(
     tab: &'a RequestTabState,
     open_menu: Option<MenuId>,
-    vars: Vars<'a>,
+    vars: &Vars<'a>,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
     if let Some(content) = &tab.headers_bulk {

@@ -74,7 +74,7 @@ fn path_of(state: &AppState, group_id: &str) -> String {
     names.join(" / ")
 }
 
-pub fn bar<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn bar<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let count = state.sidebar.selection.len();
     if count == 0 {
         return column![].into();

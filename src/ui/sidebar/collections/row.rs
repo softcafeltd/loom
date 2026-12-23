@@ -25,7 +25,7 @@ use super::menu::row_menu;
 use super::model::{Row, RowKind};
 
 /// Space between the sidebar's edges and the rounded rows.
-pub const GUTTER: f32 = SPACE_MD - 2.0;
+pub(crate) const GUTTER: f32 = SPACE_MD - 2.0;
 /// The chevron box in front of collection and folder names.
 const DISCLOSURE: f32 = ICON_LG;
 /// One level of nesting: children start under their parent's name.
@@ -35,7 +35,7 @@ const ACTIONS: f32 = CONTROL_SM + SPACE_MD;
 
 /// Width of the method column: the widest method label plus a gap, on the
 /// spacing grid, so "OPTIONS" never touches the name after it.
-pub static METHOD_COLUMN: LazyLock<f32> = LazyLock::new(|| {
+pub(crate) static METHOD_COLUMN: LazyLock<f32> = LazyLock::new(|| {
     let widest = HttpMethod::all()
         .iter()
         .map(|m| Measured::new(m.as_str(), TEXT_CAPTION, Face::SemiBold).width())
@@ -44,7 +44,7 @@ pub static METHOD_COLUMN: LazyLock<f32> = LazyLock::new(|| {
 });
 
 /// What the rows of one frame share.
-pub struct Context<'a> {
+pub(crate) struct Context<'a> {
     pub t: &'static Tokens,
     pub selected: Option<&'a str>,
     pub marked: &'a [String],
@@ -54,7 +54,7 @@ pub struct Context<'a> {
 }
 
 /// An active drag: the dragged row and the rows nested under it.
-pub struct Drag<'a> {
+pub(crate) struct Drag<'a> {
     pub state: &'a TreeDrag,
     pub kind: NodeKind,
     pub index: usize,
@@ -62,7 +62,7 @@ pub struct Drag<'a> {
 }
 
 impl<'a> Drag<'a> {
-    pub fn find(drag: &'a TreeDrag, lines: &[Line]) -> Option<Self> {
+    pub(crate) fn find(drag: &'a TreeDrag, lines: &[Line]) -> Option<Self> {
         if !drag.active {
             return None;
         }
@@ -84,7 +84,7 @@ impl<'a> Drag<'a> {
 }
 
 /// The row element for `line`, the `index`th visible row.
-pub fn view(cx: &Context<'_>, index: usize, line: &Line) -> Element<'static, Message> {
+pub(crate) fn view(cx: &Context<'_>, index: usize, line: &Line) -> Element<'static, Message> {
     let row = &line.row;
     if let RowKind::Empty {
         parent_is_collection,
@@ -212,7 +212,7 @@ fn drop_slots(
 }
 
 /// The label face: collections stand out in medium weight.
-pub fn face(row: &Row) -> Face {
+pub(crate) fn face(row: &Row) -> Face {
     if matches!(row.kind, RowKind::Collection { .. }) {
         Face::Medium
     } else {
@@ -221,7 +221,7 @@ pub fn face(row: &Row) -> Face {
 }
 
 /// Room for the label of `row` in a tree `width` px wide.
-pub fn label_budget(row: &Row, width: f32) -> f32 {
+pub(crate) fn label_budget(row: &Row, width: f32) -> f32 {
     width - 2.0 * GUTTER - SPACE_MD - row.depth as f32 * INDENT - lead_width(row) - ACTIONS
 }
 

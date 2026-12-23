@@ -11,12 +11,12 @@ use tokio_util::sync::CancellationToken;
 use crate::state::message_log::{LogPhase, MessageLog};
 
 #[derive(Debug, Clone)]
-pub enum LiveHandle {
+pub(crate) enum LiveHandle {
     SocketIo(SocketIoHandle),
     Mqtt(MqttHandle),
 }
 
-pub struct LiveSession {
+pub(crate) struct LiveSession {
     pub id: u64,
     pub log: MessageLog,
     pub stop: CancellationToken,
@@ -27,7 +27,7 @@ pub struct LiveSession {
 }
 
 impl LiveSession {
-    pub fn connecting() -> Self {
+    pub(crate) fn connecting() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Self {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
@@ -38,11 +38,11 @@ impl LiveSession {
         }
     }
 
-    pub fn is_open(&self) -> bool {
+    pub(crate) fn is_open(&self) -> bool {
         matches!(self.log.phase, LogPhase::Connecting | LogPhase::Live)
     }
 
-    pub fn end(&mut self, phase: LogPhase) {
+    pub(crate) fn end(&mut self, phase: LogPhase) {
         self.stop.cancel();
         self.handle = None;
         self.log.phase = phase;
@@ -58,7 +58,7 @@ impl Drop for LiveSession {
 /// The multi-line fields of [`ProtocolOptions`] as the editors show them, and
 /// the running session.
 #[derive(Default)]
-pub struct LivePanel {
+pub(crate) struct LivePanel {
     pub auth: text_editor::Content,
     pub args: text_editor::Content,
     pub wants_ack: bool,
@@ -70,7 +70,7 @@ pub struct LivePanel {
 }
 
 impl LivePanel {
-    pub fn of(options: &ProtocolOptions) -> Self {
+    pub(crate) fn of(options: &ProtocolOptions) -> Self {
         let mqtt = &options.mqtt;
         let will = mqtt.will.as_ref().map_or("", |will| &will.payload);
         Self {
@@ -82,7 +82,7 @@ impl LivePanel {
         }
     }
 
-    pub fn is_open(&self) -> bool {
+    pub(crate) fn is_open(&self) -> bool {
         self.session.as_ref().is_some_and(LiveSession::is_open)
     }
 }

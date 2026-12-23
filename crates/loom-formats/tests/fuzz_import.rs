@@ -654,13 +654,16 @@ fn mutated_fixtures_never_panic() {
     let fixtures: Vec<Value> = FIXTURES
         .iter()
         .map(|name| serde_json::from_str(&fixture(name)).expect("fixtures are JSON"))
-        .chain([serde_json::from_str(&native_export_all(
-            &[
-                loom_testkit::sample_collection(),
-                loom_testkit::second_collection(),
-            ],
-            WITH_SECRETS,
-        ))
+        .chain([serde_json::from_str(
+            &native_export_all(
+                &[
+                    loom_testkit::sample_collection(),
+                    loom_testkit::second_collection(),
+                ],
+                WITH_SECRETS,
+            )
+            .unwrap(),
+        )
         .expect("native export is JSON")])
         .collect();
     fuzz(
@@ -905,10 +908,13 @@ fn yaml_aliases_do_not_expand_quadratically() {
 #[test]
 fn sniffing_any_prefix_never_panics() {
     let mut texts: Vec<String> = FIXTURES.iter().map(|name| fixture(name)).collect();
-    texts.push(native_export_all(
-        &[loom_testkit::sample_collection()],
-        ExportOptions::default(),
-    ));
+    texts.push(
+        native_export_all(
+            &[loom_testkit::sample_collection()],
+            ExportOptions::default(),
+        )
+        .unwrap(),
+    );
     let registry = FormatRegistry::standard();
     for text in &texts {
         for (i, _) in text.char_indices() {
@@ -1096,15 +1102,15 @@ fn native_export_imports_back_identically() {
         let collections: Vec<ImportedCollection> = (0..rng.range(1, 3))
             .map(|_| random_collection(&mut rng))
             .collect();
-        let text = native_export_all(&collections, WITH_SECRETS);
+        let text = native_export_all(&collections, WITH_SECRETS).unwrap();
         let back = native_import(&text).expect("a native export imports");
-        assert_eq!(native_export_all(&back, WITH_SECRETS), text);
+        assert_eq!(native_export_all(&back, WITH_SECRETS).unwrap(), text);
     }
 }
 
 #[test]
 fn an_empty_native_export_imports_back() {
-    let text = native_export_all(&[], ExportOptions::default());
+    let text = native_export_all(&[], ExportOptions::default()).unwrap();
     assert_eq!(native_import(&text).map(|c| c.len()), Ok(0));
 }
 
@@ -1209,7 +1215,12 @@ fn set_credentials(collection: &mut ImportedCollection, value: &str) {
 #[test]
 fn exports_leave_credentials_out_unless_asked() {
     type Export = fn(&ImportedCollection, ExportOptions) -> String;
-    let exports: [(&str, Export); 2] = [("native", native_export), ("Postman", postman::export)];
+    let exports: [(&str, Export); 2] = [
+        ("native", |shared, options| {
+            native_export(shared, options).unwrap()
+        }),
+        ("Postman", postman::export),
+    ];
     for (format, export) in exports {
         let mut secret = loom_testkit::sample_collection();
         set_credentials(&mut secret, "s3cr3t-marker");
@@ -1239,16 +1250,16 @@ fn a_shared_native_export_imports_as_the_collection_without_its_secrets() {
     let mut rng = Rng::new(0x1_0012);
     for _ in 0..cases(300) {
         let collection = random_collection(&mut rng);
-        let shared = native_import(&native_export_all(
-            std::slice::from_ref(&collection),
-            ExportOptions::default(),
-        ))
+        let shared = native_import(
+            &native_export_all(std::slice::from_ref(&collection), ExportOptions::default())
+                .unwrap(),
+        )
         .expect("a native export imports");
         let mut expected = collection;
         strip_collection_secrets(&mut expected);
         assert_eq!(
-            native_export_all(&shared, WITH_SECRETS),
-            native_export_all(&[expected], WITH_SECRETS)
+            native_export_all(&shared, WITH_SECRETS).unwrap(),
+            native_export_all(&[expected], WITH_SECRETS).unwrap()
         );
     }
 }

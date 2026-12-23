@@ -5,11 +5,11 @@ mod bulk;
 mod cache;
 mod drag_row;
 mod menu;
-pub mod model;
+pub(crate) mod model;
 pub(super) mod row;
 
-pub use cache::TreeCache;
-pub use row::METHOD_COLUMN;
+pub(crate) use cache::TreeCache;
+pub(crate) use row::METHOD_COLUMN;
 
 use iced::widget::{Space, column, container, row as hrow, text, text_input};
 use iced::{Alignment, Element, Length, Padding};
@@ -32,7 +32,7 @@ use crate::ui::widgets::key_target::key_target;
 
 use row::{Context, Drag};
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let body: Element<'_, Message> = if state.collections.is_empty() {
         empty_state(t)

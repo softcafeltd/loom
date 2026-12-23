@@ -1,1 +1,1 @@
-pub use loom_core::domain::*;
+pub(crate) use loom_core::domain::*;

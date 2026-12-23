@@ -10,12 +10,12 @@ use crate::ui::components::Surface;
 use crate::ui::theme::{RADIUS_SM, Tokens};
 
 /// A standalone field on the canvas (URL, search, sidebar inputs).
-pub fn field(t: &Tokens, status: Status) -> Style {
+pub(crate) fn field(t: &Tokens, status: Status) -> Style {
     field_on(t, status, Surface::Canvas)
 }
 
 /// A field on the window frame, filled like the page so it stands out there.
-pub fn on_frame(t: &Tokens, status: Status) -> Style {
+pub(crate) fn on_frame(t: &Tokens, status: Status) -> Style {
     Style {
         background: Background::Color(t.canvas),
         ..field(t, status)
@@ -23,7 +23,7 @@ pub fn on_frame(t: &Tokens, status: Status) -> Style {
 }
 
 /// A standalone field on `surface` (dialog inputs sit on raised).
-pub fn field_on(t: &Tokens, status: Status, surface: Surface) -> Style {
+pub(crate) fn field_on(t: &Tokens, status: Status, surface: Surface) -> Style {
     let is_locked = surface == Surface::Raised && status == Status::Disabled;
     Style {
         background: Background::Color(match surface {
@@ -54,7 +54,7 @@ pub fn field_on(t: &Tokens, status: Status, surface: Surface) -> Style {
 /// A field's border: the hairline at rest, stronger while hovered or focused.
 /// On raised, where the fill is close to the dialog's own, it is one step
 /// stronger throughout.
-pub fn field_border(t: &Tokens, surface: Surface, engaged: bool) -> Color {
+pub(crate) fn field_border(t: &Tokens, surface: Surface, engaged: bool) -> Color {
     match (surface, engaged) {
         (Surface::Canvas, false) => t.border,
         (Surface::Canvas, true) | (Surface::Raised, false) => t.border_strong,
@@ -63,7 +63,7 @@ pub fn field_border(t: &Tokens, surface: Surface, engaged: bool) -> Color {
 }
 
 /// The closed face of a dropdown in a dialog, drawn like the fields there.
-pub fn picker(t: &Tokens, status: pick_list::Status) -> pick_list::Style {
+pub(crate) fn picker(t: &Tokens, status: pick_list::Status) -> pick_list::Style {
     pick_list::Style {
         text_color: t.text,
         placeholder_color: t.text_subtle,
@@ -82,7 +82,7 @@ pub fn picker(t: &Tokens, status: pick_list::Status) -> pick_list::Style {
 }
 
 /// An editable table cell: no border, no fill, in every state.
-pub fn cell(t: &Tokens, _status: Status) -> Style {
+pub(crate) fn cell(t: &Tokens, _status: Status) -> Style {
     Style {
         background: Background::Color(Color::TRANSPARENT),
         border: Border::default(),
@@ -93,7 +93,7 @@ pub fn cell(t: &Tokens, _status: Status) -> Style {
     }
 }
 
-pub fn selection(t: &Tokens) -> Color {
+pub(crate) fn selection(t: &Tokens) -> Color {
     Color {
         a: 0.28,
         ..t.accent

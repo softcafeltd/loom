@@ -42,7 +42,7 @@ const KEY_PORTION: u16 = 2;
 const VALUE_PORTION: u16 = 3;
 const MENU_WIDTH: f32 = 200.0;
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let body: Element<'_, Message> = if state.environments.is_empty() {
         empty_state(t)
@@ -113,48 +113,9 @@ fn environment_row<'a>(
     {
         return rename_row(t, &env.name);
     }
-    let chevron = if open {
-        icons::chevron_down()
-    } else {
-        icons::chevron_right()
-    };
-    let mut content = row![
-        container(chevron.size(ICON_SM).color(t.text_muted))
-            .center_x(DISCLOSURE)
-            .center_y(DISCLOSURE),
-        text(env.name.as_str())
-            .size(TEXT_MD)
-            .font(if env.is_active {
-                UI_FONT_MEDIUM
-            } else {
-                UI_FONT
-            })
-            .color(t.text)
-            .width(Length::Fill)
-            .wrapping(iced_core::text::Wrapping::None),
-    ]
-    .spacing(SPACE_XS)
-    .align_y(Alignment::Center);
-    content = content.push(
-        marker(t, env)
-            .filter(|_| !env.protected)
-            .map(status_dot::dot::<Message>),
-    );
-    content = content.push(
-        env.protected
-            .then(|| icons::lock().size(ICON_SM).color(t.text_muted)),
-    );
-    if env.is_active {
-        content = content.push(
-            text("Active")
-                .size(TEXT_CAPTION)
-                .font(UI_FONT_MEDIUM)
-                .color(t.accent_text),
-        );
-    }
     let active = env.is_active;
     let fill = active.then_some(t.accent_soft);
-    let padded = container(content)
+    let padded = container(environment_label(t, env, open))
         .height(Length::Fill)
         .align_y(Alignment::Center)
         .padding(Padding {
@@ -205,6 +166,53 @@ fn environment_row<'a>(
         Align::End,
         Message::Sidebar(SidebarMsg::ContextMenuClosed),
     )
+}
+
+fn environment_label<'a>(
+    t: &'static Tokens,
+    env: &'a AppEnvironment,
+    open: bool,
+) -> iced::widget::Row<'a, Message> {
+    let chevron = if open {
+        icons::chevron_down()
+    } else {
+        icons::chevron_right()
+    };
+    let mut content = row![
+        container(chevron.size(ICON_SM).color(t.text_muted))
+            .center_x(DISCLOSURE)
+            .center_y(DISCLOSURE),
+        text(env.name.as_str())
+            .size(TEXT_MD)
+            .font(if env.is_active {
+                UI_FONT_MEDIUM
+            } else {
+                UI_FONT
+            })
+            .color(t.text)
+            .width(Length::Fill)
+            .wrapping(iced_core::text::Wrapping::None),
+    ]
+    .spacing(SPACE_XS)
+    .align_y(Alignment::Center);
+    content = content.push(
+        marker(t, env)
+            .filter(|_| !env.protected)
+            .map(status_dot::dot::<Message>),
+    );
+    content = content.push(
+        env.protected
+            .then(|| icons::lock().size(ICON_SM).color(t.text_muted)),
+    );
+    if env.is_active {
+        content = content.push(
+            text("Active")
+                .size(TEXT_CAPTION)
+                .font(UI_FONT_MEDIUM)
+                .color(t.accent_text),
+        );
+    }
+    content
 }
 
 fn environment_menu(t: &'static Tokens, env: &AppEnvironment) -> Vec<Entry<'static, Message>> {
@@ -563,6 +571,29 @@ fn variable_row<'a>(
         right: VARIABLE_ACTIONS,
         ..Padding::ZERO
     });
+    let actions = variable_actions(t, env_id, index, flags);
+    // The hint rides on the hover layer, which spans the row: wrapping the
+    // fields instead would rebuild them, and drop the focus of the one being
+    // typed in, as the name turns into a duplicate.
+    let actions: Element<'a, Message> = if duplicate {
+        tooltip::tooltip(
+            t,
+            actions,
+            "Duplicate name: only the first row's value is used",
+            None,
+        )
+    } else {
+        actions
+    };
+    hover(base, actions)
+}
+
+fn variable_actions<'a>(
+    t: &'static Tokens,
+    env_id: &'a str,
+    index: usize,
+    flags: Flags,
+) -> Element<'a, Message> {
     let send =
         move |msg: fn(String, usize) -> SidebarMsg| Message::Sidebar(msg(env_id.to_owned(), index));
     let secret = icon_button_toggled(t, icons::lock(), IconSize::Small, flags.secret)
@@ -599,7 +630,7 @@ fn variable_row<'a>(
             None,
         ));
     }
-    let actions = container(buttons.push(secret).push(remove))
+    container(buttons.push(secret).push(remove))
         .width(Length::Fill)
         .height(ROW_HEIGHT)
         .align_x(Alignment::End)
@@ -607,21 +638,8 @@ fn variable_row<'a>(
         .padding(Padding {
             right: SPACE_XS,
             ..Padding::ZERO
-        });
-    // The hint rides on the hover layer, which spans the row: wrapping the
-    // fields instead would rebuild them, and drop the focus of the one being
-    // typed in, as the name turns into a duplicate.
-    let actions: Element<'a, Message> = if duplicate {
-        tooltip::tooltip(
-            t,
-            actions,
-            "Duplicate name: only the first row's value is used",
-            None,
-        )
-    } else {
-        actions.into()
-    };
-    hover(base, actions)
+        })
+        .into()
 }
 
 fn empty_state<'a>(t: &'static Tokens) -> Element<'a, Message> {

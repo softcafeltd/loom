@@ -431,19 +431,19 @@ fn blank_incoming_secrets_keep_the_local_ones() {
 }
 
 #[test]
-fn a_legacy_commit_with_secrets_fills_only_empty_local_fields() {
-    let mut legacy = second_collection();
-    legacy.requests[0].bearer_token = "old-token".into();
-    legacy.requests[0].cookie_string = "old=cookie".into();
-    let mut local = legacy.requests[0].clone();
+fn a_commit_with_secrets_fills_only_empty_local_fields() {
+    let mut committed = second_collection();
+    committed.requests[0].bearer_token = "old-token".into();
+    committed.requests[0].cookie_string = "old=cookie".into();
+    let mut local = committed.requests[0].clone();
     local.bearer_token = String::new();
     local.cookie_string = "newer=cookie".into();
 
-    let mut into_empty_db = legacy.clone();
+    let mut into_empty_db = committed.clone();
     keep_local_secrets(&mut into_empty_db, &[], &[]);
     assert_eq!(into_empty_db.requests[0].bearer_token, "old-token");
 
-    let mut incoming = legacy;
+    let mut incoming = committed;
     keep_local_secrets(&mut incoming, std::slice::from_ref(&local), &[]);
     assert_eq!(
         incoming.requests[0].bearer_token, "old-token",

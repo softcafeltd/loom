@@ -3,130 +3,127 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use iced::font::Weight;
 use iced::{Color, Font};
 
-pub const MONO: Font = Font::with_name("JetBrains Mono");
+pub(crate) const MONO: Font = Font::with_name("JetBrains Mono");
 
-pub const UI_FONT: Font = Font::with_name("Atkinson Hyperlegible Next");
-pub const UI_FONT_MEDIUM: Font = Font {
+pub(crate) const UI_FONT: Font = Font::with_name("Atkinson Hyperlegible Next");
+pub(crate) const UI_FONT_MEDIUM: Font = Font {
     weight: Weight::Medium,
     ..UI_FONT
 };
-pub const UI_FONT_SEMIBOLD: Font = Font {
+pub(crate) const UI_FONT_SEMIBOLD: Font = Font {
     weight: Weight::Semibold,
     ..UI_FONT
 };
 
 // ── Type scale ──────────────────────────────────────────────────────────────
 // Nothing renders below 11 px: smaller text is unreadable at 1x.
-pub const TEXT_CAPTION: f32 = 11.0; // meta: timestamps, hashes, hints, section labels
-pub const TEXT_SM: f32 = 12.0; // tabs, tables, buttons, secondary labels
-pub const TEXT_MD: f32 = 13.0; // body text, inputs, the editor
-pub const TEXT_LG: f32 = 15.0; // panel titles
-pub const TEXT_XL: f32 = 18.0; // dialog and page titles
+pub(crate) const TEXT_CAPTION: f32 = 11.0; // meta: timestamps, hashes, hints, section labels
+pub(crate) const TEXT_SM: f32 = 12.0; // tabs, tables, buttons, secondary labels
+pub(crate) const TEXT_MD: f32 = 13.0; // body text, inputs, the editor
+pub(crate) const TEXT_LG: f32 = 15.0; // panel titles
+pub(crate) const TEXT_XL: f32 = 18.0; // dialog and page titles
 
 // Explicit line heights: iced's default is 1.3× the size, which leaves
 // multi-line blocks short of the design.
-pub const LINE_SM: f32 = 18.0; // for TEXT_CAPTION and TEXT_SM
-pub const LINE_MD: f32 = 20.0; // for TEXT_MD (the editor's line pitch)
-pub const LINE_LG: f32 = 24.0; // for TEXT_LG and TEXT_XL
+pub(crate) const LINE_SM: f32 = 18.0; // for TEXT_CAPTION and TEXT_SM
+pub(crate) const LINE_MD: f32 = 20.0; // for TEXT_MD (the editor's line pitch)
+pub(crate) const LINE_LG: f32 = 24.0; // for TEXT_LG and TEXT_XL
 
 /// An absolute line height for `text(..).line_height(..)`.
-pub fn line(px: f32) -> iced::widget::text::LineHeight {
+pub(crate) fn line(px: f32) -> iced::widget::text::LineHeight {
     iced::widget::text::LineHeight::Absolute(iced::Pixels(px))
 }
 
 // ── Icon sizes ──────────────────────────────────────────────────────────────
-pub const ICON_SM: f32 = 12.0; // toolbar / ghost buttons
-pub const ICON_MD: f32 = 14.0; // dialog chrome
-pub const ICON_LG: f32 = 16.0; // sidebar rail
+pub(crate) const ICON_SM: f32 = 12.0; // toolbar / ghost buttons
+pub(crate) const ICON_MD: f32 = 14.0; // dialog chrome
+pub(crate) const ICON_LG: f32 = 16.0; // sidebar rail
 
 // ── Corner radii ────────────────────────────────────────────────────────────
 // Three radii for boxes; controls that read as one capsule (segmented
 // controls, Send, the method picker, badges) use `RADIUS_PILL`, which the
 // renderers clamp to half the shorter side.
-pub const RADIUS_XS: f32 = 4.0; // chips, checkboxes, dots
-pub const RADIUS_SM: f32 = 6.0; // inputs and buttons
-pub const RADIUS_LG: f32 = 10.0; // dialogs, the palette, popovers
+pub(crate) const RADIUS_XS: f32 = 4.0; // chips, checkboxes, dots
+pub(crate) const RADIUS_SM: f32 = 6.0; // inputs and buttons
+pub(crate) const RADIUS_LG: f32 = 10.0; // dialogs, the palette, popovers
 
-pub const RADIUS_PILL: f32 = 999.0;
-pub const FOCUS_RING: f32 = 1.5;
+pub(crate) const RADIUS_PILL: f32 = 999.0;
+pub(crate) const FOCUS_RING: f32 = 1.5;
 
-pub const SEGMENT_INSET: f32 = 2.0;
+pub(crate) const SEGMENT_INSET: f32 = 2.0;
 
 // ── Spacing scale ───────────────────────────────────────────────────────────
 // A 4 px grid: 4, 8, 12, 16, 24.
-pub const SPACE_XS: f32 = 4.0;
-pub const SPACE_MD: f32 = 8.0;
-pub const SPACE_LG: f32 = 12.0;
-pub const SPACE_XL: f32 = 16.0;
-pub const SPACE_2XL: f32 = 24.0;
+pub(crate) const SPACE_XS: f32 = 4.0;
+pub(crate) const SPACE_MD: f32 = 8.0;
+pub(crate) const SPACE_LG: f32 = 12.0;
+pub(crate) const SPACE_XL: f32 = 16.0;
+pub(crate) const SPACE_2XL: f32 = 24.0;
 
 // ── Control heights ─────────────────────────────────────────────────────────
 /// The sidebar can be dragged between these widths; at the narrow end its
 /// three tabs still fit.
-pub const SIDEBAR_MIN: f32 = 240.0;
-pub const SIDEBAR_MAX: f32 = 600.0;
+pub(crate) const SIDEBAR_MIN: f32 = 240.0;
+pub(crate) const SIDEBAR_MAX: f32 = 600.0;
 /// Tree rows.
-pub const ROW_HEIGHT: f32 = 28.0;
+pub(crate) const ROW_HEIGHT: f32 = 28.0;
 /// Editable table rows (params, headers, cookies).
-pub const TABLE_ROW_HEIGHT: f32 = 32.0;
+pub(crate) const TABLE_ROW_HEIGHT: f32 = 32.0;
 /// Every per-pane tab bar (request tabs, response tabs).
-pub const TAB_BAR_HEIGHT: f32 = 34.0;
+pub(crate) const TAB_BAR_HEIGHT: f32 = 34.0;
 /// The status bar, including its top hairline.
-pub const STATUS_BAR_HEIGHT: f32 = 28.0;
+pub(crate) const STATUS_BAR_HEIGHT: f32 = 28.0;
 /// The open-request tab strip.
-pub const TAB_STRIP_HEIGHT: f32 = 36.0;
+pub(crate) const TAB_STRIP_HEIGHT: f32 = 36.0;
 /// From this window width a fresh install lays the panes out side by side.
-pub const SIDE_BY_SIDE_MIN_WIDTH: f32 = 1280.0;
+pub(crate) const SIDE_BY_SIDE_MIN_WIDTH: f32 = 1280.0;
 /// Default request pane size: its width side by side, its height stacked.
-pub const REQUEST_PANE: iced::Size = iced::Size::new(520.0, 320.0);
+pub(crate) const REQUEST_PANE: iced::Size = iced::Size::new(520.0, 320.0);
 /// Neither pane can be dragged smaller than this.
-pub const MIN_PANE: f32 = 160.0;
-/// The panes' area in a 1440 × 900 window, for turning an old split ratio
-/// into a size.
-pub const REFERENCE_PANES: iced::Size = iced::Size::new(1136.0, 748.0);
+pub(crate) const MIN_PANE: f32 = 160.0;
 /// The code editors' line-number gutter, and the space above the first
 /// line and below the last.
-pub const GUTTER_WIDTH: f32 = 52.0;
-pub const GUTTER_NUMBER_SIZE: f32 = TEXT_SM;
-pub const GUTTER_NUMBER_PADDING: f32 = SPACE_XL;
-pub const EDITOR_PADDING: f32 = SPACE_MD;
+pub(crate) const GUTTER_WIDTH: f32 = 52.0;
+pub(crate) const GUTTER_NUMBER_SIZE: f32 = TEXT_SM;
+pub(crate) const GUTTER_NUMBER_PADDING: f32 = SPACE_XL;
+pub(crate) const EDITOR_PADDING: f32 = SPACE_MD;
 /// Line height of the code editors and viewers (13 px text).
-pub const EDITOR_LINE_HEIGHT: f32 = LINE_MD;
+pub(crate) const EDITOR_LINE_HEIGHT: f32 = LINE_MD;
 /// Thickness of the active-tab indicator and the loading bar.
-pub const TAB_INDICATOR: f32 = 2.0;
+pub(crate) const TAB_INDICATOR: f32 = 2.0;
 /// Buttons and fields inside a bar.
-pub const CONTROL_SM: f32 = 24.0;
+pub(crate) const CONTROL_SM: f32 = 24.0;
 /// Default buttons and menu-free toolbars.
-pub const CONTROL_MD: f32 = 28.0;
+pub(crate) const CONTROL_MD: f32 = 28.0;
 /// Dialog buttons and menu rows.
-pub const CONTROL_LG: f32 = 32.0;
+pub(crate) const CONTROL_LG: f32 = 32.0;
 /// The URL field and the Send button: the one big control on screen.
-pub const CONTROL_XL: f32 = 36.0;
+pub(crate) const CONTROL_XL: f32 = 36.0;
 /// Diameter of status and unsaved-change dots.
-pub const DOT: f32 = 6.0;
+pub(crate) const DOT: f32 = 6.0;
 /// Hairline width.
-pub const HAIRLINE: f32 = 1.0;
+pub(crate) const HAIRLINE: f32 = 1.0;
 
 /// Hover delay before a tooltip appears — long enough not to flash while
 /// the pointer travels across a toolbar, short enough to feel responsive.
-pub const TOOLTIP_DELAY: std::time::Duration = std::time::Duration::from_millis(450);
+pub(crate) const TOOLTIP_DELAY: std::time::Duration = std::time::Duration::from_millis(450);
 
 /// The platform's primary shortcut modifier, for hint text ("Ctrl+S").
-pub const MOD_KEY: &str = if cfg!(target_os = "macos") {
+pub(crate) const MOD_KEY: &str = if cfg!(target_os = "macos") {
     "Cmd"
 } else {
     "Ctrl"
 };
 
 /// The orange of the logo: the shuttle and the warp threads, never text.
-pub const BRAND_THREAD: Color = Color::from_rgb8(0xFF, 0x6F, 0x3C);
+pub(crate) const BRAND_THREAD: Color = Color::from_rgb8(0xFF, 0x6F, 0x3C);
 
-pub const LOOM_LIGHT: usize = 0;
-pub const LOOM_DARK: usize = 1;
-pub const DEFAULT_THEME: usize = LOOM_LIGHT;
+pub(crate) const LOOM_LIGHT: usize = 0;
+pub(crate) const LOOM_DARK: usize = 1;
+pub(crate) const DEFAULT_THEME: usize = LOOM_LIGHT;
 static THEME_IDX: AtomicUsize = AtomicUsize::new(DEFAULT_THEME);
 
-pub struct ThemeSpec {
+pub(crate) struct ThemeSpec {
     pub name: &'static str,
     pub dark: bool,
     pub background: Color,
@@ -264,7 +261,7 @@ const LOOM_DARK_STATUS: StatusColors = StatusColors {
     error: Color::from_rgb8(0xF0, 0x8A, 0x86),
 };
 
-pub const THEMES: &[ThemeSpec] = &[
+pub(crate) const THEMES: &[ThemeSpec] = &[
     ThemeSpec {
         name: "Loom Light",
         dark: false,
@@ -781,7 +778,7 @@ fn soft(color: Color, dark: bool) -> Color {
 /// small steps until it reaches `min` contrast against `bg`. Colors that
 /// already pass come back unchanged, so this only touches the few theme
 /// accents that are too close to their own background to be read as text.
-pub fn readable(fg: Color, bg: Color, min: f32) -> Color {
+pub(crate) fn readable(fg: Color, bg: Color, min: f32) -> Color {
     let target = if luminance(bg) < 0.5 {
         Color::WHITE
     } else {
@@ -802,13 +799,13 @@ pub fn readable(fg: Color, bg: Color, min: f32) -> Color {
     c
 }
 
-pub struct Palette;
+pub(crate) struct Palette;
 
 impl Palette {
-    pub fn set_theme_idx(idx: usize) {
+    pub(crate) fn set_theme_idx(idx: usize) {
         THEME_IDX.store(idx.min(THEMES.len() - 1), Ordering::Relaxed);
     }
-    pub fn theme_idx() -> usize {
+    pub(crate) fn theme_idx() -> usize {
         THEME_IDX.load(Ordering::Relaxed)
     }
     fn current() -> &'static ThemeSpec {
@@ -817,14 +814,14 @@ impl Palette {
 
     /// Tokens of the active theme, for style functions that are not handed
     /// any state. Views that have `AppState` should use `AppState::tokens`.
-    pub fn tokens() -> &'static Tokens {
+    pub(crate) fn tokens() -> &'static Tokens {
         Tokens::for_theme(Self::theme_idx())
     }
 
     /// The active theme as an iced theme, for everything drawn with iced's
     /// default styles (dropdown menus, scrollbars, plain text). Built once
     /// per theme; iced asks for it every frame.
-    pub fn iced_theme() -> iced::Theme {
+    pub(crate) fn iced_theme() -> iced::Theme {
         static ICED_THEMES: std::sync::LazyLock<Vec<iced::Theme>> =
             std::sync::LazyLock::new(|| {
                 THEMES
@@ -851,44 +848,44 @@ impl Palette {
         ICED_THEMES[Self::theme_idx()].clone()
     }
 
-    pub fn is_dark() -> bool {
+    pub(crate) fn is_dark() -> bool {
         Self::current().dark
     }
-    pub fn background() -> Color {
+    pub(crate) fn background() -> Color {
         Self::current().background
     }
-    pub fn surface() -> Color {
+    pub(crate) fn surface() -> Color {
         Self::current().surface
     }
-    pub fn surface_high() -> Color {
+    pub(crate) fn surface_high() -> Color {
         Self::current().surface_high
     }
-    pub fn surface_raised() -> Color {
+    pub(crate) fn surface_raised() -> Color {
         Self::current().surface_raised
     }
-    pub fn row_odd() -> Color {
+    pub(crate) fn row_odd() -> Color {
         Self::current().row_odd
     }
-    pub fn border() -> Color {
+    pub(crate) fn border() -> Color {
         Self::current().border
     }
-    pub fn border_subtle() -> Color {
+    pub(crate) fn border_subtle() -> Color {
         Self::current().border_subtle
     }
-    pub fn text() -> Color {
+    pub(crate) fn text() -> Color {
         Self::current().text
     }
-    pub fn text_muted() -> Color {
+    pub(crate) fn text_muted() -> Color {
         Self::current().text_muted
     }
-    pub fn text_subtle() -> Color {
+    pub(crate) fn text_subtle() -> Color {
         Self::current().text_subtle
     }
-    pub fn accent() -> Color {
+    pub(crate) fn accent() -> Color {
         Self::current().accent
     }
     /// Accent lightened for hover states on filled buttons.
-    pub fn accent_hover() -> Color {
+    pub(crate) fn accent_hover() -> Color {
         let a = Self::accent();
         Color {
             r: (a.r + (1.0 - a.r) * 0.14).min(1.0),
@@ -897,27 +894,27 @@ impl Palette {
             a: 1.0,
         }
     }
-    pub fn hover() -> Color {
+    pub(crate) fn hover() -> Color {
         Self::current().hover
     }
 
-    pub fn accent_soft() -> Color {
+    pub(crate) fn accent_soft() -> Color {
         Self::tokens().accent_soft
     }
     /// Success green for the active theme (the `SUCCESS` constant is the
     /// dark-theme value and fails contrast on Light).
-    pub fn success() -> Color {
+    pub(crate) fn success() -> Color {
         Self::tokens().status.success
     }
-    pub fn warning() -> Color {
+    pub(crate) fn warning() -> Color {
         Self::tokens().status.warning
     }
-    pub fn error() -> Color {
+    pub(crate) fn error() -> Color {
         Self::tokens().status.error
     }
 
     /// Code-editor style from Palette — makes editor bg match all other panels.
-    pub fn code_editor_style() -> iced_code_editor::Style {
+    pub(crate) fn code_editor_style() -> iced_code_editor::Style {
         let accent = Self::accent();
         let t = Self::current();
         let syntax = Self::tokens().syntax;
@@ -977,7 +974,7 @@ fn luminance(c: Color) -> f32 {
 }
 
 /// WCAG contrast ratio between two colors (1.0 – 21.0).
-pub fn contrast(a: Color, b: Color) -> f32 {
+pub(crate) fn contrast(a: Color, b: Color) -> f32 {
     let (la, lb) = (luminance(a), luminance(b));
     let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
     (hi + 0.05) / (lo + 0.05)

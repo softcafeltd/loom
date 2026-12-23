@@ -108,7 +108,7 @@ pub(crate) fn send_request(state: &mut AppState) -> Task<Message> {
                         collection_id,
                         request: Box::new(model),
                         env,
-                        scripts,
+                        scripts: Box::new(scripts),
                     },
                     Err(_) => AppMsg::Noop,
                 },
@@ -190,6 +190,17 @@ pub(crate) fn finish_pre_request(
         tab.leak_warning = leaks;
         return Task::none();
     }
+    send_prepared(state, tab_id, env_id, model, timeout, scripts.logs)
+}
+
+fn send_prepared(
+    state: &mut AppState,
+    tab_id: &str,
+    env_id: Option<String>,
+    model: Request,
+    timeout: Duration,
+    script_logs: Vec<String>,
+) -> Task<Message> {
     let transport = match state.transport() {
         Ok(transport) => transport,
         Err(e) => {
@@ -197,7 +208,7 @@ pub(crate) fn finish_pre_request(
                 fail_before_sending(
                     tab,
                     format!("Couldn't set up the HTTP client: {e}"),
-                    timeout_ms,
+                    u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX),
                 );
             }
             return Task::none();
@@ -219,7 +230,7 @@ pub(crate) fn finish_pre_request(
     let Some(tab) = state.tabs.get_mut(tab_id) else {
         return Task::none();
     };
-    tab.set_script_logs(scripts.logs);
+    tab.set_script_logs(script_logs);
     tab.sent_unresolved = model.unresolved(active_env.as_ref());
     let (generation, cancel) = tab.jobs.start(JobKind::Request);
     let tab_id = tab.id.clone();
@@ -236,7 +247,10 @@ pub(crate) fn finish_pre_request(
             }
         },
         move |outcome| match outcome {
-            Some(result) => Message::App(AppMsg::HttpResponse { generation, result }),
+            Some(result) => Message::App(AppMsg::HttpResponse {
+                generation,
+                result: Box::new(result),
+            }),
             None => Message::App(AppMsg::Noop),
         },
     );
@@ -510,19 +524,19 @@ pub(crate) fn current_placement(state: &AppState, tab_id: &str) -> Option<(Strin
 pub(crate) fn save_request(
     state: &mut AppState,
     tab_id: &str,
-    request_id: String,
-    placement: Placement,
+    request_id: &str,
+    placement: &Placement,
 ) -> Task<Message> {
     let Some(tab) = state.tabs.get_mut(tab_id) else {
         return Task::none();
     };
     let mut model = tab.to_request();
-    model.id = request_id.clone().into();
+    model.id = request_id.to_owned().into();
     model.collection_id = placement.collection_id.clone().into();
     model.group_id = placement.group_id.clone().map(Into::into);
     model.sort_order = placement.sort_order;
     let req = SavedRequest::from(model);
-    tab.saved_as = Some((placement.collection_id.clone(), request_id.clone()));
+    tab.saved_as = Some((placement.collection_id.clone(), request_id.to_owned()));
     // Saved once the write is queued; one that fails marks the tab unsaved
     // again (`AppMsg::RequestSaveFailed`).
     match &state.store {
@@ -537,11 +551,11 @@ pub(crate) fn save_request(
         }
         Some(_) => {
             state.status_message =
-                Some("Couldn't save the request: this window is read-only".to_owned())
+                Some("Couldn't save the request: this window is read-only".to_owned());
         }
         None => {
             state.status_message =
-                Some("Couldn't save the request: the database isn't open".to_owned())
+                Some("Couldn't save the request: the database isn't open".to_owned());
         }
     }
     let bucket = state
@@ -552,7 +566,7 @@ pub(crate) fn save_request(
         Some(existing) => *existing = req,
         None => bucket.push(req),
     }
-    reveal(state, &placement);
+    reveal(state, placement);
     Task::none()
 }
 
@@ -953,7 +967,7 @@ mod tests {
         }
     }
 
-    fn act(state: &mut crate::app::AppState, msg: crate::message::RequestMsg) {
+    pub(super) fn act(state: &mut crate::app::AppState, msg: crate::message::RequestMsg) {
         let task = crate::app::update::update(state, crate::message::Message::Request(msg));
         complete(state, task);
     }

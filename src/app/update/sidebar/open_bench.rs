@@ -139,11 +139,11 @@ fn editor_parts(large: &str) {
     });
     let mut editor = iced_code_editor::CodeEditor::new("", "json");
     time("part: set_theme", || {
-        editor.set_theme(crate::ui::theme::Palette::code_editor_style())
+        editor.set_theme(crate::ui::theme::Palette::code_editor_style());
     });
     time("part: set_font", || editor.set_font(MONO));
     time("part: set_font_size", || {
-        editor.set_font_size(TEXT_MD, true)
+        editor.set_font_size(TEXT_MD, true);
     });
     time("part: make_code_editor(empty)", || {
         make_code_editor("", "json")
@@ -235,13 +235,13 @@ fn bench_history_open() {
         time(&format!("open {label}: update (opens the tab)"), || {
             let _ = crate::app::update::update(
                 &mut state,
-                Message::Sidebar(SidebarMsg::HistoryRequestLoaded(Ok(loaded))),
+                Message::Sidebar(SidebarMsg::HistoryRequestLoaded(Ok(loaded.map(Box::new)))),
             );
         });
         frames.frame(&format!("open {label}: first frame"), &state);
         frames.frame(&format!("open {label}: second frame"), &state);
         time(&format!("open {label}: autosave"), || {
-            crate::app::session::persist_session(&mut state)
+            crate::app::session::persist_session(&mut state);
         });
     }
 }

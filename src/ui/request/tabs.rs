@@ -92,7 +92,7 @@ fn body_type_for(mode: Mode, current: &BodyType) -> BodyType {
     }
 }
 
-pub fn view<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
     let tabs = if tab.protocol == Protocol::Grpc {
         &GRPC_TABS
     } else {
@@ -135,13 +135,13 @@ fn count(tab: &RequestTabState, kind: &RequestTab) -> usize {
     }
 }
 
-pub fn bulk_edit(t: &Tokens, toggle: RequestMsg) -> Element<'_, Message> {
+pub(crate) fn bulk_edit(t: &Tokens, toggle: RequestMsg) -> Element<'_, Message> {
     let toggle = Message::Request(toggle);
     let button = button(t, "Bulk edit", Variant::Ghost, Size::Compact).on_press(toggle.clone());
     key_target(t, button, Some(toggle), RADIUS_SM)
 }
 
-pub fn body_toolbar<'a>(
+pub(crate) fn body_toolbar<'a>(
     tab: &'a RequestTabState,
     t: &'a Tokens,
     open_menu: Option<MenuId>,

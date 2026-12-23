@@ -10,7 +10,7 @@ use iced::{
 use crate::ui::animation::{ease_out_cubic, lerp, progress};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Entrance {
+pub(crate) struct Entrance {
     pub duration: Duration,
     pub from_scale: f32,
     pub from_offset: Vector,
@@ -19,7 +19,7 @@ pub struct Entrance {
 }
 
 impl Entrance {
-    pub const POP: Entrance = Entrance {
+    pub(crate) const POP: Entrance = Entrance {
         duration: Duration::from_millis(220),
         from_scale: 0.96,
         from_offset: Vector::new(0.0, 10.0),
@@ -27,7 +27,7 @@ impl Entrance {
         cover: None,
     };
 
-    pub const DROP: Entrance = Entrance {
+    pub(crate) const DROP: Entrance = Entrance {
         duration: Duration::from_millis(150),
         from_scale: 0.97,
         from_offset: Vector::new(0.0, -6.0),
@@ -35,7 +35,7 @@ impl Entrance {
         cover: None,
     };
 
-    pub const fn reveal(cover: Color) -> Entrance {
+    pub(crate) const fn reveal(cover: Color) -> Entrance {
         Entrance {
             duration: Duration::from_millis(260),
             from_scale: 1.0,
@@ -45,7 +45,7 @@ impl Entrance {
         }
     }
 
-    pub const fn backdrop(self, color: Color) -> Entrance {
+    pub(crate) const fn backdrop(self, color: Color) -> Entrance {
         Entrance {
             backdrop: Some(color),
             ..self
@@ -53,7 +53,7 @@ impl Entrance {
     }
 }
 
-pub fn motion<'a, M: 'a>(
+pub(crate) fn motion<'a, M: 'a>(
     content: impl Into<Element<'a, M>>,
     entrance: Entrance,
     key: u64,

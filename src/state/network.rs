@@ -7,7 +7,7 @@ use crate::services::http::{ClientCert, ClientOptions, ProxyOptions, TlsOptions}
 /// Settings, Network & TLS: the certificate authority, client certificate
 /// and proxy, as typed. Empty means not used.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NetworkSettings {
+pub(crate) struct NetworkSettings {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ca_pem: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -22,7 +22,7 @@ pub struct NetworkSettings {
 
 /// One field of [`NetworkSettings`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NetworkField {
+pub(crate) enum NetworkField {
     CaPem,
     ClientCertPem,
     ClientKeyPem,
@@ -32,7 +32,7 @@ pub enum NetworkField {
 
 impl NetworkField {
     /// Whether the field names a file, so it gets a Browse button.
-    pub fn is_file(self) -> bool {
+    pub(crate) fn is_file(self) -> bool {
         matches!(self, Self::CaPem | Self::ClientCertPem | Self::ClientKeyPem)
     }
 }
@@ -43,11 +43,11 @@ fn path(text: &str) -> Option<PathBuf> {
 }
 
 impl NetworkSettings {
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         *self == Self::default()
     }
 
-    pub fn field_mut(&mut self, field: NetworkField) -> &mut String {
+    pub(crate) fn field_mut(&mut self, field: NetworkField) -> &mut String {
         match field {
             NetworkField::CaPem => &mut self.ca_pem,
             NetworkField::ClientCertPem => &mut self.client_cert_pem,
@@ -57,7 +57,7 @@ impl NetworkSettings {
         }
     }
 
-    pub fn field(&self, field: NetworkField) -> &str {
+    pub(crate) fn field(&self, field: NetworkField) -> &str {
         match field {
             NetworkField::CaPem => &self.ca_pem,
             NetworkField::ClientCertPem => &self.client_cert_pem,
@@ -68,13 +68,13 @@ impl NetworkSettings {
     }
 
     /// Whether a proxy is set.
-    pub fn uses_proxy(&self) -> bool {
+    pub(crate) fn uses_proxy(&self) -> bool {
         !self.proxy_url.trim().is_empty()
     }
 
     /// The client options these settings describe with `tls`, or why they
     /// are incomplete: a certificate without its key, or the other way round.
-    pub fn client_options(&self, tls: TlsOptions) -> Result<ClientOptions, String> {
+    pub(crate) fn client_options(&self, tls: TlsOptions) -> Result<ClientOptions, String> {
         let client_cert = match (path(&self.client_cert_pem), path(&self.client_key_pem)) {
             (Some(cert_pem), Some(key_pem)) => Some(ClientCert { cert_pem, key_pem }),
             (None, None) => None,

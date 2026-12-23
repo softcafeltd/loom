@@ -15,7 +15,7 @@ use super::{hint, rows, setting_row, switch};
 
 const KEY_FIELD_WIDTH: f32 = 380.0;
 
-pub fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let vault = &state.vault;
     let mut items = vec![status(state, t)];
     if matches!(vault.status, Some(VaultStatus::Sealed { .. })) {

@@ -163,7 +163,7 @@ fn follow_subscription(
     };
     let filter = substitute(&subscription.filter, env);
     if let Err(problem) = check_filter(&filter) {
-        tab.live.problem = Some(problem);
+        tab.live.problem = Some(problem.to_string());
         return Task::none();
     }
     tab.live.problem = None;
@@ -182,10 +182,12 @@ fn publish(tab: &mut RequestTabState, env: Option<&AppEnvironment>) -> Task<Mess
     let draft = &tab.protocol_options.mqtt.publish;
     let topic = substitute(&draft.topic, env);
     let (qos, retain) = (draft.qos, draft.retain);
-    let payload = check_topic(&topic).and_then(|()| {
-        let payload = substitute(&draft.payload, env);
-        draft.format.encode(&payload)
-    });
+    let payload = check_topic(&topic)
+        .map_err(|e| e.to_string())
+        .and_then(|()| {
+            let payload = substitute(&draft.payload, env);
+            draft.format.encode(&payload)
+        });
     let payload = match payload {
         Ok(payload) => payload,
         Err(problem) => {
@@ -228,7 +230,7 @@ pub(super) fn open(
         .subscriptions
         .retain(|subscription| subscription.enabled && !subscription.filter.is_empty());
     for subscription in &options.subscriptions {
-        check_filter(&subscription.filter)?;
+        check_filter(&subscription.filter).map_err(|e| e.to_string())?;
     }
     Ok(iced::stream::channel(
         BACKLOG,
@@ -244,7 +246,7 @@ pub(super) fn open(
                     events
                 }
                 Err(reason) => {
-                    let _ = output.send(LiveEvent::Failed(reason)).await;
+                    let _ = output.send(LiveEvent::Failed(reason.to_string())).await;
                     return;
                 }
             };

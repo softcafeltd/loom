@@ -1,4 +1,4 @@
-use hmac::{Hmac, KeyInit, Mac};
+use loom_core::hmac::hmac_sha256;
 use loom_core::time::amz_date;
 use reqwest::Request;
 use reqwest::header::{CONTENT_TYPE, HOST, HeaderName, HeaderValue};
@@ -83,7 +83,7 @@ pub(crate) fn sign(
         "{ALGORITHM}\n{timestamp}\n{scope}\n{}",
         hex(&Sha256::digest(canonical_request.as_bytes()))
     );
-    let signature = hex(&hmac(
+    let signature = hex(&hmac_sha256(
         &signing_key(credentials, date, service),
         string_to_sign.as_bytes(),
     ));
@@ -175,18 +175,12 @@ fn encode(text: &str, slash: bool) -> String {
     out
 }
 
-fn signing_key(credentials: &Credentials<'_>, date: &str, service: &str) -> Vec<u8> {
+fn signing_key(credentials: &Credentials<'_>, date: &str, service: &str) -> [u8; 32] {
     let secret = format!("AWS4{}", credentials.secret_key.trim());
-    let date_key = hmac(secret.as_bytes(), date.as_bytes());
-    let region_key = hmac(&date_key, credentials.region.trim().as_bytes());
-    let service_key = hmac(&region_key, service.as_bytes());
-    hmac(&service_key, b"aws4_request")
-}
-
-fn hmac(key: &[u8], message: &[u8]) -> Vec<u8> {
-    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC takes keys of any length");
-    mac.update(message);
-    mac.finalize().into_bytes().to_vec()
+    let date_key = hmac_sha256(secret.as_bytes(), date.as_bytes());
+    let region_key = hmac_sha256(&date_key, credentials.region.trim().as_bytes());
+    let service_key = hmac_sha256(&region_key, service.as_bytes());
+    hmac_sha256(&service_key, b"aws4_request")
 }
 
 fn hex(bytes: &[u8]) -> String {

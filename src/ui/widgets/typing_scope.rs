@@ -15,7 +15,7 @@ pub struct TypingScope<'a, Message, Theme, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
 }
 
-pub fn typing_scope<'a, Message, Theme, Renderer>(
+pub(crate) fn typing_scope<'a, Message, Theme, Renderer>(
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> TypingScope<'a, Message, Theme, Renderer> {
     TypingScope {
@@ -24,7 +24,7 @@ pub fn typing_scope<'a, Message, Theme, Renderer>(
 }
 
 /// Whether a press with these modifiers could be an app shortcut.
-pub fn is_shortcut_chord(modifiers: keyboard::Modifiers) -> bool {
+pub(crate) fn is_shortcut_chord(modifiers: keyboard::Modifiers) -> bool {
     modifiers.command() || modifiers.control() || modifiers.alt()
 }
 

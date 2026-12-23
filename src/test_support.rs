@@ -12,7 +12,7 @@ use crate::services::repos::GitRepo;
 use crate::state::session::AppSession;
 use crate::state::tabs::TabSnapshot;
 
-pub use loom_testkit::*;
+pub(crate) use loom_testkit::*;
 
 // ── Golden files ──────────────────────────────────────────────────────────────
 
@@ -21,16 +21,11 @@ pub use loom_testkit::*;
 ///
 /// When a format change is intentional:
 ///
-/// 1. Copy each golden it changes to `legacy/<name>_<yyyy_mm>.json`, so the
-///    files users already have keep being tested for loading.
-/// 2. Rewrite the goldens with `LOOM_BLESS=1 cargo test` (refused in CI).
-/// 3. Run `cargo test` once more without it (tests that read a golden may
+/// 1. Rewrite the goldens with `LOOM_BLESS=1 cargo test` (refused in CI).
+/// 2. Run `cargo test` once more without it (tests that read a golden may
 ///    have seen the old file during the blessing run), and review the diff
 ///    under `tests/fixtures/golden/` before committing it.
-///
-/// Files under `legacy/` are hand-written copies of what older versions
-/// wrote: they are only ever read, never compared against or blessed.
-pub fn golden_path(name: &str) -> PathBuf {
+pub(crate) fn golden_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/golden")
         .join(name)
@@ -45,8 +40,8 @@ fn blessing() -> bool {
     bless
 }
 
-/// The text of a golden or legacy fixture.
-pub fn read_golden(name: &str) -> String {
+/// The text of a golden fixture.
+pub(crate) fn read_golden(name: &str) -> String {
     let path = golden_path(name);
     std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
@@ -56,8 +51,8 @@ pub fn read_golden(name: &str) -> String {
     })
 }
 
-/// A golden or legacy fixture, parsed.
-pub fn golden_json(name: &str) -> Value {
+/// A golden fixture, parsed.
+pub(crate) fn golden_json(name: &str) -> Value {
     serde_json::from_str(&read_golden(name))
         .unwrap_or_else(|e| panic!("golden file {name} is not valid JSON: {e}"))
 }
@@ -67,11 +62,7 @@ pub fn golden_json(name: &str) -> Value {
 /// the file is rewritten instead, but only when its content changed, so
 /// re-blessing doesn't churn `HashMap` key order. The write goes through a
 /// rename so a test reading the same golden never sees half a file.
-pub fn assert_golden(name: &str, actual: &Value) {
-    assert!(
-        !name.starts_with("legacy/"),
-        "{name}: legacy fixtures are only read, never compared or blessed"
-    );
+pub(crate) fn assert_golden(name: &str, actual: &Value) {
     let path = golden_path(name);
     if blessing() {
         let current = path.exists().then(|| golden_json(name));
@@ -98,7 +89,7 @@ pub fn assert_golden(name: &str, actual: &Value) {
 /// The profile a bench runs on a copy of: `LOOM_BENCH_DATA`. Without it the
 /// bench says it was skipped, straight to stderr so the line shows even
 /// when the test harness captures output.
-pub fn bench_data() -> Option<PathBuf> {
+pub(crate) fn bench_data() -> Option<PathBuf> {
     let data = std::env::var_os("LOOM_BENCH_DATA").map(PathBuf::from);
     if data.is_none() {
         use std::io::Write as _;
@@ -113,7 +104,7 @@ pub fn bench_data() -> Option<PathBuf> {
 // ── App builders ──────────────────────────────────────────────────────────────
 
 /// A tab with every field set to a non-default value.
-pub fn full_tab() -> TabSnapshot {
+pub(crate) fn full_tab() -> TabSnapshot {
     let r = full_saved_request();
     TabSnapshot {
         id: "tab-full".into(),
@@ -159,7 +150,7 @@ pub fn full_tab() -> TabSnapshot {
 }
 
 /// An unsaved scratch tab: no `saved_as`, default sub-tabs.
-pub fn scratch_tab() -> TabSnapshot {
+pub(crate) fn scratch_tab() -> TabSnapshot {
     TabSnapshot {
         id: "tab-scratch".into(),
         title: "New Request".into(),
@@ -207,7 +198,7 @@ pub fn scratch_tab() -> TabSnapshot {
 /// values are exactly representable floats so they print and re-read
 /// unchanged. Fields added later stay default (and unserialized) until the
 /// golden is deliberately re-blessed to pin them.
-pub fn full_session() -> AppSession {
+pub(crate) fn full_session() -> AppSession {
     AppSession {
         tabs: vec![full_tab(), scratch_tab()],
         active_tab: 1,
@@ -217,7 +208,6 @@ pub fn full_session() -> AppSession {
         sidebar_collapsed: true,
         theme_idx: 3,
         horizontal_layout: true,
-        panel_split: 35,
         ui_scale: 1.25,
         default_timeout_ms: 45_000,
         global_pre_request_script: GLOBAL_PRE_REQUEST_SCRIPT.into(),
@@ -228,13 +218,12 @@ pub fn full_session() -> AppSession {
         tls_http1_only: true,
         tls_force_tls12: true,
         tls_force_tls13: true,
-        auto_check_updates: true,
         require_vault: false,
         ..AppSession::default()
     }
 }
 
-pub fn git_repos() -> Vec<GitRepo> {
+pub(crate) fn git_repos() -> Vec<GitRepo> {
     vec![
         GitRepo {
             id: crate::services::repos::LOCAL_ID.into(),
@@ -255,7 +244,7 @@ pub fn git_repos() -> Vec<GitRepo> {
 
 /// The messages `task` ends with, in order. What it leaves open, such as a
 /// connection, lasts only when the test has entered a runtime of its own.
-pub fn outputs(task: iced::Task<crate::message::Message>) -> Vec<crate::message::Message> {
+pub(crate) fn outputs(task: iced::Task<crate::message::Message>) -> Vec<crate::message::Message> {
     use futures_util::StreamExt;
     use iced_runtime::Action;
 
@@ -281,7 +270,10 @@ pub fn outputs(task: iced::Task<crate::message::Message>) -> Vec<crate::message:
 }
 
 /// Runs `task` and everything its messages lead to.
-pub fn complete(state: &mut crate::app::AppState, task: iced::Task<crate::message::Message>) {
+pub(crate) fn complete(
+    state: &mut crate::app::AppState,
+    task: iced::Task<crate::message::Message>,
+) {
     for message in outputs(task) {
         let follow_up = crate::app::update::update(state, message);
         complete(state, follow_up);

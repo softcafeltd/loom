@@ -10,10 +10,10 @@ use crate::ui::theme::{
 };
 
 /// Opacity of a hovered danger fill over its surface.
-pub const DANGER_HOVER_ALPHA: f32 = 0.88;
+pub(crate) const DANGER_HOVER_ALPHA: f32 = 0.88;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Variant {
+pub(crate) enum Variant {
     /// The one main action of an area (Send, Save).
     Primary,
     /// Bordered, for actions next to a primary or on their own (Cancel, Retry).
@@ -25,7 +25,7 @@ pub enum Variant {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Size {
+pub(crate) enum Size {
     /// 24 px, inside tab bars and toolbars.
     Compact,
     /// 28 px, the default.
@@ -37,7 +37,7 @@ pub enum Size {
 }
 
 impl Size {
-    pub const fn height(self) -> f32 {
+    pub(crate) const fn height(self) -> f32 {
         match self {
             Size::Compact => CONTROL_SM,
             Size::Regular => CONTROL_MD,
@@ -63,7 +63,7 @@ impl Size {
 
     /// Width that keeps swapped labels (Send / Cancel) from resizing the
     /// row. iced buttons have no min-width, so callers apply it as a width.
-    pub const fn min_width(self) -> f32 {
+    pub(crate) const fn min_width(self) -> f32 {
         match self {
             Size::Hero => 80.0,
             _ => 0.0,
@@ -72,7 +72,7 @@ impl Size {
 }
 
 /// A text button. Add `.on_press(..)`; without it the button renders disabled.
-pub fn button<'a, M: 'a>(
+pub(crate) fn button<'a, M: 'a>(
     t: &'a Tokens,
     label: impl text::IntoFragment<'a>,
     variant: Variant,
@@ -82,7 +82,7 @@ pub fn button<'a, M: 'a>(
 }
 
 /// [`button`] for a raised surface (menus, dialogs).
-pub fn button_on<'a, M: 'a>(
+pub(crate) fn button_on<'a, M: 'a>(
     t: &'a Tokens,
     surface: Surface,
     label: impl text::IntoFragment<'a>,
@@ -93,7 +93,7 @@ pub fn button_on<'a, M: 'a>(
 }
 
 /// A text button with a leading icon (Retry, Import).
-pub fn button_with_icon<'a, M: 'a>(
+pub(crate) fn button_with_icon<'a, M: 'a>(
     t: &'a Tokens,
     icon: Text<'a>,
     label: impl text::IntoFragment<'a>,
@@ -104,7 +104,7 @@ pub fn button_with_icon<'a, M: 'a>(
 }
 
 /// A text button with a trailing icon (a disclosure chevron).
-pub fn button_with_trailing_icon<'a, M: 'a>(
+pub(crate) fn button_with_trailing_icon<'a, M: 'a>(
     t: &'a Tokens,
     label: impl text::IntoFragment<'a>,
     icon: Text<'a>,
@@ -148,7 +148,7 @@ fn build<'a, M: 'a>(
 
 /// A button `width` wide with its label centered (Send and Cancel swap in
 /// place without moving the row).
-pub fn fixed<'a, M: 'a>(
+pub(crate) fn fixed<'a, M: 'a>(
     t: &'a Tokens,
     label: impl text::IntoFragment<'a>,
     variant: Variant,
@@ -180,7 +180,7 @@ fn border_width(variant: Variant) -> f32 {
 }
 
 /// The style of a button `variant` in `status`, on the canvas.
-pub fn style(
+pub(crate) fn style(
     t: &Tokens,
     variant: Variant,
     status: iced::widget::button::Status,
@@ -189,7 +189,7 @@ pub fn style(
 }
 
 /// The style of a button `variant` in `status` on `surface`.
-pub fn style_on(
+pub(crate) fn style_on(
     t: &Tokens,
     variant: Variant,
     status: iced::widget::button::Status,
@@ -280,7 +280,7 @@ pub fn style_on(
     }
 }
 
-pub fn gloss(fill: Color, pressed: bool) -> Background {
+pub(crate) fn gloss(fill: Color, pressed: bool) -> Background {
     let top = if pressed {
         fill
     } else {

@@ -128,7 +128,7 @@ fn the_background_drags_the_view_and_the_wheel_pans_or_zooms() {
     let wheel = mouse::Event::WheelScrolled {
         delta: ScrollDelta::Pixels { x: 0.0, y: 60.0 },
     };
-    let panned = shown(board.event(wheel.clone(), NOWHERE));
+    let panned = shown(board.event(wheel, NOWHERE));
     assert_eq!((panned.center.y, panned.zoom), (-60.0, 1.0));
     board.pointer.modifiers = keyboard::Modifiers::COMMAND;
     let zoomed = shown(board.event(wheel, NOWHERE));

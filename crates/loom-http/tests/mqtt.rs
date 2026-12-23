@@ -224,7 +224,10 @@ async fn a_refused_connection_and_a_refused_subscription_say_so() {
             broker.say(0x20, answer).await;
         });
         let error = refused.unwrap_err();
-        assert!(error.ends_with("not authorized"), "{version}: {error}");
+        assert!(
+            error.to_string().ends_with("not authorized"),
+            "{version}: {error}"
+        );
 
         let ((_handle, mut events), mut broker, _) = session(full_options(version)).await;
         let (_, asked) = broker.hear().await;

@@ -319,7 +319,7 @@ async fn a_text_only_multipart_form_is_still_multipart() {
 }
 
 #[tokio::test]
-async fn a_legacy_text_only_form_is_still_sent_urlencoded() {
+async fn an_unspecified_text_only_form_is_sent_urlencoded() {
     let (url, server) = serve_once(ok());
     let mut req = post(format!("{url}/login"), BodyType::FormData);
     req.form_data_fields = vec![field("a", "1")];

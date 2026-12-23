@@ -8,7 +8,7 @@ use iced::{Background, Color, Element, Event, Length, Point, Rectangle, Size, Ve
 /// The bar's measures: each line's height, the space around and between the
 /// ends, and the line along the bottom.
 #[derive(Debug, Clone, Copy)]
-pub struct Frame {
+pub(crate) struct Frame {
     pub line_height: f32,
     pub left: f32,
     pub right: f32,
@@ -17,7 +17,7 @@ pub struct Frame {
     pub rule_color: Color,
 }
 
-pub fn wrapping_bar<'a, M: 'a>(
+pub(crate) fn wrapping_bar<'a, M: 'a>(
     start: impl Into<Element<'a, M>>,
     end: Option<Element<'a, M>>,
     frame: Frame,

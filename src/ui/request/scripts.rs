@@ -8,7 +8,7 @@ use crate::ui::components::hairline;
 use crate::ui::components::script_editor::script_editor;
 use crate::ui::theme::Tokens;
 
-pub fn view<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
     column![
         script_editor(
             t,

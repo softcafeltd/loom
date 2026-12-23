@@ -286,7 +286,7 @@ fn small_request(collection: &str, group: Option<String>, i: usize) -> SavedRequ
         collection.to_owned(),
         group,
         format!("Request {i}"),
-        i as i64,
+        i64::try_from(i).unwrap(),
     );
     req.url = format!("https://api.example.com/v1/resource/{i}?page=1&limit=20");
     req.headers = vec![KeyValue {
@@ -325,7 +325,7 @@ fn make_synthetic(dir: &Path) -> String {
             parent_id: col.id.clone(),
             parent_is_collection: true,
             name: format!("Folder {f}"),
-            sort_order: f as i64,
+            sort_order: i64::try_from(f).unwrap(),
             auth: crate::domain::model::AuthSettings::inheriting(),
         };
         storage::create_group(&conn, &group).unwrap();
@@ -622,6 +622,7 @@ fn bench_shutdown() {
 /// Update plus the frame iced draws after it, on a 50-tab, 2,000-request profile.
 #[test]
 #[ignore = "bench: everyday actions on a copy of LOOM_BENCH_DATA"]
+#[expect(clippy::too_many_lines, reason = "one scenario, checked step by step")]
 fn bench_everyday() {
     let (false, Some(data)) = (is_child(), bench_data()) else {
         return;
@@ -648,7 +649,7 @@ fn bench_everyday() {
         frames.frame(s, &format!("{label}: next frame"), &state);
     }
     timed(s, "of which persist_session (50 tabs, 5 MB body)", || {
-        crate::app::session::persist_session(&mut state)
+        crate::app::session::persist_session(&mut state);
     });
 
     let s = "type in URL bar";
@@ -728,7 +729,10 @@ fn bench_everyday() {
         s,
         "HttpResponse",
         &mut state,
-        Message::App(AppMsg::HttpResponse { generation, result }),
+        Message::App(AppMsg::HttpResponse {
+            generation,
+            result: Box::new(result),
+        }),
     );
     frames.frame(s, "viewer first page: frame", &state);
     frames.frame(s, "viewer first page: next frame", &state);
@@ -793,7 +797,7 @@ fn bench_everyday() {
     state.sidebar.expanded.remove(&synth_id);
     frames.frame(s, "settle", &state);
     timed(s, "expand the 30-folder collection: update", || {
-        click(&mut state, &synth_id)
+        click(&mut state, &synth_id);
     });
     frames.frame(s, "expand the 30-folder collection: frame", &state);
     timed(s, "expand all 30 folders (2,000 rows): update", || {
@@ -804,7 +808,7 @@ fn bench_everyday() {
     frames.frame(s, "2,000 rows visible: frame", &state);
     frames.frame(s, "2,000 rows visible: next frame", &state);
     timed(s, "collapse the collection: update", || {
-        click(&mut state, &synth_id)
+        click(&mut state, &synth_id);
     });
     frames.frame(s, "collapse the collection: frame", &state);
 

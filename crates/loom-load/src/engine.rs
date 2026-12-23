@@ -208,7 +208,7 @@ async fn schedule_rate<T, C, H>(
     let permits = Arc::new(Semaphore::new(
         usize::try_from(max_vus).unwrap_or(usize::MAX),
     ));
-    let mut arrivals = interval(Duration::from_secs(1) / rps.max(1));
+    let mut arrivals = interval((Duration::from_secs(1) / rps.max(1)).max(Duration::from_nanos(1)));
     arrivals.set_missed_tick_behavior(MissedTickBehavior::Burst);
     loop {
         tokio::select! {

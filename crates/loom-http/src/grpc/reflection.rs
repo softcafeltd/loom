@@ -13,6 +13,7 @@ use tonic::{Code, Status, Streaming};
 
 use super::client::{self, Bytes};
 use super::schema::Schema;
+use crate::error::GrpcError;
 
 const VERSIONS: [&str; 2] = [
     "/grpc.reflection.v1.ServerReflection/ServerReflectionInfo",
@@ -82,7 +83,10 @@ struct Refused {
     message: String,
 }
 
-pub(super) async fn describe(channel: &Channel, metadata: &MetadataMap) -> Result<Schema, String> {
+pub(super) async fn describe(
+    channel: &Channel,
+    metadata: &MetadataMap,
+) -> Result<Schema, GrpcError> {
     let mut last = None;
     for version in VERSIONS {
         match ask_version(channel, metadata, version).await {
@@ -90,22 +94,19 @@ pub(super) async fn describe(channel: &Channel, metadata: &MetadataMap) -> Resul
                 last = Some(status);
             }
             Err(Failure::Status(status)) => {
-                return Err(format!(
-                    "The server didn't describe its services: {}",
-                    client::explain(&status)
-                ));
+                return Err(GrpcError::DescriptionRefused(client::explain(&status)));
             }
             Err(Failure::Told(reason)) => return Err(reason),
             Ok(schema) => return Ok(schema),
         }
     }
     debug_assert!(last.is_some());
-    Err("The server has no reflection. Use its .proto files instead.".to_owned())
+    Err(GrpcError::NoReflection)
 }
 
 enum Failure {
     Status(Status),
-    Told(String),
+    Told(GrpcError),
 }
 
 impl From<Status> for Failure {
@@ -128,14 +129,12 @@ impl Conversation {
         };
         // A closed channel shows as the end of the answers.
         let _ = self.questions.send(question.encode_to_vec()).await;
-        let ended = || Failure::Told("The server stopped describing its services.".to_owned());
+        let ended = || Failure::Told(GrpcError::DescriptionEnded);
         let answer = self.answers.message().await?.ok_or_else(ended)?;
         Answer::decode(answer.as_slice())
             .ok()
             .and_then(|answer| answer.told)
-            .ok_or_else(|| {
-                Failure::Told("The server's reflection answer is unreadable.".to_owned())
-            })
+            .ok_or_else(|| Failure::Told(GrpcError::UnreadableAnswer))
     }
 
     /// The files of an answer; none when the server refused.
@@ -146,7 +145,7 @@ impl Conversation {
                 .iter()
                 .map(|file| FileDescriptorProto::decode(file.as_slice()))
                 .collect::<Result<_, _>>()
-                .map_err(|e| Failure::Told(format!("The server sent an unreadable file: {e}"))),
+                .map_err(|e| Failure::Told(GrpcError::UnreadableFile(e.to_string()))),
             Told::Services(_) | Told::Refused(_) => Ok(Vec::new()),
         }
     }
@@ -169,20 +168,15 @@ async fn ask_version(
         .into_inner();
     let mut conversation = Conversation { questions, answers };
     let Some(first) = conversation.answers.message().await? else {
-        return Err(Failure::Told("The server described nothing.".to_owned()));
+        return Err(Failure::Told(GrpcError::NothingDescribed));
     };
     let services = match Answer::decode(first.as_slice()).map(|answer| answer.told) {
         Ok(Some(Told::Services(told))) => told.services,
         Ok(Some(Told::Refused(refused))) => {
-            return Err(Failure::Told(format!(
-                "The server didn't list its services: {}",
-                refused.message
-            )));
+            return Err(Failure::Told(GrpcError::ListRefused(refused.message)));
         }
         _ => {
-            return Err(Failure::Told(
-                "The server's reflection answer is unreadable.".to_owned(),
-            ));
+            return Err(Failure::Told(GrpcError::UnreadableAnswer));
         }
     };
 
@@ -200,9 +194,7 @@ async fn ask_version(
             continue;
         }
         if files.len() + wanted.len() > MAX_FILES {
-            return Err(Failure::Told(format!(
-                "The server's description has more than {MAX_FILES} files."
-            )));
+            return Err(Failure::Told(GrpcError::LongDescription(MAX_FILES)));
         }
         let mut found = conversation.files(Ask::FileByName(name.clone())).await?;
         if found.is_empty() && name.starts_with(WELL_KNOWN) {
@@ -213,9 +205,7 @@ async fn ask_version(
             );
         }
         if found.is_empty() {
-            return Err(Failure::Told(format!(
-                "The server doesn't describe {name}, which its services need."
-            )));
+            return Err(Failure::Told(GrpcError::MissingFile(name)));
         }
         keep(found, &mut files, &mut wanted);
     }

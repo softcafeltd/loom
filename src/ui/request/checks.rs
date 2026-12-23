@@ -16,24 +16,24 @@ use crate::{
     },
 };
 
-pub const KINDS: [&str; 6] = ["Status", "Time", "Header", "JSON path", "Body", "Size"];
+pub(crate) const KINDS: [&str; 6] = ["Status", "Time", "Header", "JSON path", "Body", "Size"];
 const SCOPES: [&str; 3] = ["Environment", "Collection", "Global"];
 
-pub fn op_labels() -> Vec<&'static str> {
+pub(crate) fn op_labels() -> Vec<&'static str> {
     Op::ALL.iter().map(|op| op.label()).collect()
 }
 
-pub fn op_from_label(label: &str) -> Option<Op> {
+pub(crate) fn op_from_label(label: &str) -> Option<Op> {
     Op::ALL.into_iter().find(|op| op.label() == label)
 }
 
-pub fn scope_from_label(label: &str) -> Option<VariableScope> {
+pub(crate) fn scope_from_label(label: &str) -> Option<VariableScope> {
     VariableScope::ALL
         .into_iter()
         .find(|scope| scope.label() == label)
 }
 
-pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
+pub(crate) fn view(tab: &RequestTabState) -> Element<'_, Message> {
     let mut content = column![
         text("Checks")
             .size(TEXT_MD)

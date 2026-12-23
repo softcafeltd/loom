@@ -28,7 +28,7 @@ const LABEL_WIDTH: f32 = 72.0;
 const MS_WIDTH: f32 = 56.0;
 const MENU_WIDTH: f32 = 200.0;
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     if state.collections.is_empty() {
         return column![title_bar(t, "Mocks", None), hairline(t), empty_state(t)]
@@ -192,28 +192,6 @@ fn settings<'a>(
     let is_validated = mock.is_some_and(|mock| mock.options.validate);
     let spec = state.spec_of(id).is_some();
     let is_automatic = mock.is_some_and(|mock| mock.auto_start);
-    let delay = row![
-        input(
-            t,
-            "0",
-            &form.min_ms,
-            MockField::MinMs,
-            MS_WIDTH.into(),
-            true
-        ),
-        text("to").size(TEXT_SM).color(t.text_muted),
-        input(
-            t,
-            "0",
-            &form.max_ms,
-            MockField::MaxMs,
-            MS_WIDTH.into(),
-            true
-        ),
-        text("ms").size(TEXT_SM).color(t.text_muted),
-    ]
-    .spacing(SPACE_XS)
-    .align_y(Alignment::Center);
     let toggle = |label, on, msg| {
         row![
             text(label).size(TEXT_SM).color(t.text).width(Length::Fill),
@@ -248,7 +226,7 @@ fn settings<'a>(
                 true
             )
         ),
-        labelled(t, "Delay", delay),
+        labelled(t, "Delay", delay_range(t, form)),
         toggle(
             "Allow calls from web pages",
             is_cors,
@@ -287,6 +265,32 @@ fn settings<'a>(
         top: SPACE_XS,
         bottom: SPACE_LG,
     })
+    .into()
+}
+
+fn delay_range<'a>(t: &'static Tokens, form: &'a MockForm) -> Element<'a, Message> {
+    row![
+        input(
+            t,
+            "0",
+            &form.min_ms,
+            MockField::MinMs,
+            MS_WIDTH.into(),
+            true
+        ),
+        text("to").size(TEXT_SM).color(t.text_muted),
+        input(
+            t,
+            "0",
+            &form.max_ms,
+            MockField::MaxMs,
+            MS_WIDTH.into(),
+            true
+        ),
+        text("ms").size(TEXT_SM).color(t.text_muted),
+    ]
+    .spacing(SPACE_XS)
+    .align_y(Alignment::Center)
     .into()
 }
 

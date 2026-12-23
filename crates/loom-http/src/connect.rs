@@ -13,6 +13,7 @@ use tokio::time::sleep;
 use tokio_rustls::TlsConnector;
 
 use crate::client::ClientOptions;
+use crate::error::ConnectError;
 use crate::tls;
 
 pub(crate) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
@@ -36,14 +37,17 @@ pub(crate) struct Schemes {
 
 impl Schemes {
     /// Reads `typed`; an address without a scheme is a plain one.
-    pub(crate) fn read(&self, typed: &str) -> Result<Address, String> {
+    pub(crate) fn read(&self, typed: &str) -> Result<Address, ConnectError> {
         let typed = typed.trim();
         let whole = if typed.contains("://") {
             typed.to_owned()
         } else {
             format!("{}://{typed}", self.plain[0])
         };
-        let invalid = |e: &dyn std::fmt::Display| format!("Invalid address {typed}: {e}");
+        let invalid = |reason: String| ConnectError::InvalidAddress {
+            address: typed.to_owned(),
+            reason,
+        };
         let (scheme, rest) = whole.split_once("://").unwrap_or_default();
         let is_encrypted = self
             .encrypted
@@ -55,18 +59,21 @@ impl Schemes {
                 .iter()
                 .any(|known| scheme.eq_ignore_ascii_case(known))
         {
-            return Err(format!(
-                "{} can't use {scheme}:// addresses. Use {}:// or {}://.",
-                self.name, self.plain[0], self.encrypted[0]
-            ));
+            return Err(ConnectError::UnknownScheme {
+                protocol: self.name,
+                scheme: scheme.to_owned(),
+                plain: self.plain[0],
+                encrypted: self.encrypted[0],
+            });
         }
         // A scheme the parser doesn't know, so that no port is dropped for
         // being the usual one.
-        let url = reqwest::Url::parse(&format!("server://{rest}")).map_err(|e| invalid(&e))?;
+        let url =
+            reqwest::Url::parse(&format!("server://{rest}")).map_err(|e| invalid(e.to_string()))?;
         let host = url
             .host_str()
             .filter(|host| !host.is_empty())
-            .ok_or_else(|| invalid(&"it names no host"))?;
+            .ok_or_else(|| invalid("it names no host".to_owned()))?;
         Ok(Address {
             host: host.trim_matches(['[', ']']).to_owned(),
             port: url.port().unwrap_or(if is_encrypted {
@@ -117,22 +124,31 @@ pub(crate) async fn open(
     address: &Address,
     client: &ClientOptions,
     protocols: &[&[u8]],
-) -> Result<Box<dyn Stream>, String> {
+) -> Result<Box<dyn Stream>, ConnectError> {
     let tcp = reach(address)
         .await
-        .map_err(|e| format!("Can't reach {address}: {e}"))?;
+        .map_err(|reason| ConnectError::Unreachable {
+            address: address.to_string(),
+            reason,
+        })?;
     let _ = tcp.set_nodelay(true);
     if !address.is_encrypted {
         return Ok(Box::new(tcp));
     }
-    let name = ServerName::try_from(address.host.clone())
-        .map_err(|e| format!("Invalid host {}: {e}", address.host))?;
+    let name =
+        ServerName::try_from(address.host.clone()).map_err(|e| ConnectError::InvalidHost {
+            host: address.host.clone(),
+            reason: e.to_string(),
+        })?;
     let mut config = tls::client_config(client)?;
     config.alpn_protocols = protocols.iter().map(|name| name.to_vec()).collect();
     let stream = TlsConnector::from(Arc::new(config))
         .connect(name, tcp)
         .await
-        .map_err(|e| format!("TLS with {} failed: {e}", address.host))?;
+        .map_err(|reason| ConnectError::Handshake {
+            host: address.host.clone(),
+            reason,
+        })?;
     Ok(Box::new(stream))
 }
 
@@ -154,6 +170,7 @@ mod tests {
             SCHEMES
                 .read(typed)
                 .map(|address| (address.to_string(), address.is_encrypted))
+                .map_err(|e| e.to_string())
         };
         assert_eq!(read("localhost"), Ok(("localhost:80".into(), false)));
         assert_eq!(read("localhost:81"), Ok(("localhost:81".into(), false)));

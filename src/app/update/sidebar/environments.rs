@@ -34,15 +34,15 @@ pub(super) fn handle(state: &mut AppState, msg: SidebarMsg) {
             }
         }
         SidebarMsg::EnvironmentVarKeyChanged(env_id, row, key) => {
-            edit_row(state, &env_id, row, |r| r.0 = key)
+            edit_row(state, &env_id, row, |r| r.0 = key);
         }
         SidebarMsg::EnvironmentVarValueChanged(env_id, row, value) => {
-            edit_row(state, &env_id, row, |r| r.1 = value)
+            edit_row(state, &env_id, row, |r| r.1 = value);
         }
         SidebarMsg::EnvironmentVarRemoved(env_id, row) => remove_row(state, &env_id, row),
         SidebarMsg::EnvironmentVarEnabledToggled(env_id, row) => {
             flag_row(state, &env_id, row, |env, key| {
-                env.set_enabled(key, !env.is_enabled(key))
+                env.set_enabled(key, !env.is_enabled(key));
             });
         }
         SidebarMsg::EnvironmentVarSecretToggled(env_id, row) => {
@@ -50,7 +50,7 @@ pub(super) fn handle(state: &mut AppState, msg: SidebarMsg) {
                 if !env.secret.remove(key) {
                     env.secret.insert(key.to_owned());
                 }
-            })
+            });
         }
         SidebarMsg::EnvironmentVarRevealToggled(env_id, row) => {
             if state.sidebar.env_editing.as_deref() == Some(&env_id)
@@ -64,13 +64,13 @@ pub(super) fn handle(state: &mut AppState, msg: SidebarMsg) {
         }
         SidebarMsg::EnvironmentDuplicated(id) => duplicate(state, &id),
         SidebarMsg::EnvironmentProtectedToggled(id) => {
-            change_and_save(state, &id, |env| env.protected = !env.protected)
+            change_and_save(state, &id, |env| env.protected = !env.protected);
         }
         SidebarMsg::EnvironmentColorChosen(id, color) => {
-            change_and_save(state, &id, |env| env.color = color)
+            change_and_save(state, &id, |env| env.color = color);
         }
         SidebarMsg::EnvironmentAllowedHostsChanged(id, hosts) => {
-            change_and_save(state, &id, |env| env.allowed_hosts = hosts)
+            change_and_save(state, &id, |env| env.allowed_hosts = hosts);
         }
         _ => {}
     }

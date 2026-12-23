@@ -15,7 +15,7 @@ const MIN_HOST_CHARS: usize = 4;
 /// History rows ready to draw, rebuilt only when the list, the day or the
 /// sidebar width changes.
 #[derive(Debug, Clone, Default)]
-pub struct HistoryCache {
+pub(crate) struct HistoryCache {
     key: Option<Key>,
     lines: Vec<Line>,
 }
@@ -50,13 +50,13 @@ impl Key {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Line {
+pub(crate) enum Line {
     Day(String),
     Entry(EntryLine),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EntryLine {
+pub(crate) struct EntryLine {
     pub id: String,
     pub method: String,
     /// Shown muted after the path, as far as it fits.
@@ -69,7 +69,7 @@ pub struct EntryLine {
 }
 
 impl HistoryCache {
-    pub fn sync(&mut self, state: &AppState) -> &[Line] {
+    pub(crate) fn sync(&mut self, state: &AppState) -> &[Line] {
         let today = Local::now().date_naive();
         let width = state.sidebar_width;
         let filter = state.sidebar.history_filter.trim();
@@ -108,7 +108,7 @@ impl HistoryCache {
 
 /// Whether `entry`'s method, URL or status contains `filter`, ignoring
 /// case. An empty filter matches everything.
-pub fn matches(entry: &HistorySummary, filter: &str) -> bool {
+pub(super) fn matches(entry: &HistorySummary, filter: &str) -> bool {
     if filter.is_empty() {
         return true;
     }
@@ -177,7 +177,7 @@ fn fit_url(host: &str, path: &str, budget: f32) -> (Option<String>, String) {
 
 /// `url` without its scheme, split into host (with port) and the rest.
 /// The rest always starts with `/`, `?` or `#` unless the URL is empty.
-pub fn split_url(url: &str) -> (&str, &str) {
+pub(crate) fn split_url(url: &str) -> (&str, &str) {
     let bare = url.split_once("://").map_or(url, |(_, rest)| rest);
     let cut = bare.find(['/', '?', '#']).unwrap_or(bare.len());
     let (host, rest) = bare.split_at(cut);
@@ -189,7 +189,7 @@ pub fn split_url(url: &str) -> (&str, &str) {
 }
 
 /// "Today", "Yesterday", a weekday within the last week, else the date.
-pub fn day_label(day: NaiveDate, today: NaiveDate) -> String {
+pub(super) fn day_label(day: NaiveDate, today: NaiveDate) -> String {
     match (today - day).num_days() {
         0 => "Today".to_owned(),
         1 => "Yesterday".to_owned(),
@@ -200,7 +200,7 @@ pub fn day_label(day: NaiveDate, today: NaiveDate) -> String {
 }
 
 /// "842 ms", "1.24 s", "2m 05s".
-pub fn duration(ms: i64) -> String {
+pub(super) fn duration(ms: i64) -> String {
     let ms = ms.max(0);
     if ms < 1000 {
         format!("{ms} ms")
@@ -211,21 +211,21 @@ pub fn duration(ms: i64) -> String {
     }
 }
 
-pub fn local_day(timestamp_ms: i64) -> Option<NaiveDate> {
+pub(super) fn local_day(timestamp_ms: i64) -> Option<NaiveDate> {
     chrono::DateTime::from_timestamp_millis(timestamp_ms)
         .map(|t| t.with_timezone(&Local).date_naive())
 }
 
 /// One entry, or the header that starts a day.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Item {
+pub(super) enum Item {
     Day(String),
     Entry(usize),
 }
 
 /// The list, newest first, with a header before each new day. Entries
 /// without a valid timestamp fall under the day of the entry before them.
-pub fn sections(entries: &[HistorySummary], today: NaiveDate) -> Vec<Item> {
+pub(super) fn sections(entries: &[HistorySummary], today: NaiveDate) -> Vec<Item> {
     let mut items = Vec::with_capacity(entries.len() + 8);
     let mut current = None;
     for (i, entry) in entries.iter().enumerate() {

@@ -29,7 +29,7 @@ use crate::ui::widgets::var_hover::{
 use loom_core::domain::protocol::Protocol;
 
 /// Widget id of the URL editor, for Ctrl+L focus.
-pub const URL_EDITOR_ID: &str = "url-bar";
+pub(crate) const URL_EDITOR_ID: &str = "url-bar";
 
 /// Width of the method menu inside the field.
 const METHOD_WIDTH: f32 = 100.0;
@@ -38,13 +38,13 @@ const MENU_WIDTH: f32 = 280.0;
 /// Expanded URLs longer than this are cut for the preview line.
 const PREVIEW_MAX_BYTES: usize = 256;
 
-pub fn view<'a>(
+pub(crate) fn view<'a>(
     tab: &'a RequestTabState,
     env: Option<&'a AppEnvironment>,
     preview_env: Option<&AppEnvironment>,
     environments: &'a [AppEnvironment],
     open_menu: Option<MenuId>,
-    vars: Vars<'a>,
+    vars: &Vars<'a>,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
     let protocol = tab.effective_protocol();
@@ -101,10 +101,10 @@ fn thread<'a>(tab: &RequestTabState, t: &Tokens) -> Element<'a, Message> {
     }
 }
 
-pub fn start_field<'a>(
+pub(crate) fn start_field<'a>(
     tab: &'a RequestTabState,
     is_method_menu_open: bool,
-    vars: Vars<'a>,
+    vars: &Vars<'a>,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
     let lead = method_menu(tab, is_method_menu_open, t);
@@ -118,7 +118,7 @@ fn url_field<'a>(
     lead: Element<'a, Message>,
     tab: &'a RequestTabState,
     env: Option<&AppEnvironment>,
-    vars: Vars<'a>,
+    vars: &Vars<'a>,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
     let defined: std::collections::HashSet<String> = loom_core::template::variable_spans(&tab.url)

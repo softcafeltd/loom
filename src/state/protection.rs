@@ -3,11 +3,11 @@ use std::collections::HashMap;
 use crate::domain::environment::AppEnvironment;
 use crate::domain::request::HttpMethod;
 
-pub const SNOOZE_MINUTES: i64 = 10;
+pub(crate) const SNOOZE_MINUTES: i64 = 10;
 const SNOOZE_MS: i64 = SNOOZE_MINUTES * 60 * 1000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PendingSend {
+pub(crate) struct PendingSend {
     pub tab_id: String,
     pub env_id: String,
     pub env_name: String,
@@ -16,14 +16,14 @@ pub struct PendingSend {
 }
 
 #[derive(Debug, Default)]
-pub struct Protection {
+pub(crate) struct Protection {
     pub pending: Option<PendingSend>,
     snoozed_until: HashMap<String, i64>,
     confirmed_env_by_tab: HashMap<String, String>,
 }
 
 impl Protection {
-    pub fn question_for(
+    pub(crate) fn question_for(
         &self,
         env: Option<&AppEnvironment>,
         tab_id: &str,
@@ -44,7 +44,7 @@ impl Protection {
         })
     }
 
-    pub fn confirm(&mut self, now_ms: i64) -> Option<PendingSend> {
+    pub(crate) fn confirm(&mut self, now_ms: i64) -> Option<PendingSend> {
         let pending = self.pending.take()?;
         self.confirmed_env_by_tab
             .insert(pending.tab_id.clone(), pending.env_id.clone());
@@ -55,15 +55,15 @@ impl Protection {
         Some(pending)
     }
 
-    pub fn forget_confirmation(&mut self, tab_id: &str) {
+    pub(crate) fn forget_confirmation(&mut self, tab_id: &str) {
         self.confirmed_env_by_tab.remove(tab_id);
     }
 
-    pub fn ask_again(&mut self, env_id: &str) {
+    pub(crate) fn ask_again(&mut self, env_id: &str) {
         self.snoozed_until.remove(env_id);
     }
 
-    pub fn snoozed_until(&self, env_id: &str, now_ms: i64) -> Option<i64> {
+    pub(crate) fn snoozed_until(&self, env_id: &str, now_ms: i64) -> Option<i64> {
         self.snoozed_until
             .get(env_id)
             .copied()
@@ -71,15 +71,15 @@ impl Protection {
     }
 }
 
-pub fn is_unacknowledged(env: &AppEnvironment, acknowledged_env: Option<&str>) -> bool {
+pub(crate) fn is_unacknowledged(env: &AppEnvironment, acknowledged_env: Option<&str>) -> bool {
     env.protected && acknowledged_env != Some(env.id.as_str())
 }
 
-pub fn acknowledgement_label(env_name: &str) -> String {
+pub(crate) fn acknowledgement_label(env_name: &str) -> String {
     format!("I understand this targets {env_name}")
 }
 
-pub fn acknowledgement_needed(env_name: &str) -> String {
+pub(crate) fn acknowledgement_needed(env_name: &str) -> String {
     format!(
         "{env_name} is protected. Tick “{}” first",
         acknowledgement_label(env_name)

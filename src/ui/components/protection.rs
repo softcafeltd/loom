@@ -6,7 +6,7 @@ use crate::message::Message;
 use crate::ui::components::kv_table::checkbox_style;
 use crate::ui::theme::{SPACE_MD, TEXT_SM, Tokens, contrast};
 
-pub const ENVIRONMENT_COLORS: [(&str, &str); 6] = [
+pub(crate) const ENVIRONMENT_COLORS: [(&str, &str); 6] = [
     ("Red", "#c4314b"),
     ("Orange", "#c2570c"),
     ("Amber", "#b7791f"),
@@ -17,14 +17,14 @@ pub const ENVIRONMENT_COLORS: [(&str, &str); 6] = [
 
 const CHECKBOX: f32 = 14.0;
 
-pub fn marker(t: &Tokens, env: &AppEnvironment) -> Option<Color> {
+pub(crate) fn marker(t: &Tokens, env: &AppEnvironment) -> Option<Color> {
     env.color
         .as_deref()
         .and_then(|hex| hex.parse().ok())
         .or_else(|| env.protected.then_some(t.error_fill))
 }
 
-pub fn ink_on(fill: Color) -> Color {
+pub(crate) fn ink_on(fill: Color) -> Color {
     if contrast(Color::WHITE, fill) >= contrast(Color::BLACK, fill) {
         Color::WHITE
     } else {
@@ -32,7 +32,7 @@ pub fn ink_on(fill: Color) -> Color {
     }
 }
 
-pub fn confirmation_checkbox<'a>(
+pub(crate) fn confirmation_checkbox<'a>(
     t: &'a Tokens,
     label: String,
     checked: bool,

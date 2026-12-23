@@ -16,6 +16,7 @@ pub mod dynamic;
 pub mod example;
 pub mod flow;
 pub mod history_mask;
+pub mod hmac;
 pub mod iteration;
 pub mod json_path;
 pub mod jwt;

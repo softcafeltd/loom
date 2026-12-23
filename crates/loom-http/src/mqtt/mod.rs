@@ -15,6 +15,7 @@ use loom_core::domain::mqtt::{MqttOptions, Qos};
 use tokio::sync::mpsc;
 
 use crate::client::ClientOptions;
+use crate::error::ConnectError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MqttEvent {
@@ -63,6 +64,45 @@ impl MqttHandle {
     }
 }
 
+/// Why a session couldn't be opened, or how it broke.
+#[derive(Debug, thiserror::Error)]
+pub enum MqttError {
+    #[error("This build has no MQTT support.")]
+    Unsupported,
+    #[error(transparent)]
+    Connect(#[from] ConnectError),
+    #[error("Name the topic to publish to.")]
+    NoTopic,
+    #[error("A topic to publish to can't hold +, # or a null character.")]
+    WildcardTopic,
+    #[error("Name the topic to subscribe to.")]
+    NoFilter,
+    #[error("{0:?} can't be subscribed to: + must be a whole level, and # the last one.")]
+    InvalidFilter(String),
+    #[error("A topic is at most 65,535 bytes long.")]
+    LongTopic,
+    #[error("Last will: {0}")]
+    LastWill(String),
+    #[error("The broker didn't answer in time")]
+    TimedOut,
+    #[error("The server didn't answer as an MQTT broker")]
+    NotABroker,
+    #[error("The broker refused the connection: {0}")]
+    Refused(String),
+    #[error("The broker closed the connection")]
+    Closed,
+    #[error("The connection broke: {0}")]
+    Lost(std::io::Error),
+    #[error("The broker stopped answering")]
+    Silent,
+    #[error("The broker sent something unreadable: {0}")]
+    Unreadable(String),
+    #[error("The broker ended the session: {0}")]
+    Ended(String),
+    #[error("{0}")]
+    Protocol(String),
+}
+
 /// Opens a session with the broker at `address` (`mqtt://` or `mqtts://`)
 /// and subscribes to what `options` enables.
 #[cfg(feature = "mqtt")]
@@ -70,7 +110,7 @@ pub async fn connect(
     address: &str,
     options: MqttOptions,
     client: &ClientOptions,
-) -> Result<(MqttHandle, mpsc::Receiver<MqttEvent>), String> {
+) -> Result<(MqttHandle, mpsc::Receiver<MqttEvent>), MqttError> {
     session::connect(address, options, client).await
 }
 
@@ -80,43 +120,41 @@ pub async fn connect(
     _address: &str,
     _options: MqttOptions,
     _client: &ClientOptions,
-) -> Result<(MqttHandle, mpsc::Receiver<MqttEvent>), String> {
-    Err("This build has no MQTT support.".to_owned())
+) -> Result<(MqttHandle, mpsc::Receiver<MqttEvent>), MqttError> {
+    Err(MqttError::Unsupported)
 }
 
 /// Whether `topic` can be published to.
-pub fn check_topic(topic: &str) -> Result<(), String> {
+pub fn check_topic(topic: &str) -> Result<(), MqttError> {
     if topic.is_empty() {
-        return Err("Name the topic to publish to.".to_owned());
+        return Err(MqttError::NoTopic);
     }
     if topic.contains(['+', '#', '\0']) {
-        return Err("A topic to publish to can't hold +, # or a null character.".to_owned());
+        return Err(MqttError::WildcardTopic);
     }
     check_length(topic)
 }
 
 /// Whether `filter` can be subscribed to: `+` stands for one whole level and
 /// `#` for all that follow.
-pub fn check_filter(filter: &str) -> Result<(), String> {
+pub fn check_filter(filter: &str) -> Result<(), MqttError> {
     if filter.is_empty() {
-        return Err("Name the topic to subscribe to.".to_owned());
+        return Err(MqttError::NoFilter);
     }
     let mut levels = filter.split('/').peekable();
     while let Some(level) = levels.next() {
         let is_wildcard = matches!(level, "+" | "#");
         let is_misplaced = level == "#" && levels.peek().is_some();
         if is_misplaced || (!is_wildcard && level.contains(['+', '#', '\0'])) {
-            return Err(format!(
-                "{filter:?} can't be subscribed to: + must be a whole level, and # the last one."
-            ));
+            return Err(MqttError::InvalidFilter(filter.to_owned()));
         }
     }
     check_length(filter)
 }
 
-fn check_length(topic: &str) -> Result<(), String> {
+fn check_length(topic: &str) -> Result<(), MqttError> {
     if topic.len() > usize::from(u16::MAX) {
-        return Err("A topic is at most 65,535 bytes long.".to_owned());
+        return Err(MqttError::LongTopic);
     }
     Ok(())
 }

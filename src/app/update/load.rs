@@ -76,20 +76,7 @@ pub(super) fn handle(state: &mut AppState, msg: LoadMsg) -> Task<Message> {
         LoadMsg::PastRunsLoaded {
             collection_id,
             runs,
-        } => match runs {
-            Ok(runs) => {
-                if let Some(load) = state
-                    .load
-                    .as_mut()
-                    .filter(|l| l.collection_id == collection_id)
-                {
-                    load.past_runs = runs;
-                }
-            }
-            Err(e) => {
-                state.status_message = Some(format!("Couldn't read the saved load runs: {e}"))
-            }
-        },
+        } => past_runs_loaded(state, &collection_id, runs),
         LoadMsg::PastRunOpened(id) => {
             if state.load.as_ref().is_some_and(|l| !l.is_running()) {
                 return read_past_run(state, id);
@@ -97,10 +84,10 @@ pub(super) fn handle(state: &mut AppState, msg: LoadMsg) -> Task<Message> {
         }
         LoadMsg::PastRunLoaded(Ok(Some(run))) => show_past_run(state, *run),
         LoadMsg::PastRunLoaded(Ok(None)) => {
-            state.status_message = Some("That load run is no longer saved".to_owned())
+            state.status_message = Some("That load run is no longer saved".to_owned());
         }
         LoadMsg::PastRunLoaded(Err(e)) => {
-            state.status_message = Some(format!("Couldn't read that load run: {e}"))
+            state.status_message = Some(format!("Couldn't read that load run: {e}"));
         }
         LoadMsg::CompareChosen(id) => {
             if let Some(load) = state.load.as_mut() {
@@ -114,13 +101,29 @@ pub(super) fn handle(state: &mut AppState, msg: LoadMsg) -> Task<Message> {
         }
         LoadMsg::ExportRequested(format) => return export(state, format),
         LoadMsg::Exported(Ok(path)) => {
-            state.status_message = Some(format!("Saved the report to {path}"))
+            state.status_message = Some(format!("Saved the report to {path}"));
         }
         LoadMsg::Exported(Err(e)) => {
-            state.status_message = Some(format!("Couldn't save the report: {e}"))
+            state.status_message = Some(format!("Couldn't save the report: {e}"));
         }
     }
     Task::none()
+}
+
+fn past_runs_loaded(
+    state: &mut AppState,
+    collection_id: &str,
+    runs: Result<Vec<loom_core::load::StoredLoadRun>, String>,
+) {
+    let shown = state.load.as_mut();
+    match runs {
+        Ok(runs) => {
+            if let Some(load) = shown.filter(|l| l.collection_id == collection_id) {
+                load.past_runs = runs;
+            }
+        }
+        Err(e) => state.status_message = Some(format!("Couldn't read the saved load runs: {e}")),
+    }
 }
 
 fn edit(state: &mut AppState, change: impl FnOnce(&mut LoadForm)) {
@@ -282,7 +285,7 @@ fn start(state: &mut AppState) -> Task<Message> {
     let mut batch = Batch::new(plan.env.clone());
     batch.fetch = loom_http::TransportFetch::handle(client.clone());
     batch.contracts.clone_from(&state.contracts);
-    batch.globals = state.globals.clone();
+    batch.globals.clone_from(&state.globals);
     batch.global_scripts = Scripts {
         pre_request: state.global_pre_request_editor.content(),
         test: state.global_test_editor.content(),
@@ -399,7 +402,7 @@ fn load_past_runs(state: &AppState, collection_id: String) -> Task<Message> {
     };
     let wanted = collection_id.clone();
     let read = store.read(move |store| {
-        loom_store::list_load_runs(store.connection(), &wanted).map_err(StoreError::new)
+        loom_store::list_load_runs(store.connection(), &wanted).map_err(StoreError::from)
     });
     Task::perform(read, move |runs| {
         Message::Load(LoadMsg::PastRunsLoaded {
@@ -416,7 +419,7 @@ fn read_past_run(state: &AppState, id: String) -> Task<Message> {
     let read = store.read(move |store| {
         loom_store::get_load_run(store.connection(), &id)
             .map(|run| run.map(Box::new))
-            .map_err(StoreError::new)
+            .map_err(StoreError::from)
     });
     Task::perform(read, |run| Message::Load(LoadMsg::PastRunLoaded(run)))
 }

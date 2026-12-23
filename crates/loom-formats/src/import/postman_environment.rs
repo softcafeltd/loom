@@ -175,7 +175,7 @@ pub fn export(environment: &AppEnvironment, include_secrets: bool) -> String {
         "values": values,
         "_postman_variable_scope": "environment",
     });
-    serde_json::to_string_pretty(&file).expect("a JSON value always serializes")
+    loom_core::text::pretty_value(&file, false)
 }
 
 #[cfg(test)]

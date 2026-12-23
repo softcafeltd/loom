@@ -1,5 +1,5 @@
-pub use loom_core::text::{head_capped, pretty_json};
-pub use loom_formats::html::html_preview_text;
+pub(crate) use loom_core::text::{head_capped, pretty_json};
+pub(crate) use loom_formats::html::html_preview_text;
 
 // ── Response body search ──────────────────────────────────────────────────────
 //
@@ -13,12 +13,12 @@ pub use loom_formats::html::html_preview_text;
 /// and stepping cycles through the first N — enough for any real lookup,
 /// while a one-letter query over a 30 MB body stays a bounded scan with a
 /// bounded allocation instead of millions of ranges.
-pub const MAX_SEARCH_MATCHES: usize = 50_000;
+pub(crate) const MAX_SEARCH_MATCHES: usize = 50_000;
 
 /// Longest query the find bar keeps, in bytes. A query is shaped by a text
 /// input every frame, so a pasted megabyte must not be stored (see
 /// `URL_GUARD_LEN` for what that costs); no real search needs more.
-pub const MAX_SEARCH_QUERY_BYTES: usize = 1024;
+pub(crate) const MAX_SEARCH_QUERY_BYTES: usize = 1024;
 
 /// Every non-overlapping occurrence of `query` in `text`, as ascending byte
 /// ranges, plus whether the scan stopped at `cap` with more matches left.
@@ -26,7 +26,7 @@ pub const MAX_SEARCH_QUERY_BYTES: usize = 1024;
 /// Case-insensitive search folds ASCII byte-wise (fast path, no allocation)
 /// and anything else with Unicode lowercase, char by char. Ranges are always
 /// on `char` boundaries of `text`, so slicing with them never panics.
-pub fn find_matches(
+pub(crate) fn find_matches(
     text: &str,
     query: &str,
     case_sensitive: bool,
@@ -127,8 +127,8 @@ fn byte_commonness(b: u8) -> u8 {
 fn find_either_byte(hay: &[u8], a: u8, b: u8) -> Option<usize> {
     const CHUNK: usize = 32;
     let mut base = 0;
-    let mut chunks = hay.chunks_exact(CHUNK);
-    for chunk in &mut chunks {
+    let (chunks, rest) = hay.as_chunks::<CHUNK>();
+    for chunk in chunks {
         let hit = chunk
             .iter()
             .fold(false, |acc, &x| acc | (x == a) | (x == b));
@@ -140,9 +140,7 @@ fn find_either_byte(hay: &[u8], a: u8, b: u8) -> Option<usize> {
         }
         base += CHUNK;
     }
-    chunks
-        .remainder()
-        .iter()
+    rest.iter()
         .position(|&x| x == a || x == b)
         .map(|p| base + p)
 }
@@ -223,7 +221,7 @@ fn folded_match_end(text: &str, start: usize, folded: &[char]) -> Option<usize> 
 /// the coordinates the code editor works in (columns count `char`s, lines
 /// split on `\n` only, like the editor's own buffer).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PagePosition {
+pub(crate) struct PagePosition {
     pub page: usize,
     pub line: usize,
     pub col: usize,
@@ -233,7 +231,7 @@ pub struct PagePosition {
 /// offsets (`state::tabs::page_starts`). Offsets are clamped and floored to
 /// a char boundary, so any input is safe. A page can begin mid-line (pages
 /// cut at a byte budget), in which case its line 0 starts at the page start.
-pub fn locate_in_pages(text: &str, page_starts: &[usize], offset: usize) -> PagePosition {
+pub(crate) fn locate_in_pages(text: &str, page_starts: &[usize], offset: usize) -> PagePosition {
     let offset = head_capped(text, offset).len();
     let page = page_starts
         .partition_point(|&s| s <= offset)
@@ -257,7 +255,7 @@ pub fn locate_in_pages(text: &str, page_starts: &[usize], offset: usize) -> Page
 /// page break (pages cut at a byte budget, so this happens) belongs to the
 /// page it starts on and is selected up to that page's end — the rest is
 /// simply not in that page's buffer.
-pub fn match_selection(
+pub(crate) fn match_selection(
     text: &str,
     page_starts: &[usize],
     range: std::ops::Range<usize>,
@@ -276,7 +274,7 @@ pub fn match_selection(
 /// Byte offset within `page` of editor position (`line`, `col`) — the inverse
 /// of [`locate_in_pages`] for one page. Out-of-range positions clamp to the
 /// end of the line / page, like the editor's own cursor does.
-pub fn offset_in_page(page: &str, line: usize, col: usize) -> usize {
+pub(crate) fn offset_in_page(page: &str, line: usize, col: usize) -> usize {
     let bytes = page.as_bytes();
     let mut line_start = 0;
     for _ in 0..line {
@@ -296,7 +294,7 @@ pub fn offset_in_page(page: &str, line: usize, col: usize) -> usize {
 
 /// Counter text for the find bar: "3 / 41", "41 results" (no current match
 /// yet), "No results", with "+" when the scan was capped.
-pub fn match_counter(current: Option<usize>, count: usize, capped: bool) -> String {
+pub(crate) fn match_counter(current: Option<usize>, count: usize, capped: bool) -> String {
     let plus = if capped { "+" } else { "" };
     match current {
         _ if count == 0 => "No results".to_owned(),
@@ -314,7 +312,7 @@ fn group_thousands(n: usize) -> String {
     let digits = n.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (i, ch) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);
@@ -328,7 +326,7 @@ fn group_thousands(n: usize) -> String {
 /// Matches are computed when the query, case mode or text changes — never
 /// while rendering — and stepping is index arithmetic over them.
 #[derive(Debug, Default)]
-pub struct BodySearch {
+pub(crate) struct BodySearch {
     /// Whether the find bar is showing.
     pub open: bool,
     pub query: String,
@@ -351,7 +349,7 @@ impl BodySearch {
     /// Show the bar. Matches are only kept while it is open, so reopening
     /// with a remembered query rescans; re-opening an open bar (Ctrl+F again
     /// to re-focus the field) keeps the current match.
-    pub fn open(&mut self, text: &str) {
+    pub(crate) fn open(&mut self, text: &str) {
         if !self.open {
             self.open = true;
             self.rescan(text);
@@ -361,7 +359,7 @@ impl BodySearch {
     /// Hide the bar. The query is remembered for next time (as editors
     /// do); the matches are dropped so a closed bar costs nothing and never
     /// rescans on new responses.
-    pub fn close(&mut self) {
+    pub(crate) fn close(&mut self) {
         self.open = false;
         self.matches = Vec::new();
         self.capped = false;
@@ -369,19 +367,19 @@ impl BodySearch {
     }
 
     /// Replace the query (clamped to [`MAX_SEARCH_QUERY_BYTES`]) and rescan.
-    pub fn set_query(&mut self, text: &str, query: &str) {
-        self.query = head_capped(query, MAX_SEARCH_QUERY_BYTES).to_owned();
+    pub(crate) fn set_query(&mut self, text: &str, query: &str) {
+        head_capped(query, MAX_SEARCH_QUERY_BYTES).clone_into(&mut self.query);
         self.rescan(text);
     }
 
     /// Flip case sensitivity and rescan.
-    pub fn toggle_case(&mut self, text: &str) {
+    pub(crate) fn toggle_case(&mut self, text: &str) {
         self.case_sensitive = !self.case_sensitive;
         self.rescan(text);
     }
 
     /// Recompute matches for the current query. Drops the current match.
-    pub fn rescan(&mut self, text: &str) {
+    pub(crate) fn rescan(&mut self, text: &str) {
         let (matches, capped) =
             find_matches(text, &self.query, self.case_sensitive, MAX_SEARCH_MATCHES);
         self.matches = matches;
@@ -393,7 +391,7 @@ impl BodySearch {
     /// text are meaningless. The bar, query and case mode carry over — like
     /// a browser's find bar across a reload — and an open bar's counter
     /// reflects the new body without moving the view.
-    pub fn content_changed(&mut self, text: &str) {
+    pub(crate) fn content_changed(&mut self, text: &str) {
         if self.open {
             self.rescan(text);
         } else {
@@ -402,20 +400,20 @@ impl BodySearch {
     }
 
     /// Forget the current match (the user moved away from it).
-    pub fn forget_position(&mut self) {
+    pub(crate) fn forget_position(&mut self) {
         self.current = None;
         self.reveal_pending = None;
     }
 
     /// Byte range of the current match.
-    pub fn current_range(&self) -> Option<std::ops::Range<usize>> {
+    pub(crate) fn current_range(&self) -> Option<std::ops::Range<usize>> {
         self.current.and_then(|i| self.matches.get(i).cloned())
     }
 
     /// Make the first match starting at or after `anchor` current, wrapping
     /// to the first match. Used when the query changes, so typing refines
     /// the search in place instead of jumping back to the top.
-    pub fn select_from(&mut self, anchor: usize) -> Option<std::ops::Range<usize>> {
+    pub(crate) fn select_from(&mut self, anchor: usize) -> Option<std::ops::Range<usize>> {
         let i = self.matches.partition_point(|m| m.start < anchor);
         self.current = match self.matches.len() {
             0 => None,
@@ -427,7 +425,7 @@ impl BodySearch {
     /// Step to the next (or previous) match, wrapping around the ends. With
     /// no current match, starts from `anchor` (the viewer's cursor): the
     /// first match at/after it going forward, the last before it going back.
-    pub fn step(&mut self, forward: bool, anchor: usize) -> Option<std::ops::Range<usize>> {
+    pub(crate) fn step(&mut self, forward: bool, anchor: usize) -> Option<std::ops::Range<usize>> {
         let len = self.matches.len();
         if len == 0 {
             self.current = None;
@@ -451,13 +449,13 @@ impl BodySearch {
     }
 
     /// Counter text, or `None` while the query is empty.
-    pub fn counter(&self) -> Option<String> {
+    pub(crate) fn counter(&self) -> Option<String> {
         (!self.query.is_empty())
             .then(|| match_counter(self.current, self.matches.len(), self.capped))
     }
 
     /// Whether a non-empty query found nothing at all.
-    pub fn no_results(&self) -> bool {
+    pub(crate) fn no_results(&self) -> bool {
         !self.query.is_empty() && self.matches.is_empty()
     }
 }

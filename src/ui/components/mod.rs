@@ -1,52 +1,52 @@
 //! Token-driven building blocks shared by every view. Views compose these
 //! instead of defining their own styles, so a theme is one `Tokens` value passed by reference.
 
-pub mod button;
-pub mod card;
-pub mod field;
-pub mod hover_box;
-pub mod icon_button;
-pub mod kbd;
-pub mod kv_table;
-pub mod menu;
-pub mod protection;
-pub mod script_editor;
-pub mod scroll;
-pub mod segmented;
-pub mod shuttle;
-pub mod status_dot;
-pub mod tab_bar;
-pub mod tooltip;
+pub(crate) mod button;
+pub(crate) mod card;
+pub(crate) mod field;
+pub(crate) mod hover_box;
+pub(crate) mod icon_button;
+pub(crate) mod kbd;
+pub(crate) mod kv_table;
+pub(crate) mod menu;
+pub(crate) mod protection;
+pub(crate) mod script_editor;
+pub(crate) mod scroll;
+pub(crate) mod segmented;
+pub(crate) mod shuttle;
+pub(crate) mod status_dot;
+pub(crate) mod tab_bar;
+pub(crate) mod tooltip;
 
-pub use icon_button::icon_button;
-pub use tooltip::tooltip;
+pub(crate) use icon_button::icon_button;
+pub(crate) use tooltip::tooltip;
 
 /// A 1 px horizontal hairline in the theme's border color.
 /// Which surface a component sits on. Raised surfaces (menus, dialogs, the
 /// palette) use lifted borders, muted text and row tints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Surface {
+pub(crate) enum Surface {
     #[default]
     Canvas,
     Raised,
 }
 
 impl Surface {
-    pub fn border(self, t: &crate::ui::theme::Tokens) -> iced::Color {
+    pub(crate) fn border(self, t: &crate::ui::theme::Tokens) -> iced::Color {
         match self {
             Surface::Canvas => t.border,
             Surface::Raised => t.on_raised.border,
         }
     }
 
-    pub fn text_muted(self, t: &crate::ui::theme::Tokens) -> iced::Color {
+    pub(crate) fn text_muted(self, t: &crate::ui::theme::Tokens) -> iced::Color {
         match self {
             Surface::Canvas => t.text_muted,
             Surface::Raised => t.on_raised.text_muted,
         }
     }
 
-    pub fn hover(self, t: &crate::ui::theme::Tokens) -> iced::Color {
+    pub(crate) fn hover(self, t: &crate::ui::theme::Tokens) -> iced::Color {
         match self {
             Surface::Canvas => t.hover,
             Surface::Raised => t.on_raised.hover,
@@ -55,7 +55,7 @@ impl Surface {
 }
 
 /// Drawn as a filled box rather than a rule: rule snapping lands 1 px low.
-pub fn hairline<'a, M: 'a>(t: &'a crate::ui::theme::Tokens) -> iced::Element<'a, M> {
+pub(crate) fn hairline<'a, M: 'a>(t: &'a crate::ui::theme::Tokens) -> iced::Element<'a, M> {
     line(
         t.border,
         iced::Length::Fill,
@@ -77,7 +77,7 @@ fn line<'a, M: 'a>(
 }
 
 /// A 1 px vertical hairline filling the available height.
-pub fn vhairline<'a, M: 'a>(t: &'a crate::ui::theme::Tokens) -> iced::Element<'a, M> {
+pub(crate) fn vhairline<'a, M: 'a>(t: &'a crate::ui::theme::Tokens) -> iced::Element<'a, M> {
     line(
         t.border,
         iced::Length::Fixed(crate::ui::theme::HAIRLINE),
@@ -86,7 +86,10 @@ pub fn vhairline<'a, M: 'a>(t: &'a crate::ui::theme::Tokens) -> iced::Element<'a
 }
 
 /// A 1 px vertical separator, `height` tall.
-pub fn vsep<'a, M: 'a>(t: &'a crate::ui::theme::Tokens, height: f32) -> iced::Element<'a, M> {
+pub(crate) fn vsep<'a, M: 'a>(
+    t: &'a crate::ui::theme::Tokens,
+    height: f32,
+) -> iced::Element<'a, M> {
     iced::widget::container(
         iced::widget::Space::new()
             .width(crate::ui::theme::HAIRLINE)

@@ -8,10 +8,10 @@ use iced::window::Direction;
 use iced::{Element, Event, Length, Point, Rectangle, Size, Vector};
 
 /// Width of the band, in logical px.
-pub const BORDER: f32 = 6.0;
+pub(crate) const BORDER: f32 = 6.0;
 
 /// The edge or corner `point` falls on in a window of `size`.
-pub fn edge_at(point: Point, size: Size, border: f32) -> Option<Direction> {
+pub(crate) fn edge_at(point: Point, size: Size, border: f32) -> Option<Direction> {
     let left = point.x < border;
     let right = point.x >= size.width - border;
     let top = point.y < border;
@@ -30,7 +30,7 @@ pub fn edge_at(point: Point, size: Size, border: f32) -> Option<Direction> {
 }
 
 /// The cursor shown over `direction`'s part of the band.
-pub fn cursor(direction: Direction) -> mouse::Interaction {
+pub(crate) fn cursor(direction: Direction) -> mouse::Interaction {
     match direction {
         Direction::North | Direction::South => mouse::Interaction::ResizingVertically,
         Direction::East | Direction::West => mouse::Interaction::ResizingHorizontally,
@@ -41,7 +41,7 @@ pub fn cursor(direction: Direction) -> mouse::Interaction {
 
 /// Wraps the whole window. With `enabled` off (maximized, or native
 /// decorations) it is transparent.
-pub fn resize_frame<'a, M: Clone + 'a>(
+pub(crate) fn resize_frame<'a, M: Clone + 'a>(
     content: impl Into<Element<'a, M>>,
     enabled: bool,
     on_resize: fn(Direction) -> M,

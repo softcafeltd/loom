@@ -122,7 +122,7 @@ async fn a_refused_connection_says_why() {
         server.hear().await;
     });
     let error = connect(&address, "", None).await.unwrap_err();
-    assert!(error.ends_with("bad token"), "{error}");
+    assert!(error.to_string().ends_with("bad token"), "{error}");
 }
 
 #[tokio::test]

@@ -228,7 +228,7 @@ impl Hand {
 }
 
 fn corner(node: &loom_core::flow::Node) -> Point {
-    Point::new(node.x as f32, node.y as f32)
+    crate::state::flows::node_corner(node)
 }
 
 #[test]
@@ -543,7 +543,7 @@ fn an_exported_collection_brings_its_flows_along_under_new_ids() {
 
     let fresh = tree::with_fresh_ids(exported);
     let copied = fresh.collection.id.clone();
-    tree::insert_collection(&mut state, fresh);
+    tree::insert_collection(&mut state, &fresh);
     let copy = state
         .flows
         .iter()

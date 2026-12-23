@@ -10,7 +10,7 @@ use crate::ui::theme::{HAIRLINE, SPACE_LG, SPACE_MD, TABLE_ROW_HEIGHT, TEXT_SM, 
 
 /// One table row high, the notice offers to take Git's version or keep the
 /// edits in the tab.
-pub fn view<'a>(tab_id: &'a str, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(tab_id: &'a str, t: &'a Tokens) -> Element<'a, Message> {
     let reload = button(t, "Reload", Variant::Secondary, Size::Compact)
         .on_press_with(move || Message::Git(GitMsg::ReloadTab(tab_id.to_owned())));
     let keep = button(t, "Keep mine", Variant::Ghost, Size::Compact)

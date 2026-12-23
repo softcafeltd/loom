@@ -29,7 +29,7 @@ impl std::fmt::Display for Source {
     }
 }
 
-pub fn view<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
     let options = &tab.protocol_options.grpc;
     let source = pick_list(&SOURCES[..], Some(Source(options.source)), |source| {
         Message::Grpc(GrpcMsg::SourceSelected(source.0))

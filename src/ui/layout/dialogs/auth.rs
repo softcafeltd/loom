@@ -264,24 +264,24 @@ fn fields<'a>(
     auth: &'a AuthSettings,
     fetch: &'a TokenFetch,
 ) -> Vec<Element<'a, Message>> {
+    let input = |label: &'static str, placeholder: &'static str, value: &'a str, id: AuthField| {
+        input_row(t, label, placeholder, value, id)
+    };
     match auth.active {
-        AuthKind::Bearer => vec![input_row(
-            t,
+        AuthKind::Bearer => vec![input(
             "Token",
             "Paste a token",
             &auth.bearer.token,
             AuthField::BearerToken,
         )],
         AuthKind::Basic => vec![
-            input_row(
-                t,
+            input(
                 "Username",
                 "Username",
                 &auth.basic.user,
                 AuthField::BasicUser,
             ),
-            input_row(
-                t,
+            input(
                 "Password",
                 "Password",
                 &auth.basic.pass,
@@ -289,15 +289,13 @@ fn fields<'a>(
             ),
         ],
         AuthKind::ApiKey => vec![
-            input_row(
-                t,
+            input(
                 "Key",
                 "e.g. X-API-Key",
                 &auth.api_key.name,
                 AuthField::ApiKeyName,
             ),
-            input_row(
-                t,
+            input(
                 "Value",
                 "Paste the key",
                 &auth.api_key.value,
@@ -312,15 +310,13 @@ fn fields<'a>(
             ),
         ],
         AuthKind::Jwt => vec![
-            input_row(
-                t,
+            input(
                 "Subject",
                 "sub claim, e.g. user-42",
                 &auth.jwt.subject,
                 AuthField::JwtSubject,
             ),
-            input_row(
-                t,
+            input(
                 "Secret",
                 "HMAC signing secret",
                 &auth.jwt.secret,
@@ -329,60 +325,65 @@ fn fields<'a>(
         ],
         AuthKind::OAuth2 => oauth2_rows(t, auth, fetch),
         AuthKind::Digest => vec![
-            input_row(
-                t,
+            input(
                 "Username",
                 "Username",
                 &auth.digest.user,
                 AuthField::DigestUser,
             ),
-            input_row(
-                t,
+            input(
                 "Password",
                 "Password",
                 &auth.digest.pass,
                 AuthField::DigestPass,
             ),
         ],
-        AuthKind::AwsSigV4 => vec![
-            input_row(
-                t,
-                "Access key",
-                "AKIA…",
-                &auth.aws_sigv4.access_key,
-                AuthField::AwsAccessKey,
-            ),
-            input_row(
-                t,
-                "Secret key",
-                "Secret access key",
-                &auth.aws_sigv4.secret_key,
-                AuthField::AwsSecretKey,
-            ),
-            input_row(
-                t,
-                "Session token",
-                "Only for temporary credentials",
-                &auth.aws_sigv4.session_token,
-                AuthField::AwsSessionToken,
-            ),
-            input_row(
-                t,
-                "Region",
-                "e.g. us-east-1",
-                &auth.aws_sigv4.region,
-                AuthField::AwsRegion,
-            ),
-            input_row(
-                t,
-                "Service",
-                "e.g. execute-api, s3",
-                &auth.aws_sigv4.service,
-                AuthField::AwsService,
-            ),
-        ],
+        AuthKind::AwsSigV4 => aws_rows(t, &auth.aws_sigv4),
         AuthKind::None | AuthKind::Cookie | AuthKind::Inherit => Vec::new(),
     }
+}
+
+fn aws_rows<'a>(
+    t: &'a Tokens,
+    aws: &'a loom_core::domain::model::AwsSigV4Auth,
+) -> Vec<Element<'a, Message>> {
+    vec![
+        input_row(
+            t,
+            "Access key",
+            "AKIA…",
+            &aws.access_key,
+            AuthField::AwsAccessKey,
+        ),
+        input_row(
+            t,
+            "Secret key",
+            "Secret access key",
+            &aws.secret_key,
+            AuthField::AwsSecretKey,
+        ),
+        input_row(
+            t,
+            "Session token",
+            "Only for temporary credentials",
+            &aws.session_token,
+            AuthField::AwsSessionToken,
+        ),
+        input_row(
+            t,
+            "Region",
+            "e.g. us-east-1",
+            &aws.region,
+            AuthField::AwsRegion,
+        ),
+        input_row(
+            t,
+            "Service",
+            "e.g. execute-api, s3",
+            &aws.service,
+            AuthField::AwsService,
+        ),
+    ]
 }
 
 fn summary(target: &AuthTarget, kind: AuthKind) -> &'static str {

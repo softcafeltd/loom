@@ -43,11 +43,11 @@ pub(super) fn handle(state: &mut AppState, msg: FlowMsg) -> Task<Message> {
         }
         FlowMsg::ProblemPressed(id) => {
             editor.canvas_focused = true;
-            select(state, id);
+            select(state, id.as_ref());
         }
         FlowMsg::StepShown(number) => {
             let node = editor.run.step(number).map(|step| step.node.clone());
-            select(state, node);
+            select(state, node.as_ref());
             if let Some(editor) = &mut state.flow_editor {
                 editor.run.shown = Some(number);
             }
@@ -141,10 +141,8 @@ fn shown_flow(state: &AppState) -> Option<&Flow> {
     state.flows.iter().find(|flow| &flow.id == id)
 }
 
-fn select(state: &mut AppState, id: Option<NodeId>) {
-    let node = id
-        .as_ref()
-        .and_then(|id| shown_flow(state)?.node(id).cloned());
+fn select(state: &mut AppState, id: Option<&NodeId>) {
+    let node = id.and_then(|id| shown_flow(state)?.node(id).cloned());
     if let Some(editor) = &mut state.flow_editor {
         editor.run.shown = None;
         if let Some(node) = &node {
@@ -176,7 +174,7 @@ fn step_selection(state: &mut AppState, backwards: bool) {
         (Some(at), true) => (at + nodes.len() - 1) % nodes.len(),
     };
     let id = nodes[next].id.clone();
-    select(state, Some(id));
+    select(state, Some(&id));
 }
 
 fn change_view(state: &mut AppState, change: ViewChange) {

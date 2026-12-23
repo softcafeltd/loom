@@ -360,7 +360,7 @@ fn duplicate_collection(state: &mut AppState, id: &str) -> Task<Message> {
     let target = RenameTarget::Collection {
         id: copy.collection.id.clone(),
     };
-    workspace::insert_collection(state, copy);
+    workspace::insert_collection(state, &copy);
     start_rename(state, target)
 }
 
@@ -435,13 +435,13 @@ fn duplicate_folder(state: &mut AppState, id: &str) -> Task<Message> {
 pub(super) fn clone_name(name: &str, existing: &[&str]) -> String {
     let taken = |candidate: &str| existing.iter().any(|n| n.eq_ignore_ascii_case(candidate));
     let base = format!("{name} copy");
-    if !taken(&base) {
-        return base;
+    let mut candidate = base.clone();
+    let mut number = 2_u32;
+    while taken(&candidate) {
+        candidate = format!("{base} {number}");
+        number += 1;
     }
-    (2..)
-        .map(|n| format!("{base} {n}"))
-        .find(|candidate| !taken(candidate))
-        .expect("an unbounded range always yields a free name")
+    candidate
 }
 
 fn start_rename(state: &mut AppState, target: RenameTarget) -> Task<Message> {
@@ -621,10 +621,10 @@ pub(super) fn drop_items(state: &mut AppState, dragged: &str, ids: &[String], ta
     ) else {
         return;
     };
-    move_items(state, ids, plan);
+    move_items(state, ids, &plan);
 }
 
-pub(super) fn move_items(state: &mut AppState, ids: &[String], plan: workspace::DropPlan) {
+pub(super) fn move_items(state: &mut AppState, ids: &[String], plan: &workspace::DropPlan) {
     let mut outcome = workspace::DropOutcome::default();
     let mut placed: Option<&String> = None;
     for id in ids {

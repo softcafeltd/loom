@@ -218,7 +218,7 @@ fn apply(state: &mut AppState, mut collections: Vec<ImportedCollection>) {
             vcs::keep_local_auth(incoming, &local.auth, &state.groups);
         }
     }
-    super::apply_sync(state, collections);
+    super::apply_sync(state, &collections);
 }
 
 /// The saved request behind each linked tab, as JSON, to tell afterwards
@@ -231,7 +231,7 @@ fn open_requests(state: &AppState) -> HashMap<String, String> {
         .filter_map(|tab| {
             Some((
                 tab.id.clone(),
-                as_json(saved_request(&state.requests, tab.saved_as.as_ref()?)?),
+                as_json(saved_request(&state.requests, tab.saved_as.as_ref()?)?)?,
             ))
         })
         .collect()
@@ -245,8 +245,8 @@ fn saved_request<'a>(
     requests.get(collection)?.iter().find(|r| &r.id == request)
 }
 
-fn as_json(request: &SavedRequest) -> String {
-    serde_json::to_string(request).expect("a saved request is plain data")
+fn as_json(request: &SavedRequest) -> Option<String> {
+    serde_json::to_string(request).ok()
 }
 
 /// Brings tabs up to date with requests git changed. A clean tab shows the
@@ -261,7 +261,7 @@ fn resync_tabs(state: &mut AppState, before: &HashMap<String, String>) {
         else {
             continue;
         };
-        if before.get(&tab.id) == Some(&as_json(saved)) {
+        if before.get(&tab.id) == as_json(saved).as_ref() {
             continue;
         }
         if !tab.modified {

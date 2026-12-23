@@ -36,7 +36,7 @@ const PADDING: Padding = Padding {
     right: SPACE_LG,
 };
 
-pub fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     responsive(move |size| {
         let has_type = size.width >= TYPE_SHOWN_FROM;
         column![
@@ -128,7 +128,7 @@ fn gap<'a>(rows: usize) -> Element<'a, Message> {
 
 /// The rows to build: the ones in view and, while the list follows its end,
 /// also the ones it is about to be scrolled to.
-pub fn drawn_rows(
+pub(crate) fn drawn_rows(
     len: usize,
     offset: f32,
     end: Option<f32>,
@@ -261,11 +261,15 @@ mod tests {
 
     #[test]
     fn a_list_that_follows_draws_its_new_end_ahead_of_the_scroll() {
-        let rows = |offset, end| drawn_rows(1_000, offset, end, 280.0).collect::<Vec<_>>();
+        let rows = |offset, end| {
+            drawn_rows(1_000, offset, end, 280.0)
+                .map(|rows| (rows.start, rows.end))
+                .collect::<Vec<_>>()
+        };
         let end = 1_000.0 * ROW_HEIGHT - 280.0;
-        assert_eq!(rows(0.0, None), [0..15]);
-        assert_eq!(rows(0.0, Some(end)), [0..15, 986..1_000]);
-        assert_eq!(rows(end, Some(end)), [986..1_000]);
-        assert_eq!(rows(end - 56.0, Some(end)), [984..1_000]);
+        assert_eq!(rows(0.0, None), [(0, 15)]);
+        assert_eq!(rows(0.0, Some(end)), [(0, 15), (986, 1_000)]);
+        assert_eq!(rows(end, Some(end)), [(986, 1_000)]);
+        assert_eq!(rows(end - 56.0, Some(end)), [(984, 1_000)]);
     }
 }

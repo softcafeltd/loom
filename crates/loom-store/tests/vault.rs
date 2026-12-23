@@ -259,10 +259,10 @@ fn a_wrong_or_missing_key_locks_and_the_recovery_key_restores() {
     );
     assert!(vault::import_recovery_key(&conn, &other, "AAAA").is_err());
     let foreign = VaultKey::generate().to_recovery_text();
-    assert_eq!(
+    assert!(matches!(
         vault::import_recovery_key(&conn, &other, &foreign),
-        Err("This recovery key does not open this data.".to_owned())
-    );
+        Err(loom_store::DbError::WrongRecoveryKey)
+    ));
 
     vault::import_recovery_key(&conn, &other, &recovery).unwrap();
     assert!(matches!(

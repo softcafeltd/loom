@@ -21,10 +21,10 @@ const GRACE: Duration = Duration::from_millis(300);
 
 type Paragraph = <iced::Renderer as text::Renderer>::Paragraph;
 
-pub type Overdraw = Rc<Cell<bool>>;
+pub(crate) type Overdraw = Rc<Cell<bool>>;
 
 #[derive(Debug, Clone)]
-pub struct FieldText<'a> {
+pub(crate) struct FieldText<'a> {
     pub value: &'a str,
     pub font: Option<Font>,
     pub size: f32,
@@ -36,18 +36,20 @@ pub struct FieldText<'a> {
     pub colors: Option<Rc<VariableColors>>,
 }
 
-pub struct Locator<'a> {
+type Anchor<'a> = Box<dyn Fn(usize, &str) -> Option<Rectangle> + 'a>;
+
+pub(crate) struct Locator<'a> {
     pub hit: Box<dyn Fn(Point) -> Option<(usize, String)> + 'a>,
-    pub anchor: Box<dyn Fn(usize, &str) -> Option<Rectangle> + 'a>,
+    pub anchor: Anchor<'a>,
 }
 
-pub struct Card<'a, M> {
+pub(crate) struct Card<'a, M> {
     pub name: &'a str,
     pub panel: Element<'a, M>,
     pub pinned: bool,
 }
 
-pub fn var_hover<'a, M: Clone + 'a>(
+pub(crate) fn var_hover<'a, M: Clone + 'a>(
     content: impl Into<Element<'a, M>>,
     field: FieldText<'a>,
     on_open: impl Fn(String) -> M + 'a,
@@ -64,7 +66,7 @@ pub fn var_hover<'a, M: Clone + 'a>(
     })
 }
 
-pub fn var_hover_at<'a, M: Clone + 'a>(
+pub(crate) fn var_hover_at<'a, M: Clone + 'a>(
     content: impl Into<Element<'a, M>>,
     locator: Locator<'a>,
     on_open: impl Fn(String) -> M + 'a,
@@ -138,6 +140,53 @@ pub(crate) fn segments(value: &str) -> Vec<(&str, Option<String>)> {
     out
 }
 
+impl Shaped {
+    fn of(field: &FieldText<'_>, font: Font) -> Self {
+        let parts = segments(field.value);
+        let shown: Vec<String> = parts
+            .iter()
+            .map(|(part, _)| {
+                if field.masked {
+                    MASK.to_string().repeat(part.chars().count())
+                } else {
+                    (*part).to_owned()
+                }
+            })
+            .collect();
+        let spans: Vec<Span<'_, (), Font>> = shown
+            .iter()
+            .zip(&parts)
+            .map(|(shown, (_, name))| {
+                let span = Span::new(shown.as_str());
+                match (&field.colors, name) {
+                    (Some(colors), Some(name)) => span.color(colors.color_of(name)),
+                    (Some(_), None) => span.color(field.text_color),
+                    (None, _) => span,
+                }
+            })
+            .collect();
+        let paragraph = Paragraph::with_spans(text::Text {
+            content: &spans[..],
+            bounds: Size::INFINITE,
+            size: Pixels(field.size),
+            line_height: text::LineHeight::default(),
+            font,
+            align_x: text::Alignment::Default,
+            align_y: iced::alignment::Vertical::Top,
+            shaping: text::Shaping::Advanced,
+            wrapping: text::Wrapping::None,
+        });
+        Self {
+            text: field.value.to_owned(),
+            size: field.size,
+            font,
+            paragraph,
+            names: parts.into_iter().map(|(_, name)| name).collect(),
+            colors: field.colors.clone(),
+        }
+    }
+}
+
 impl State {
     fn shape(&mut self, field: &FieldText<'_>, font: Font) -> &Shaped {
         let stale = self.shaped.as_ref().is_none_or(|s| {
@@ -147,52 +196,11 @@ impl State {
                 || s.colors != field.colors
         });
         if stale {
-            let parts = segments(field.value);
-            let shown: Vec<String> = parts
-                .iter()
-                .map(|(part, _)| {
-                    if field.masked {
-                        MASK.to_string().repeat(part.chars().count())
-                    } else {
-                        (*part).to_owned()
-                    }
-                })
-                .collect();
-            let spans: Vec<Span<'_, (), Font>> = shown
-                .iter()
-                .zip(&parts)
-                .map(|(shown, (_, name))| {
-                    let span = Span::new(shown.as_str());
-                    match (&field.colors, name) {
-                        (Some(colors), Some(name)) => span.color(colors.color_of(name)),
-                        (Some(_), None) => span.color(field.text_color),
-                        (None, _) => span,
-                    }
-                })
-                .collect();
-            let paragraph = Paragraph::with_spans(text::Text {
-                content: &spans[..],
-                bounds: Size::INFINITE,
-                size: Pixels(field.size),
-                line_height: text::LineHeight::default(),
-                font,
-                align_x: text::Alignment::Default,
-                align_y: iced::alignment::Vertical::Top,
-                shaping: text::Shaping::Advanced,
-                wrapping: text::Wrapping::None,
-            });
-            self.shaped = Some(Shaped {
-                text: field.value.to_owned(),
-                size: field.size,
-                font,
-                paragraph,
-                names: parts.into_iter().map(|(_, name)| name).collect(),
-                colors: field.colors.clone(),
-            });
+            self.shaped = None;
             self.hovered = None;
             self.anchor_span = None;
         }
-        self.shaped.as_ref().expect("shaped above")
+        self.shaped.get_or_insert_with(|| Shaped::of(field, font))
     }
 
     fn hit(
@@ -391,10 +399,11 @@ impl<M: Clone> Widget<M, iced::Theme, iced::Renderer> for VarHover<'_, M> {
                     state.left_at = None;
                     state.closing = false;
                     shell.publish((self.on_open)(name));
-                } else if !state.shown && !state.suppressed {
-                    if let Some(since) = state.since {
-                        shell.request_redraw_at(since + DWELL);
-                    }
+                } else if !state.shown
+                    && !state.suppressed
+                    && let Some(since) = state.since
+                {
+                    shell.request_redraw_at(since + DWELL);
                 }
             }
         }
@@ -627,18 +636,18 @@ impl<M: Clone> CardOverlay<'_, '_, M> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct VariableColors {
+pub(crate) struct VariableColors {
     pub defined: HashSet<String>,
     pub known: iced::Color,
     pub unknown: iced::Color,
 }
 
 impl VariableColors {
-    pub fn is_known(&self, name: &str) -> bool {
+    pub(crate) fn is_known(&self, name: &str) -> bool {
         loom_core::dynamic::is_dynamic(name) || self.defined.contains(name)
     }
 
-    pub fn revision(&self) -> u64 {
+    pub(crate) fn revision(&self) -> u64 {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let names = self
             .defined
@@ -657,7 +666,7 @@ impl VariableColors {
         hasher.finish()
     }
 
-    pub fn color_of(&self, name: &str) -> Color {
+    pub(crate) fn color_of(&self, name: &str) -> Color {
         if self.is_known(name) {
             self.known
         } else {
@@ -666,7 +675,7 @@ impl VariableColors {
     }
 }
 
-pub struct VariableHighlighter {
+pub(crate) struct VariableHighlighter {
     colors: VariableColors,
     line: usize,
 }
@@ -709,7 +718,7 @@ impl text::Highlighter for VariableHighlighter {
     }
 }
 
-pub fn variable_format(
+pub(crate) fn variable_format(
     color: &iced::Color,
     _theme: &iced::Theme,
 ) -> text::highlighter::Format<Font> {

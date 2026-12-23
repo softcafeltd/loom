@@ -24,7 +24,7 @@ fn send(msg: CaptureMsg) -> Message {
     Message::Capture(msg)
 }
 
-pub fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     column![controls(state, t), hairline(t), filters(state, t)].into()
 }
 

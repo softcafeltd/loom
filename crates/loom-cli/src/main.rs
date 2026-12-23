@@ -121,7 +121,7 @@ fn client_options(options: &RunOptions) -> Result<ClientOptions, String> {
 /// The runner every request goes through unless it has its own timeout.
 fn runner(options: &RunOptions) -> Result<(Runner<ReqwestTransport>, FetchHandle), String> {
     let client_options = client_options(options)?;
-    let client = try_build_client_with(&client_options)?;
+    let client = try_build_client_with(&client_options).map_err(|e| e.to_string())?;
     let fetch = loom_http::TransportFetch::handle(client.clone());
     let runner = Runner::new(
         ReqwestTransport::new(client).with_grpc(GrpcClient::new(client_options)),

@@ -30,7 +30,7 @@ const OPTICAL_LIFT: f32 = 64.0;
 /// The caption-only bar shown while there are no response tabs.
 const CAPTION: &str = "Response";
 
-pub fn loading<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn loading<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
     let elapsed = tab
         .sent
         .as_ref()
@@ -52,7 +52,7 @@ pub fn loading<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Messa
     .into()
 }
 
-pub fn empty(t: &Tokens) -> Element<'_, Message> {
+pub(crate) fn empty(t: &Tokens) -> Element<'_, Message> {
     column![
         TabBar::new(t).tab(Tab::caption(CAPTION)),
         centered(prompt(
@@ -71,7 +71,7 @@ const SEND_KEYS: &str = "Cmd Enter";
 #[cfg(not(target_os = "macos"))]
 const SEND_KEYS: &str = "Ctrl Enter";
 
-pub fn failed<'a>(
+pub(crate) fn failed<'a>(
     tab: &'a RequestTabState,
     failure: &'a Failure,
     status: &'a str,
@@ -189,7 +189,7 @@ fn failure_card<'a>(
 }
 
 /// A send that waits because it would expose a secret.
-pub fn held_back<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn held_back<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
     column![
         TabBar::new(t).tab(Tab::caption(CAPTION)),
         scrolling_center(t, move || leak_card(tab, t))

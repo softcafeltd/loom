@@ -26,17 +26,17 @@ pub fn pretty_json(text: &str, use_tabs: bool) -> Option<String> {
 
 /// `value` printed one member per line, indented by two spaces or a tab.
 pub fn pretty_value(value: &serde_json::Value, use_tabs: bool) -> String {
-    if !use_tabs {
-        return serde_json::to_string_pretty(value).expect("a JSON value always serializes");
-    }
+    let indent: &[u8] = if use_tabs { b"\t" } else { b"  " };
     let mut buf = Vec::new();
-    let formatter = serde_json::ser::PrettyFormatter::with_indent(b"\t");
-    serde::Serialize::serialize(
+    let formatter = serde_json::ser::PrettyFormatter::with_indent(indent);
+    let printed = serde::Serialize::serialize(
         value,
         &mut serde_json::Serializer::with_formatter(&mut buf, formatter),
-    )
-    .expect("a JSON value always serializes");
-    String::from_utf8(buf).expect("serde_json writes UTF-8")
+    );
+    printed
+        .ok()
+        .and_then(|()| String::from_utf8(buf).ok())
+        .unwrap_or_else(|| format!("{value:#}"))
 }
 
 /// A byte count for display: `512 B`, `1.5 KB`, `5.0 MB`.

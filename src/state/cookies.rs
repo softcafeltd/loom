@@ -6,7 +6,7 @@ use crate::services::http::StoredCookie;
 const EXPIRY_FORMAT: &str = "%Y-%m-%d %H:%M";
 
 #[derive(Debug, Clone, Default)]
-pub struct CookiesDialog {
+pub(crate) struct CookiesDialog {
     /// The jar's cookies as last read, by domain, path and name.
     pub cookies: Vec<StoredCookie>,
     pub draft: Option<CookieDraft>,
@@ -16,7 +16,7 @@ pub struct CookiesDialog {
 
 /// The editor's fields, as typed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CookieDraft {
+pub(crate) struct CookieDraft {
     /// The cookie being edited; `None` for a new one.
     pub original: Option<StoredCookie>,
     pub domain: String,
@@ -31,7 +31,7 @@ pub struct CookieDraft {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CookieField {
+pub(crate) enum CookieField {
     Domain,
     Path,
     Name,
@@ -40,14 +40,14 @@ pub enum CookieField {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CookieFlag {
+pub(crate) enum CookieFlag {
     Subdomains,
     Secure,
     HttpOnly,
 }
 
 impl CookieDraft {
-    pub fn new(domain: String) -> Self {
+    pub(crate) fn new(domain: String) -> Self {
         Self {
             domain,
             path: "/".to_owned(),
@@ -55,7 +55,7 @@ impl CookieDraft {
         }
     }
 
-    pub fn editing(cookie: &StoredCookie) -> Self {
+    pub(crate) fn editing(cookie: &StoredCookie) -> Self {
         Self {
             original: Some(cookie.clone()),
             domain: cookie.domain.clone(),
@@ -69,7 +69,7 @@ impl CookieDraft {
         }
     }
 
-    pub fn field_mut(&mut self, field: CookieField) -> &mut String {
+    pub(crate) fn field_mut(&mut self, field: CookieField) -> &mut String {
         match field {
             CookieField::Domain => &mut self.domain,
             CookieField::Path => &mut self.path,
@@ -79,7 +79,7 @@ impl CookieDraft {
         }
     }
 
-    pub fn flag_mut(&mut self, flag: CookieFlag) -> &mut bool {
+    pub(crate) fn flag_mut(&mut self, flag: CookieFlag) -> &mut bool {
         match flag {
             CookieFlag::Subdomains => &mut self.subdomains,
             CookieFlag::Secure => &mut self.secure,
@@ -88,7 +88,7 @@ impl CookieDraft {
     }
 
     /// The cookie the fields describe, or what is wrong with the expiry.
-    pub fn cookie(&self) -> Result<StoredCookie, String> {
+    pub(crate) fn cookie(&self) -> Result<StoredCookie, String> {
         Ok(StoredCookie {
             domain: self.domain.trim().to_owned(),
             host_only: !self.subdomains,
@@ -103,14 +103,14 @@ impl CookieDraft {
 }
 
 /// `seconds` since the Unix epoch as `YYYY-MM-DD HH:MM` UTC.
-pub fn format_expiry(seconds: i64) -> String {
+pub(crate) fn format_expiry(seconds: i64) -> String {
     chrono::DateTime::from_timestamp(seconds, 0)
         .map_or_else(String::new, |at| at.format(EXPIRY_FORMAT).to_string())
 }
 
 /// Blank for a session cookie, else `YYYY-MM-DD HH:MM` or `YYYY-MM-DD` in
 /// UTC.
-pub fn parse_expiry(text: &str) -> Result<Option<i64>, String> {
+pub(crate) fn parse_expiry(text: &str) -> Result<Option<i64>, String> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);

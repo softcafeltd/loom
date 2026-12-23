@@ -42,7 +42,7 @@ fn tree(path: &Path, collections: Vec<ImportedCollection>) -> Tree {
 
 fn with_collections(state: &mut AppState, collections: Vec<ImportedCollection>) {
     for c in collections {
-        crate::app::tree::insert_collection(state, c);
+        crate::app::tree::insert_collection(state, &c);
     }
 }
 
@@ -322,13 +322,13 @@ fn pulled_files_without_secrets_keep_the_local_ones() {
 }
 
 #[test]
-fn a_legacy_repository_with_secrets_fills_an_empty_workspace() {
-    let (mut state, dir) = app("git-secrets-legacy");
-    let repo = dir.path().join("legacy");
+fn a_repository_with_secrets_fills_an_empty_workspace() {
+    let (mut state, dir) = app("git-secrets-committed");
+    let repo = dir.path().join("with-secrets");
     vcs::init(&repo).unwrap();
     std::fs::write(
         repo.join(format!("{COLLECTION_ID}.json")),
-        crate::test_support::read_golden("legacy/git_collection_with_secrets.json"),
+        crate::test_support::read_golden("git_collection_with_secrets.json"),
     )
     .unwrap();
     let GitMsg::RepoAdded(added) = worker::add_folder(repo, false) else {

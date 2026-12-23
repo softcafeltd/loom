@@ -21,9 +21,9 @@ use crate::ui::theme::{
 
 /// The commit message box, focused when a switch prompt sends the user to
 /// commit first.
-pub const COMMIT_INPUT_ID: &str = "git-commit-message";
+pub(crate) const COMMIT_INPUT_ID: &str = "git-commit-message";
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let sections = column![
         prompts::prompt(state, t),

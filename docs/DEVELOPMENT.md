@@ -66,13 +66,15 @@ SQLite is the source of truth. Start-up reads it once, then every write is queue
 
 The data directory is `com.softcafesolution.loom` inside the operating system's data folder. One process writes to it; a second one opens it read-only. The database is `loom.db`.
 
+The schema is in `crates/loom-store/migrations/`, one SQL file for each version. File names start with an ascending number. To change the schema, add the next file and list it in `MIGRATIONS` in `schema.rs`; never edit a released one.
+
 Credentials are sealed by `loom_store::vault` with a key from the operating system's keyring. `loom_core::secrets` decides which fields count as credentials, for the vault, Git and exports alike.
 
 The Git store is a version layer on top. Secrets are blanked when files are written, and `keep_local_secrets` keeps the local values when they are read back. A file that cannot be read as a Loom collection is never overwritten or deleted.
 
 ## Rules worth knowing
 
-- **Release builds abort on a panic.** Return errors, and never panic on input.
+- **Release builds abort on a panic.** Return errors, and never panic on input. The crates return typed errors; the app turns them into text where it shows them.
 - **Large responses.** The transport keeps the first 10 MB of the decoded body. Formatting runs on a blocking worker, never in a view.
 - **Errors must not leak URLs.** reqwest's messages can contain secrets in the URL. Use `SendError`, which gives a category and the deepest cause.
 - **Add the scheme after resolving variables.** A variable can hold a host or a full URL, so `resolve_url` decides about `https://` only after substitution.

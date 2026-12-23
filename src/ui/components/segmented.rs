@@ -12,7 +12,7 @@ use crate::ui::animation::{Tween, lerp};
 const SLIDE: Duration = Duration::from_millis(180);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Colors {
+pub(crate) struct Colors {
     pub track: Color,
     pub pill: Color,
     pub hover: Color,
@@ -20,7 +20,7 @@ pub struct Colors {
 }
 
 impl Colors {
-    pub fn from_tokens(t: &crate::ui::theme::Tokens) -> Self {
+    pub(crate) fn from_tokens(t: &crate::ui::theme::Tokens) -> Self {
         let brightness = |c: Color| c.r + c.g + c.b;
         let (track, pill) = if t.dark && brightness(t.raised) < brightness(t.surface) {
             (t.raised, t.surface)
@@ -36,7 +36,7 @@ impl Colors {
     }
 }
 
-pub fn segmented<'a, M: 'a>(
+pub(crate) fn segmented<'a, M: 'a>(
     segments: impl Into<Element<'a, M>>,
     active: Option<usize>,
     colors: Colors,

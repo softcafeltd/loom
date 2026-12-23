@@ -142,7 +142,7 @@ fn place(state: &mut AppState, name: String, kind: NodeKind, at: (f64, f64), aft
         added = Some(id);
     });
     if added.is_some() {
-        super::select(state, added);
+        super::select(state, added.as_ref());
     }
 }
 

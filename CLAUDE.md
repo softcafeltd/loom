@@ -11,7 +11,7 @@ Rust 1.91+ (edition 2024) and a C compiler; CMake as well on Linux and macOS.
 - Test everything: `cargo test --workspace --all-targets`
 - Test without optional features: `cargo test --no-default-features -p loom -p loom-cli`
 - Format: `cargo fmt --all --check`
-- Lint: `cargo clippy -p <crate> --all-targets -- -D warnings`. CI requires this for `crates/*`. The app is not on `[workspace.lints]` yet (plan task L2.4).
+- Lint: `cargo clippy --workspace --all-targets --all-features -- -D warnings`. CI requires this. Every package uses `[workspace.lints]`; switch a lint off only with `#[expect(..., reason = "...")]`.
 - After dependency changes: `cargo deny check`
 
 A plain `cargo build` or `cargo test` covers only the app package.

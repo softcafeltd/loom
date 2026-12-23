@@ -17,7 +17,7 @@ use crate::ui::theme::{
     UI_FONT_MEDIUM,
 };
 
-pub const PATTERN_ID: &str = "find-pattern";
+pub(crate) const PATTERN_ID: &str = "find-pattern";
 const WIDTH: f32 = 980.0;
 const HEIGHT: f32 = 680.0;
 const SCOPE_PICKER: f32 = 220.0;
@@ -39,7 +39,7 @@ impl std::fmt::Display for Scope {
     }
 }
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let Some(find) = &state.find else {
         return Space::new().into();

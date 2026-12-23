@@ -8,7 +8,7 @@ use crate::ui::theme::{
     readable,
 };
 
-pub fn dot<'a, M: 'a>(color: Color) -> Element<'a, M> {
+pub(crate) fn dot<'a, M: 'a>(color: Color) -> Element<'a, M> {
     container(Space::new().width(DOT).height(DOT))
         .style(move |_| container::Style {
             background: Some(Background::Color(color)),
@@ -21,7 +21,7 @@ pub fn dot<'a, M: 'a>(color: Color) -> Element<'a, M> {
         .into()
 }
 
-pub fn status_text<'a, M: 'a>(
+pub(crate) fn status_text<'a, M: 'a>(
     t: &Tokens,
     label: impl text::IntoFragment<'a>,
     color: Color,
@@ -35,14 +35,14 @@ pub fn status_text<'a, M: 'a>(
     .into()
 }
 
-pub fn method_text<'a>(t: &Tokens, method: &'a str) -> text::Text<'a> {
+pub(crate) fn method_text<'a>(t: &Tokens, method: &'a str) -> text::Text<'a> {
     text(method)
         .size(TEXT_CAPTION)
         .font(UI_FONT_SEMIBOLD)
         .color(t.method_color(method))
 }
 
-pub fn method_cell<'a, M: 'a>(t: &Tokens, method: &str, width: f32) -> Element<'a, M> {
+pub(crate) fn method_cell<'a, M: 'a>(t: &Tokens, method: &str, width: f32) -> Element<'a, M> {
     text(method.to_owned())
         .size(TEXT_CAPTION)
         .font(UI_FONT_SEMIBOLD)
@@ -51,7 +51,7 @@ pub fn method_cell<'a, M: 'a>(t: &Tokens, method: &str, width: f32) -> Element<'
         .into()
 }
 
-pub fn pill_colors(under: Color, color: Color) -> (Color, Color) {
+pub(crate) fn pill_colors(under: Color, color: Color) -> (Color, Color) {
     let bg = over(
         under,
         Color {
@@ -62,7 +62,7 @@ pub fn pill_colors(under: Color, color: Color) -> (Color, Color) {
     (readable(color, bg, 4.5), bg)
 }
 
-pub fn badge<'a, M: 'a>(
+pub(crate) fn badge<'a, M: 'a>(
     content: impl Into<Element<'a, M>>,
     fill: Color,
     inline_padding: f32,

@@ -25,8 +25,8 @@ fn app() -> (AppState, TempDir) {
         storage::create_collection(&state.db(), &collection).unwrap();
         state.collections.push(collection);
         state.sidebar.expanded.insert(cid.into());
-        for (order, rid) in ids.into_iter().enumerate() {
-            let mut r = SavedRequest::new_in_group(cid.into(), None, rid.into(), order as i64);
+        for (order, rid) in (0_i64..).zip(ids) {
+            let mut r = SavedRequest::new_in_group(cid.into(), None, rid.into(), order);
             r.id = rid.into();
             storage::create_request(&state.db(), &r).unwrap();
             state.requests.entry(cid.into()).or_default().push(r);
@@ -337,6 +337,7 @@ fn closing_the_window_stores_a_rename_left_open() {
 /// way of changing the workspace must change it, and the rebuilt rows must
 /// show the change.
 #[test]
+#[expect(clippy::too_many_lines, reason = "one scenario, checked step by step")]
 fn every_workspace_mutation_reaches_the_rendered_tree() {
     let (mut state, _dir) = app();
     let mut last = model::fingerprint(&state);

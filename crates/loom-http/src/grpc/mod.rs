@@ -40,17 +40,15 @@ mod missing {
 
     use super::GrpcMethod;
     use crate::client::ClientOptions;
-    use crate::error::SendError;
+    use crate::error::{GrpcError, SendError};
     use crate::events::EventSink;
-
-    const MISSING: &str = "This build has no gRPC support.";
 
     /// There is never one, as no call can be open.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub enum Outbox {}
 
     impl Outbox {
-        pub fn send(&self, _typed: &str) -> Result<(), String> {
+        pub fn send(&self, _typed: &str) -> Result<(), SendError> {
             match *self {}
         }
     }
@@ -69,8 +67,8 @@ mod missing {
             &self,
             _request: &ResolvedRequest<'_>,
             _options: &SendOptions,
-        ) -> Result<Vec<GrpcMethod>, String> {
-            Err(MISSING.to_owned())
+        ) -> Result<Vec<GrpcMethod>, SendError> {
+            Err(GrpcError::Unsupported.into())
         }
 
         #[expect(clippy::unused_async, reason = "the same signature as with gRPC")]
@@ -81,7 +79,7 @@ mod missing {
             _sink: Option<&EventSink>,
             _sent: &mut Option<SentRequest>,
         ) -> Result<Response, SendError> {
-            Err(SendError::Grpc(MISSING.to_owned()))
+            Err(GrpcError::Unsupported.into())
         }
     }
 }

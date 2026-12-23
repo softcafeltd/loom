@@ -13,7 +13,7 @@ use crate::domain::group::{Group, ImportedCollection, ImportedGroup};
 
 /// The root collection owning `group_id`, walking parent links until a group
 /// with `parent_is_collection` is found.
-pub fn root_collection_of(groups: &[Group], group_id: &str) -> Option<String> {
+pub(crate) fn root_collection_of(groups: &[Group], group_id: &str) -> Option<String> {
     let mut current = group_id;
     // Bounded: a corrupt parent cycle must not hang the UI thread.
     for _ in 0..=groups.len() {
@@ -28,7 +28,7 @@ pub fn root_collection_of(groups: &[Group], group_id: &str) -> Option<String> {
 
 /// Highest existing `sort_order` among the parent's own request children, +1.
 /// New leaves append after their siblings.
-pub fn next_request_order(
+pub(crate) fn next_request_order(
     requests: &[SavedRequest],
     parent_id: &str,
     parent_is_collection: bool,
@@ -48,7 +48,11 @@ pub fn next_request_order(
 }
 
 /// Highest existing `sort_order` among groups whose parent is `parent`, +1.
-pub fn next_group_order(groups: &[Group], parent_id: &str, parent_is_collection: bool) -> i64 {
+pub(crate) fn next_group_order(
+    groups: &[Group],
+    parent_id: &str,
+    parent_is_collection: bool,
+) -> i64 {
     groups
         .iter()
         .filter(|g| g.parent_id == parent_id && g.parent_is_collection == parent_is_collection)
@@ -59,7 +63,7 @@ pub fn next_group_order(groups: &[Group], parent_id: &str, parent_is_collection:
 
 /// Rebuild one collection as a tree (its groups carry their requests), the
 /// shape importers, exporters and git sync all speak.
-pub fn collection_from_state(state: &AppState, col: &Collection) -> ImportedCollection {
+pub(crate) fn collection_from_state(state: &AppState, col: &Collection) -> ImportedCollection {
     let requests = state.requests.get(&col.id).map_or(&[][..], Vec::as_slice);
     let flows = state.flows.iter();
     ImportedCollection {
@@ -76,7 +80,7 @@ pub fn collection_from_state(state: &AppState, col: &Collection) -> ImportedColl
 /// and group/collection links matching the tree. Re-applying the same
 /// collection replaces its old subtree (idempotent). Flows are only added or
 /// replaced: a source without them leaves the ones here alone.
-pub fn insert_collection(state: &mut AppState, imported: ImportedCollection) {
+pub(crate) fn insert_collection(state: &mut AppState, imported: &ImportedCollection) {
     let col = imported.collection.clone();
     let requests: Vec<SavedRequest> = imported.all_requests().into_iter().cloned().collect();
     let groups: Vec<Group> = imported.all_groups().into_iter().map(Group::from).collect();
@@ -125,7 +129,7 @@ pub fn insert_collection(state: &mut AppState, imported: ImportedCollection) {
     }
     if exists {
         if let Some(existing) = state.collections.iter_mut().find(|c| c.id == col.id) {
-            existing.name = col.name.clone();
+            existing.name.clone_from(&col.name);
             existing.variables.clone_from(&col.variables);
             existing.passthrough.clone_from(&col.passthrough);
         }
@@ -140,7 +144,7 @@ pub fn insert_collection(state: &mut AppState, imported: ImportedCollection) {
 /// `imported` under a fresh id, with fresh ids for every folder, request,
 /// example, flow and variable in it, the links between them kept and passthrough
 /// entries following their items.
-pub fn with_fresh_ids(mut imported: ImportedCollection) -> ImportedCollection {
+pub(crate) fn with_fresh_ids(mut imported: ImportedCollection) -> ImportedCollection {
     let id = fresh_id();
     imported.collection.id.clone_from(&id);
     for variable in &mut imported.collection.variables {
@@ -163,7 +167,7 @@ pub fn with_fresh_ids(mut imported: ImportedCollection) -> ImportedCollection {
 /// Gives `group` and everything under it fresh ids, places it under
 /// `parent_id` in `collection_id`, and records each original id against
 /// its new one in `renames`.
-pub fn remint_group(
+pub(crate) fn remint_group(
     group: &mut ImportedGroup,
     parent_id: &str,
     parent_is_collection: bool,
@@ -208,7 +212,7 @@ fn fresh_id() -> String {
 
 /// All ids of groups that live anywhere under `collection_id` (for cascade
 /// deletes from the collections panel).
-pub fn groups_under(state: &AppState, collection_id: &str) -> Vec<String> {
+pub(crate) fn groups_under(state: &AppState, collection_id: &str) -> Vec<String> {
     state
         .groups
         .iter()
@@ -221,13 +225,13 @@ pub fn groups_under(state: &AppState, collection_id: &str) -> Vec<String> {
 
 /// The kind of tree row an id names. Ids are UUIDs, unique across kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NodeKind {
+pub(crate) enum NodeKind {
     Collection,
     Group,
     Request,
 }
 
-pub fn node_kind(
+pub(crate) fn node_kind(
     collections: &[Collection],
     groups: &[Group],
     requests: &HashMap<String, Vec<SavedRequest>>,
@@ -257,7 +261,7 @@ pub struct DropZones {
 
 /// Slots offered by a `target` row to a `dragged` row. Nothing drops onto
 /// itself, and a folder never drops into its own subtree.
-pub fn drop_zones(
+pub(crate) fn drop_zones(
     dragged: NodeKind,
     target: NodeKind,
     same_row: bool,
@@ -292,7 +296,7 @@ pub fn drop_zones(
 }
 
 /// Whether `id` is `ancestor` itself or sits anywhere below it.
-pub fn group_is_within(groups: &[Group], id: &str, ancestor: &str) -> bool {
+pub(crate) fn group_is_within(groups: &[Group], id: &str, ancestor: &str) -> bool {
     let mut current = id;
     // Bounded walk: a corrupt parent cycle must not hang the UI thread.
     for _ in 0..=groups.len() {
@@ -312,7 +316,7 @@ pub fn group_is_within(groups: &[Group], id: &str, ancestor: &str) -> bool {
 
 /// Where a drop puts the dragged row.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DropPlan {
+pub(crate) struct DropPlan {
     pub parent_id: String,
     pub parent_is_collection: bool,
     /// Root collection of the new parent.
@@ -321,7 +325,7 @@ pub struct DropPlan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DropAnchor {
+pub(crate) enum DropAnchor {
     /// Last among the new parent's children of the dragged row's kind.
     Append,
     Before(String),
@@ -331,7 +335,7 @@ pub enum DropAnchor {
 /// Resolve a drop of `dragged` onto `target` at `position`, or `None` when
 /// that drop is not allowed (onto itself, a folder into its own subtree, a
 /// collection, …).
-pub fn plan_drop(
+pub(crate) fn plan_drop(
     collections: &[Collection],
     groups: &[Group],
     requests: &HashMap<String, Vec<SavedRequest>>,
@@ -391,7 +395,7 @@ pub fn plan_drop(
 
 /// Rows a drop changed, so the caller persists exactly those.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct DropOutcome {
+pub(crate) struct DropOutcome {
     /// Requests whose collection, folder or sort order changed. Their DB rows
     /// are rewritten whole (collection and folder live in columns too).
     pub requests: Vec<String>,
@@ -420,7 +424,7 @@ fn insert_at_anchor(mut ids: Vec<String>, item: &str, anchor: &DropAnchor) -> Ve
 
 /// Apply `plan` to the in-memory tree (no DB access — see `DropOutcome`).
 /// Siblings at the destination are renumbered 0..n in their new order.
-pub fn apply_drop(
+pub(crate) fn apply_drop(
     groups: &mut [Group],
     requests: &mut HashMap<String, Vec<SavedRequest>>,
     dragged: &str,
@@ -432,7 +436,7 @@ pub fn apply_drop(
     if groups.iter().any(|g| g.id == dragged) {
         let old_collection = root_collection_of(groups, dragged);
         if let Some(g) = groups.iter_mut().find(|g| g.id == dragged) {
-            g.parent_id = plan.parent_id.clone();
+            g.parent_id.clone_from(&plan.parent_id);
             g.parent_is_collection = plan.parent_is_collection;
         }
         // Renumber the destination's folders with the dragged one placed.
@@ -447,12 +451,12 @@ pub fn apply_drop(
         siblings.sort_by_key(|g| g.sort_order);
         let ids: Vec<String> = siblings.iter().map(|g| g.id.clone()).collect();
         let order = insert_at_anchor(ids, dragged, &plan.anchor);
-        for (i, id) in order.iter().enumerate() {
-            if let Some(g) = groups.iter_mut().find(|g| &g.id == id) {
-                if g.sort_order != i as i64 || g.id == dragged {
-                    g.sort_order = i as i64;
-                    outcome.groups.push(g.id.clone());
-                }
+        for (position, id) in (0_i64..).zip(&order) {
+            if let Some(g) = groups.iter_mut().find(|g| &g.id == id)
+                && (g.sort_order != position || g.id == dragged)
+            {
+                g.sort_order = position;
+                outcome.groups.push(g.id.clone());
             }
         }
         // A folder that changes collection takes its whole subtree's
@@ -480,7 +484,7 @@ pub fn apply_drop(
             }
             let dest = requests.entry(plan.collection_id.clone()).or_default();
             for mut r in moving {
-                r.collection_id = plan.collection_id.clone();
+                r.collection_id.clone_from(&plan.collection_id);
                 outcome.requests.push(r.id.clone());
                 outcome
                     .moved_collection
@@ -508,8 +512,8 @@ pub fn apply_drop(
             .moved_collection
             .push((req.id.clone(), plan.collection_id.clone()));
     }
-    req.collection_id = plan.collection_id.clone();
-    req.group_id = new_group_id.clone();
+    req.collection_id.clone_from(&plan.collection_id);
+    req.group_id.clone_from(&new_group_id);
     let dest = requests.entry(plan.collection_id.clone()).or_default();
     let mut siblings: Vec<&SavedRequest> =
         dest.iter().filter(|r| r.group_id == new_group_id).collect();
@@ -517,12 +521,12 @@ pub fn apply_drop(
     let ids: Vec<String> = siblings.iter().map(|r| r.id.clone()).collect();
     let order = insert_at_anchor(ids, dragged, &plan.anchor);
     dest.push(req);
-    for (i, id) in order.iter().enumerate() {
-        if let Some(r) = dest.iter_mut().find(|r| &r.id == id) {
-            if r.sort_order != i as i64 || r.id == dragged {
-                r.sort_order = i as i64;
-                outcome.requests.push(r.id.clone());
-            }
+    for (position, id) in (0_i64..).zip(&order) {
+        if let Some(r) = dest.iter_mut().find(|r| &r.id == id)
+            && (r.sort_order != position || r.id == dragged)
+        {
+            r.sort_order = position;
+            outcome.requests.push(r.id.clone());
         }
     }
     outcome

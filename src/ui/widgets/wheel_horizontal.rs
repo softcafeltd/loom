@@ -7,7 +7,7 @@ use iced::{Element, Event, Length, Rectangle, Size, Vector};
 
 /// A wheel step as horizontal movement: a mostly vertical step turns
 /// sideways, a trackpad's horizontal step passes through.
-pub fn horizontal_delta(delta: mouse::ScrollDelta) -> mouse::ScrollDelta {
+pub(crate) fn horizontal_delta(delta: mouse::ScrollDelta) -> mouse::ScrollDelta {
     match delta {
         mouse::ScrollDelta::Lines { x, y } if y.abs() > x.abs() => {
             mouse::ScrollDelta::Lines { x: y, y: 0.0 }
@@ -19,7 +19,7 @@ pub fn horizontal_delta(delta: mouse::ScrollDelta) -> mouse::ScrollDelta {
     }
 }
 
-pub fn wheel_horizontal<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M> {
+pub(crate) fn wheel_horizontal<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M> {
     Element::new(WheelHorizontal {
         content: content.into(),
     })

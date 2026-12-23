@@ -1,15 +1,18 @@
 use iced::{
-    Background, Border, Element, Length,
-    widget::{column, container, row, text},
+    Background, Color, Element, Length,
+    widget::{Text, column, container, row, text},
 };
 
 use crate::{
     message::Message,
     state::tabs::RequestTabState,
-    ui::{theme::Palette, widgets::kv_table},
+    ui::{
+        theme::{MONO, Palette},
+        widgets::kv_table,
+    },
 };
 
-pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
+pub(crate) fn view(tab: &RequestTabState) -> Element<'_, Message> {
     let Some(resp) = &tab.response else {
         return kv_table::empty_state("No response yet. Send the request to see its cookies.");
     };
@@ -20,109 +23,60 @@ pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
         return kv_table::empty_state("This response set no cookies.");
     }
 
-    let mut col = column![].spacing(0);
-    let header_bg = Palette::surface_high();
-    col = col.push(
-        container(
-            row![
-                container(
-                    text("#")
-                        .size(10)
-                        .color(Palette::text_subtle())
-                        .font(crate::ui::theme::MONO),
-                )
-                .width(32)
-                .padding([3, 4]),
-                container(
-                    text("Name")
-                        .size(10)
-                        .color(Palette::text_subtle())
-                        .font(crate::ui::theme::MONO),
-                )
-                .width(180)
-                .padding([3, 4]),
-                container(
-                    text("Value")
-                        .size(10)
-                        .color(Palette::text_subtle())
-                        .font(crate::ui::theme::MONO),
-                )
-                .width(Length::Fill)
-                .padding([3, 4]),
-            ]
-            .align_y(iced::Alignment::Center),
-        )
-        .style(move |_| iced::widget::container::Style {
-            background: Some(Background::Color(header_bg)),
-            border: Border {
-                color: Palette::border_subtle(),
-                width: 0.0,
-                radius: 0.0.into(),
-            },
-            ..Default::default()
-        })
-        .padding([0, 4])
-        .width(Length::Fill),
-    );
-
+    let heading = |label: &'static str| text(label).size(10).color(Palette::text_subtle());
+    let mut col = column![table_row(
+        [heading("#"), heading("Name"), heading("Value")],
+        3.0,
+        0.0,
+        Some(Palette::surface_high()),
+    )];
     for (i, (name, value)) in cookies.iter().enumerate() {
-        let bg = if i % 2 == 0 {
-            Some(Background::Color(Palette::row_odd()))
-        } else {
-            None
-        };
-        let name = name.to_string();
-        let value = value.to_string();
-
-        col = col.push(
-            container(
-                row![
-                    container(
-                        text(format!("{}", i + 1))
-                            .size(10)
-                            .color(Palette::text_subtle())
-                            .font(crate::ui::theme::MONO),
-                    )
-                    .width(32)
-                    .padding([2, 4]),
-                    container(
-                        text(name)
-                            .size(11)
-                            .color(Palette::accent())
-                            .font(crate::ui::theme::MONO),
-                    )
-                    .width(180)
-                    .padding([2, 4]),
-                    container(
-                        text(value)
-                            .size(11)
-                            .color(Palette::text())
-                            .font(crate::ui::theme::MONO),
-                    )
-                    .width(Length::Fill)
-                    .padding([2, 4]),
-                ]
-                .align_y(iced::Alignment::Center)
-                .width(Length::Fill),
-            )
-            .style(move |_| iced::widget::container::Style {
-                background: bg,
-                border: Border {
-                    color: Palette::border_subtle(),
-                    width: 0.0,
-                    radius: 0.0.into(),
-                },
-                ..Default::default()
-            })
-            .padding([1, 4])
-            .width(Length::Fill),
-        );
+        col = col.push(table_row(
+            [
+                text((i + 1).to_string())
+                    .size(10)
+                    .color(Palette::text_subtle()),
+                text(name.to_string()).size(11).color(Palette::accent()),
+                text(value.to_string()).size(11).color(Palette::text()),
+            ],
+            2.0,
+            1.0,
+            (i % 2 == 0).then(Palette::row_odd),
+        ));
     }
 
     crate::ui::components::scroll::vertical(crate::ui::theme::Palette::tokens(), col)
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
+}
+
+fn table_row(
+    [number, name, value]: [Text<'static>; 3],
+    cell_padding: f32,
+    row_padding: f32,
+    fill: Option<Color>,
+) -> Element<'static, Message> {
+    let cell = |content: Text<'static>, width: Length| {
+        container(content.font(MONO))
+            .width(width)
+            .padding([cell_padding, 4.0])
+    };
+    container(
+        row![
+            cell(number, 32.into()),
+            cell(name, 180.into()),
+            cell(value, Length::Fill),
+        ]
+        .align_y(iced::Alignment::Center),
+    )
+    .style(move |_| iced::widget::container::Style {
+        background: fill.map(Background::Color),
+        ..Default::default()
+    })
+    .padding([row_padding, 4.0])
+    .width(Length::Fill)
+    .into()
 }
 
 /// Name and value of every cookie a response sets. Repeated `Set-Cookie`

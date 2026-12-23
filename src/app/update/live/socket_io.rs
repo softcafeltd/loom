@@ -67,7 +67,7 @@ pub(super) fn open(
                     events
                 }
                 Err(reason) => {
-                    let _ = output.send(LiveEvent::Failed(reason)).await;
+                    let _ = output.send(LiveEvent::Failed(reason.to_string())).await;
                     return;
                 }
             };

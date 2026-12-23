@@ -176,20 +176,20 @@ pub(crate) fn hash(algorithm: &str, message: &[u8]) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn mac(algorithm: &str, key: &[u8], message: &[u8]) -> Option<Vec<u8>> {
-    fn run<M: Mac + KeyInit>(key: &[u8], message: &[u8]) -> Vec<u8> {
-        let mut mac = <M as KeyInit>::new_from_slice(key).expect("HMAC takes keys of any length");
+    fn run<M: Mac + KeyInit>(key: &[u8], message: &[u8]) -> Option<Vec<u8>> {
+        let mut mac = <M as KeyInit>::new_from_slice(key).ok()?;
         mac.update(message);
-        mac.finalize().into_bytes().to_vec()
+        Some(mac.finalize().into_bytes().to_vec())
     }
-    Some(match algorithm {
+    match algorithm {
         "MD5" => run::<Hmac<Md5>>(key, message),
         "SHA1" => run::<Hmac<Sha1>>(key, message),
         "SHA224" => run::<Hmac<Sha224>>(key, message),
         "SHA256" => run::<Hmac<Sha256>>(key, message),
         "SHA384" => run::<Hmac<Sha384>>(key, message),
         "SHA512" => run::<Hmac<Sha512>>(key, message),
-        _ => return None,
-    })
+        _ => None,
+    }
 }
 
 fn unknown_algorithm(name: &str) -> boa_engine::JsError {

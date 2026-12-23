@@ -8,7 +8,7 @@ use crate::services::repos;
 use crate::services::vcs::GitIdentity;
 
 #[derive(Debug, Default)]
-pub struct GitPanel {
+pub(crate) struct GitPanel {
     pub prompt: Option<GitPrompt>,
     /// What the last refresh had to leave out of the working tree.
     pub warnings: Vec<String>,
@@ -29,7 +29,7 @@ pub struct GitPanel {
 }
 
 impl GitPanel {
-    pub fn load(data_dir: &Path) -> Self {
+    pub(crate) fn load(data_dir: &Path) -> Self {
         Self {
             local_only: repos::load_local_only(data_dir),
             ..Self::default()
@@ -41,7 +41,7 @@ impl GitPanel {
 /// name and email in Settings → Git when both are set, an override for
 /// every repository; otherwise `from_git`, what plain `git commit` would use
 /// in the repository.
-pub fn commit_identity(
+pub(crate) fn commit_identity(
     name: &str,
     email: &str,
     from_git: Option<&GitIdentity>,
@@ -58,7 +58,7 @@ pub fn commit_identity(
 
 /// A question the panel asks before doing anything it can't undo.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum GitPrompt {
+pub(crate) enum GitPrompt {
     /// "Open folder" picked a folder that is not a repository.
     Init {
         path: PathBuf,
@@ -83,19 +83,19 @@ pub enum GitPrompt {
 /// Git work for the blocking pool, run one job at a time in order: two at
 /// once would race on the same files and on git's `index.lock`.
 #[derive(Debug, Default)]
-pub struct JobQueue {
+pub(crate) struct JobQueue {
     running: bool,
     waiting: VecDeque<GitJob>,
 }
 
 impl JobQueue {
-    pub fn is_busy(&self) -> bool {
+    pub(crate) fn is_busy(&self) -> bool {
         self.running || !self.waiting.is_empty()
     }
 
     /// Queues `job`. A refresh already waiting covers another one: it reads
     /// the state of when it starts, not of when it was asked for.
-    pub fn push(&mut self, job: GitJob) {
+    pub(crate) fn push(&mut self, job: GitJob) {
         if job == GitJob::Refresh && self.waiting.contains(&job) {
             return;
         }
@@ -103,7 +103,7 @@ impl JobQueue {
     }
 
     /// The next job, marked running; `None` while one still runs.
-    pub fn start_next(&mut self) -> Option<GitJob> {
+    pub(crate) fn start_next(&mut self) -> Option<GitJob> {
         if self.running {
             return None;
         }
@@ -112,7 +112,7 @@ impl JobQueue {
         Some(job)
     }
 
-    pub fn finished(&mut self) {
+    pub(crate) fn finished(&mut self) {
         self.running = false;
     }
 }
@@ -120,7 +120,7 @@ impl JobQueue {
 /// One unit of background git work. Jobs name their repository when queued,
 /// so switching repositories meanwhile can't redirect them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum GitJob {
+pub(crate) enum GitJob {
     /// Write the active repository's working tree, then read every
     /// repository's state for the panel.
     Refresh,

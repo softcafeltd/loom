@@ -20,17 +20,17 @@ const GAP: f32 = SPACE_XS;
 
 /// Which edge of the trigger the panel lines up with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Align {
+pub(crate) enum Align {
     Start,
     End,
 }
 
-pub enum Entry<'a, M> {
+pub(crate) enum Entry<'a, M> {
     Item(Box<Item<'a, M>>),
     Separator,
 }
 
-pub struct Item<'a, M> {
+pub(crate) struct Item<'a, M> {
     label: String,
     on_select: M,
     icon: Option<Text<'a>>,
@@ -43,7 +43,7 @@ pub struct Item<'a, M> {
 }
 
 impl<'a, M> Item<'a, M> {
-    pub fn new(label: impl Into<String>, on_select: M) -> Self {
+    pub(crate) fn new(label: impl Into<String>, on_select: M) -> Self {
         Item {
             label: label.into(),
             on_select,
@@ -58,35 +58,35 @@ impl<'a, M> Item<'a, M> {
     }
 
     /// A custom element before the label (a colored method name).
-    pub fn lead(mut self, lead: impl Into<Element<'a, M>>) -> Self {
+    pub(crate) fn lead(mut self, lead: impl Into<Element<'a, M>>) -> Self {
         self.lead = Some(lead.into());
         self
     }
 
     /// A status dot at the end of the row (unsaved changes).
-    pub fn dot(mut self, color: Option<Color>) -> Self {
+    pub(crate) fn dot(mut self, color: Option<Color>) -> Self {
         self.dot = color;
         self
     }
 
-    pub fn icon(mut self, icon: Text<'a>) -> Self {
+    pub(crate) fn icon(mut self, icon: Text<'a>) -> Self {
         self.icon = Some(icon);
         self
     }
 
-    pub fn shortcut(mut self, keys: impl Into<String>) -> Self {
+    pub(crate) fn shortcut(mut self, keys: impl Into<String>) -> Self {
         self.shortcut = Some(keys.into());
         self
     }
 
     /// Marks the current choice with a check.
-    pub fn checked(mut self, checked: bool) -> Self {
+    pub(crate) fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
         self
     }
 
     /// Label color and font (method names are colored mono).
-    pub fn styled(mut self, color: Color, font: Font) -> Self {
+    pub(crate) fn styled(mut self, color: Color, font: Font) -> Self {
         self.color = Some(color);
         self.font = Some(font);
         self
@@ -100,7 +100,7 @@ impl<'a, M> From<Item<'a, M>> for Entry<'a, M> {
 }
 
 /// The standard menu panel.
-pub fn panel<'a, M: Clone + 'a>(
+pub(crate) fn panel<'a, M: Clone + 'a>(
     t: &'a Tokens,
     entries: Vec<Entry<'a, M>>,
     width: f32,
@@ -186,7 +186,7 @@ fn raised_hairline<'a, M: 'a>(t: &'a Tokens) -> Element<'a, M> {
     .into()
 }
 
-pub fn panel_style(t: &Tokens) -> container::Style {
+pub(crate) fn panel_style(t: &Tokens) -> container::Style {
     container::Style {
         background: Some(Background::Color(t.raised)),
         text_color: Some(t.text),
@@ -206,7 +206,7 @@ pub fn panel_style(t: &Tokens) -> container::Style {
 
 /// The compact trigger of an inline dropdown ("JSON ▾"): 24 px, label
 /// then a muted chevron, a hover fill, and the fill held while open.
-pub fn trigger<'a, M: 'a>(
+pub(crate) fn trigger<'a, M: 'a>(
     t: &'a Tokens,
     label: impl Into<Element<'a, M>>,
     open: bool,
@@ -232,7 +232,7 @@ pub fn trigger<'a, M: 'a>(
 /// Floats `panel` under `anchor` while it is `Some`. A press outside both
 /// (or Escape) publishes `on_dismiss`; so does a click inside the panel,
 /// after the item's own message.
-pub fn popover<'a, M: Clone + 'a>(
+pub(crate) fn popover<'a, M: Clone + 'a>(
     anchor: impl Into<Element<'a, M>>,
     panel: Option<Element<'a, M>>,
     align: Align,
@@ -248,7 +248,7 @@ pub fn popover<'a, M: Clone + 'a>(
 
 /// Where a `panel` sized `size` goes under an anchor at `anchor`, kept
 /// inside `viewport`.
-pub fn place(anchor: Rectangle, size: Size, align: Align, viewport: Size) -> Point {
+pub(crate) fn place(anchor: Rectangle, size: Size, align: Align, viewport: Size) -> Point {
     let x = match align {
         Align::Start => anchor.x,
         Align::End => anchor.x + anchor.width - size.width,

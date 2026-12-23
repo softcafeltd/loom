@@ -157,7 +157,10 @@ fn ws_stream(conn: &WsConn) -> impl iced::futures::Stream<Item = Message> + use<
                 }
                 Err(e) => {
                     let _ = output
-                        .send(Message::WebSocket(WsMsg::Error { tab_id, error: e }))
+                        .send(Message::WebSocket(WsMsg::Error {
+                            tab_id,
+                            error: e.to_string(),
+                        }))
                         .await;
                 }
             }
@@ -165,6 +168,7 @@ fn ws_stream(conn: &WsConn) -> impl iced::futures::Stream<Item = Message> + use<
     )
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "it is handed to listen_with")]
 fn modifier_changes(event: Event, _status: event::Status, _window: window::Id) -> Option<Message> {
     match event {
         Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
@@ -182,6 +186,7 @@ fn modifier_changes(event: Event, _status: event::Status, _window: window::Id) -
 /// Gesture-ending events for an in-progress tree press/drag (see above).
 /// Looks at captured events too: a release is a release no matter which
 /// widget consumed it.
+#[expect(clippy::needless_pass_by_value, reason = "it is handed to listen_with")]
 fn tree_drag_events(event: Event, _status: event::Status, _window: window::Id) -> Option<Message> {
     use crate::message::SidebarMsg;
     match event {
@@ -255,6 +260,7 @@ type KeyListener = fn(Event, event::Status, window::Id) -> Option<Message>;
 
 /// The only key handling under a modal: the modal's own widgets take the
 /// keys, and the window can still be closed.
+#[expect(clippy::needless_pass_by_value, reason = "it is handed to listen_with")]
 fn window_keys(event: Event, _status: event::Status, window_id: window::Id) -> Option<Message> {
     matches!(event, Event::Window(window::Event::CloseRequested)).then_some(Message::App(
         crate::message::AppMsg::WindowCloseRequested(window_id),
@@ -352,10 +358,10 @@ fn global_keys(event: Event, status: event::Status, window_id: window::Id) -> Op
 }
 
 fn palette_keys(event: Event, _status: event::Status, _id: window::Id) -> Option<Message> {
+    use keyboard::key::Named;
     let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event else {
         return None;
     };
-    use keyboard::key::Named;
     match key.as_ref() {
         keyboard::Key::Named(Named::Escape) => Some(Message::Palette(PaletteMsg::Close)),
         keyboard::Key::Named(Named::ArrowDown) => Some(Message::Palette(PaletteMsg::MoveDown)),

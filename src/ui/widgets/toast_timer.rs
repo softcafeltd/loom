@@ -16,7 +16,7 @@ use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
 use iced::time::Instant;
 use iced::{Element, Event, Length, Rectangle, Size, window};
 
-pub fn toast_timer<'a, Message: Clone + 'a>(
+pub(crate) fn toast_timer<'a, Message: Clone + 'a>(
     content: impl Into<Element<'a, Message>>,
     key: &str,
     ttl: Duration,

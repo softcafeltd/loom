@@ -34,7 +34,7 @@ struct Form<'a> {
     compose: Element<'a, Message>,
 }
 
-pub fn view<'a>(
+pub(crate) fn view<'a>(
     tab: &'a RequestTabState,
     is_side_by_side: bool,
     t: &'a Tokens,

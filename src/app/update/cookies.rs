@@ -50,10 +50,11 @@ pub(super) fn handle(state: &mut AppState, msg: CookiesMsg) {
                 if let Some(old) = &draft.original {
                     jar.remove(&old.domain, &old.path, &old.name);
                 }
-                jar.put(&cookie, now).inspect_err(|_| {
+                jar.put(&cookie, now).map_err(|e| {
                     if let Some(old) = &draft.original {
                         let _ = jar.put(old, now);
                     }
+                    e.to_string()
                 })
             });
             match saved {

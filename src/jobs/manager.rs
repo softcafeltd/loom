@@ -3,7 +3,7 @@ use tokio_util::sync::CancellationToken;
 use super::kind::JobKind;
 
 #[derive(Debug, Default)]
-pub struct JobManager {
+pub(crate) struct JobManager {
     slots: [Slot; JobKind::COUNT],
 }
 
@@ -14,7 +14,7 @@ struct Slot {
 }
 
 impl JobManager {
-    pub fn start(&mut self, kind: JobKind) -> (u64, CancellationToken) {
+    pub(crate) fn start(&mut self, kind: JobKind) -> (u64, CancellationToken) {
         let slot = &mut self.slots[kind.index()];
         if let Some(previous) = slot.token.take() {
             previous.cancel();
@@ -26,13 +26,13 @@ impl JobManager {
     }
 
     /// True if no newer job of `kind` has started since `generation` was issued.
-    pub fn is_current(&self, kind: JobKind, generation: u64) -> bool {
+    pub(crate) fn is_current(&self, kind: JobKind, generation: u64) -> bool {
         self.slots[kind.index()].generation == generation
     }
 
     /// Cancels the running job of `kind`. Its generation goes stale too, so
     /// a result already on its way is dropped rather than applied.
-    pub fn cancel(&mut self, kind: JobKind) {
+    pub(crate) fn cancel(&mut self, kind: JobKind) {
         let slot = &mut self.slots[kind.index()];
         if let Some(token) = slot.token.take() {
             token.cancel();
@@ -40,7 +40,7 @@ impl JobManager {
         slot.generation = slot.generation.wrapping_add(1);
     }
 
-    pub fn cancel_all(&mut self) {
+    pub(crate) fn cancel_all(&mut self) {
         for slot in &mut self.slots {
             if let Some(token) = slot.token.take() {
                 token.cancel();

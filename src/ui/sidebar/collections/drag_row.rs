@@ -15,10 +15,10 @@ use crate::app::tree::DropZones;
 use crate::state::sidebar::DropPosition;
 
 /// Travel, in logical px, that turns a press into a drag.
-pub const DRAG_THRESHOLD_PX: f32 = 4.0;
+pub(super) const DRAG_THRESHOLD_PX: f32 = 4.0;
 
 /// Whether the pointer at `now` has left the click radius around `origin`.
-pub fn past_threshold(origin: Point, now: Point) -> bool {
+pub(super) fn past_threshold(origin: Point, now: Point) -> bool {
     origin.distance(now) >= DRAG_THRESHOLD_PX
 }
 
@@ -26,7 +26,7 @@ pub fn past_threshold(origin: Point, now: Point) -> bool {
 /// edge). Rows taking both siblings and children split into three bands.
 /// `after_allowed` is false for an open folder: the row below it is its own
 /// first child, so an "after" line would sit where the drop doesn't go.
-pub fn zone_at(frac: f32, zones: DropZones, after_allowed: bool) -> Option<DropPosition> {
+pub(super) fn zone_at(frac: f32, zones: DropZones, after_allowed: bool) -> Option<DropPosition> {
     match (zones.sibling, zones.inside) {
         (true, true) => Some(if frac < 0.25 {
             DropPosition::Before
@@ -45,7 +45,7 @@ pub fn zone_at(frac: f32, zones: DropZones, after_allowed: bool) -> Option<DropP
     }
 }
 
-pub fn drag_row<'a, Message, Theme, Renderer>(
+pub(super) fn drag_row<'a, Message, Theme, Renderer>(
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> DragRow<'a, Message, Theme, Renderer> {
     DragRow {

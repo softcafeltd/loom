@@ -3,11 +3,11 @@ use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, mous
 
 use crate::ui::theme::{BRAND_THREAD, HAIRLINE, Tokens};
 
-pub const HEIGHT: f32 = 56.0;
+pub(super) const HEIGHT: f32 = 56.0;
 const PITCH: f32 = 8.0;
 const TEAL: Color = Color::from_rgb8(0x3F, 0xA9, 0xBE);
 
-pub fn warp<'a, M: 'a>(t: &Tokens) -> Element<'a, M> {
+pub(super) fn warp<'a, M: 'a>(t: &Tokens) -> Element<'a, M> {
     Canvas::new(Warp {
         plain: t.border_strong,
         indigo: t.accent,

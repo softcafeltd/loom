@@ -232,7 +232,7 @@ fn saved_data(data_dir: &Path, use_vault: bool) -> Result<(Workspace, Scripts), 
 
 fn open_vault(store: &SqliteStore, data_dir: &Path, use_vault: bool) -> Result<(), String> {
     let conn = store.connection();
-    let sealed = vault::is_vault_sealed(conn)?;
+    let sealed = vault::is_vault_sealed(conn).map_err(|e| e.to_string())?;
     if !use_vault {
         return if sealed {
             Err(format!(
@@ -247,7 +247,7 @@ fn open_vault(store: &SqliteStore, data_dir: &Path, use_vault: bool) -> Result<(
         Ok(keys) => Box::new(keys),
         Err(e) => Box::new(MemoryKeyStore::unavailable(&e.0)),
     };
-    match vault::unlock(conn, data_dir, keys.as_ref(), false)? {
+    match vault::unlock(conn, data_dir, keys.as_ref(), false).map_err(|e| e.to_string())? {
         VaultStatus::Locked(locked) => Err(locked.to_string()),
         VaultStatus::Sealed { .. } | VaultStatus::Plaintext { .. } => Ok(()),
     }

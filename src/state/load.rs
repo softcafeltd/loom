@@ -8,7 +8,7 @@ use loom_core::load::{
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ProfileKind {
+pub(crate) enum ProfileKind {
     #[default]
     Constant,
     Ramp,
@@ -16,11 +16,11 @@ pub enum ProfileKind {
 }
 
 impl ProfileKind {
-    pub const ALL: [Self; 3] = [Self::Constant, Self::Ramp, Self::Rate];
+    pub(crate) const ALL: [Self; 3] = [Self::Constant, Self::Ramp, Self::Rate];
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LoadForm {
+pub(crate) struct LoadForm {
     pub kind: ProfileKind,
     pub vus: String,
     pub duration: String,
@@ -63,7 +63,7 @@ fn millis(duration: Duration) -> u64 {
 }
 
 impl LoadForm {
-    pub fn profile(&self) -> Result<Profile, String> {
+    pub(crate) fn profile(&self) -> Result<Profile, String> {
         let profile = match self.kind {
             ProfileKind::Constant => Profile::Constant {
                 vus: whole(&self.vus, "Users")?,
@@ -82,7 +82,7 @@ impl LoadForm {
         Ok(profile)
     }
 
-    pub fn think_time(&self) -> Result<Duration, String> {
+    pub(crate) fn think_time(&self) -> Result<Duration, String> {
         let text = self.think.trim();
         if text.is_empty() {
             return Ok(Duration::ZERO);
@@ -93,7 +93,7 @@ impl LoadForm {
         }
     }
 
-    pub fn threshold_list(&self) -> Result<Vec<Threshold>, String> {
+    pub(crate) fn threshold_list(&self) -> Result<Vec<Threshold>, String> {
         self.thresholds
             .split([',', '\n'])
             .map(str::trim)
@@ -104,14 +104,14 @@ impl LoadForm {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LoadPhase {
+pub(crate) enum LoadPhase {
     Ready,
     Running,
     Finished,
 }
 
 #[derive(Debug)]
-pub struct LoadState {
+pub(crate) struct LoadState {
     pub collection_id: String,
     pub title: String,
     pub requests: Vec<SavedRequest>,
@@ -129,7 +129,7 @@ pub struct LoadState {
 }
 
 impl LoadState {
-    pub fn is_running(&self) -> bool {
+    pub(crate) fn is_running(&self) -> bool {
         self.phase == LoadPhase::Running
     }
 }

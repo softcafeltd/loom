@@ -15,23 +15,23 @@ const LOGO_SIZE: f32 = 64.0;
 const TITLE_SIZE: f32 = 22.0;
 const ENTER: Duration = Duration::from_millis(350);
 const HOLD_UNTIL: Duration = Duration::from_millis(950);
-pub const TOTAL: Duration = Duration::from_millis(1200);
+pub(crate) const TOTAL: Duration = Duration::from_millis(1200);
 const GLOW_BLUR: f32 = 64.0;
 const GLOW_ALPHA: f32 = 0.45;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Splash {
+pub(crate) enum Splash {
     Waiting,
     Running(Instant),
     Done,
 }
 
 impl Splash {
-    pub fn active(self) -> bool {
+    pub(crate) fn active(self) -> bool {
         self != Splash::Done
     }
 
-    pub fn advance(self, now: Instant) -> Splash {
+    pub(crate) fn advance(self, now: Instant) -> Splash {
         match self {
             Splash::Waiting => Splash::Running(now),
             Splash::Running(start) if now.saturating_duration_since(start) >= TOTAL => Splash::Done,
@@ -49,13 +49,13 @@ impl Splash {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Frame {
+pub(crate) struct Frame {
     pub scale: f32,
     pub content: f32,
     pub backdrop: f32,
 }
 
-pub fn frame(elapsed: Duration) -> Frame {
+pub(crate) fn frame(elapsed: Duration) -> Frame {
     if elapsed < ENTER {
         let p = ease_out_cubic(elapsed.as_secs_f32() / ENTER.as_secs_f32());
         return Frame {
@@ -80,7 +80,7 @@ pub fn frame(elapsed: Duration) -> Frame {
     }
 }
 
-pub fn view<'a>(splash: Splash, t: &Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(splash: Splash, t: &Tokens) -> Element<'a, Message> {
     let f = frame(splash.elapsed());
     let fade = |c: Color, amount: f32| Color {
         a: c.a * amount,

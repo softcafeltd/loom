@@ -14,7 +14,7 @@ use crate::{
     },
 };
 
-pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
+pub(crate) fn view(tab: &RequestTabState) -> Element<'_, Message> {
     let Some(comparison) = &tab.comparison else {
         return kv_table::empty_state(
             "Nothing to compare yet. Send the request twice, then compare.",

@@ -18,7 +18,7 @@ use crate::ui::sidebar::collections::row::GUTTER;
 
 const BRANCHES_SHOWN: usize = 20;
 
-pub fn branches<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn branches<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     if state.git_branches.is_empty() {
         return Space::new().into();
     }
@@ -61,7 +61,7 @@ pub fn branches<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Mess
     .into()
 }
 
-pub fn repositories<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn repositories<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let idle = !state.git.jobs.is_busy();
     let mut list = column![section(
         t,
@@ -70,72 +70,7 @@ pub fn repositories<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, 
         None
     )];
     for repo in &state.git_repos {
-        let active = repo.id == state.git_active_repo;
-        let summary = state.git_repo_summaries.iter().find(|s| s.id == repo.id);
-        let dot = if active { t.accent } else { t.border_strong };
-        let mut content = row![
-            container(status_dot::dot(dot))
-                .width(CONTROL_SM)
-                .center_x(CONTROL_SM),
-            text(repo.name.as_str())
-                .size(TEXT_MD)
-                .color(t.text)
-                .width(Length::Fill),
-        ]
-        .spacing(0)
-        .align_y(Alignment::Center);
-        match summary.map(|s| &s.health) {
-            Some(RepoHealth::Ready { branch, changes }) => {
-                if *changes > 0 {
-                    content = content.push(
-                        text(changes.to_string())
-                            .size(TEXT_CAPTION)
-                            .color(t.status.warning),
-                    );
-                }
-                content = content.push(
-                    text(branch.as_str())
-                        .size(TEXT_CAPTION)
-                        .font(MONO)
-                        .color(t.text_subtle),
-                );
-            }
-            Some(RepoHealth::Missing) => {
-                content = content.push(
-                    text("Folder missing")
-                        .size(TEXT_CAPTION)
-                        .color(t.status.error),
-                )
-            }
-            Some(RepoHealth::NotARepository) => {
-                content = content.push(text("Not a repo").size(TEXT_CAPTION).color(t.status.error))
-            }
-            Some(RepoHealth::Failed(_)) => {
-                content = content.push(text("Unreadable").size(TEXT_CAPTION).color(t.status.error))
-            }
-            None => {}
-        }
-        let row_el = selectable_row(
-            t,
-            content.spacing(SPACE_MD),
-            Some(Message::Git(GitMsg::SelectRepo(repo.id.clone()))),
-        );
-        if repo.id == LOCAL_ID {
-            list = list.push(row_el);
-        } else {
-            let remove = icon_button(t, icons::close(), IconSize::Small)
-                .on_press_maybe(idle.then(|| Message::Git(GitMsg::RemoveRepo(repo.id.clone()))));
-            let actions = container(tooltip::tooltip(t, remove, "Remove from Loom", None))
-                .width(Length::Fill)
-                .height(ROW_HEIGHT)
-                .align_x(Alignment::End)
-                .align_y(Alignment::Center)
-                .padding(Padding {
-                    right: SPACE_XS,
-                    ..Padding::ZERO
-                });
-            list = list.push(hover(row_el, actions));
-        }
+        list = list.push(repository_row(state, t, repo, idle));
     }
     let url = text_input("Clone from URL", &state.git_clone_url)
         .on_input(|v| Message::Git(GitMsg::CloneUrlChanged(v)))
@@ -175,6 +110,75 @@ pub fn repositories<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, 
         .padding([SPACE_XS, SPACE_LG]),
     )
     .into()
+}
+
+fn repository_row<'a>(
+    state: &'a AppState,
+    t: &'static Tokens,
+    repo: &'a crate::services::repos::GitRepo,
+    idle: bool,
+) -> Element<'a, Message> {
+    let active = repo.id == state.git_active_repo;
+    let summary = state.git_repo_summaries.iter().find(|s| s.id == repo.id);
+    let dot = if active { t.accent } else { t.border_strong };
+    let content = row![
+        container(status_dot::dot(dot))
+            .width(CONTROL_SM)
+            .center_x(CONTROL_SM),
+        text(repo.name.as_str())
+            .size(TEXT_MD)
+            .color(t.text)
+            .width(Length::Fill),
+    ]
+    .spacing(0)
+    .align_y(Alignment::Center);
+    let content = with_health(t, content, summary.map(|s| &s.health));
+    let row_el = selectable_row(
+        t,
+        content.spacing(SPACE_MD),
+        Some(Message::Git(GitMsg::SelectRepo(repo.id.clone()))),
+    );
+    if repo.id == LOCAL_ID {
+        return row_el;
+    }
+    let remove = icon_button(t, icons::close(), IconSize::Small)
+        .on_press_maybe(idle.then(|| Message::Git(GitMsg::RemoveRepo(repo.id.clone()))));
+    let actions = container(tooltip::tooltip(t, remove, "Remove from Loom", None))
+        .width(Length::Fill)
+        .height(ROW_HEIGHT)
+        .align_x(Alignment::End)
+        .align_y(Alignment::Center)
+        .padding(Padding {
+            right: SPACE_XS,
+            ..Padding::ZERO
+        });
+    hover(row_el, actions)
+}
+
+fn with_health<'a>(
+    t: &'static Tokens,
+    content: iced::widget::Row<'a, Message>,
+    health: Option<&'a RepoHealth>,
+) -> iced::widget::Row<'a, Message> {
+    let problem = |label: &'static str| text(label).size(TEXT_CAPTION).color(t.status.error);
+    match health {
+        Some(RepoHealth::Ready { branch, changes }) => content
+            .push((*changes > 0).then(|| {
+                text(changes.to_string())
+                    .size(TEXT_CAPTION)
+                    .color(t.status.warning)
+            }))
+            .push(
+                text(branch.as_str())
+                    .size(TEXT_CAPTION)
+                    .font(MONO)
+                    .color(t.text_subtle),
+            ),
+        Some(RepoHealth::Missing) => content.push(problem("Folder missing")),
+        Some(RepoHealth::NotARepository) => content.push(problem("Not a repo")),
+        Some(RepoHealth::Failed(_)) => content.push(problem("Unreadable")),
+        None => content,
+    }
 }
 
 /// A full-width 28 px row that runs `on_press`, if any, when clicked.

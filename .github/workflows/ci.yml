@@ -67,10 +67,6 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
-    env:
-      LIB_CRATES: >-
-        -p loom-cli -p loom-core -p loom-formats -p loom-git -p loom-http -p loom-js
-        -p loom-load -p loom-serve -p loom-store -p loom-testkit
     steps:
       - uses: actions/checkout@v4
       - name: Install system dependencies
@@ -81,11 +77,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all --check
-      - name: Clippy (library crates)
-        run: cargo clippy --locked $LIB_CRATES --all-targets -- -D warnings
-      - name: Clippy (app, information only)
-        continue-on-error: true
-        run: cargo clippy --locked -p loom --all-targets --all-features -- -D warnings
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
   dependencies:
     name: Dependencies and licences

@@ -8,7 +8,7 @@ use crate::domain::response::{HttpResponse, Redirect, Timings};
 
 /// A request on the wire: when it left and where it went.
 #[derive(Debug, Clone)]
-pub struct Sent {
+pub(crate) struct Sent {
     pub started: Instant,
     /// `GET http://127.0.0.1:18931/users`
     pub request_line: String,
@@ -19,7 +19,7 @@ pub struct Sent {
 }
 
 impl Sent {
-    pub fn new(method: &HttpMethod, resolved_url: &str, started: Instant) -> Self {
+    pub(crate) fn new(method: &HttpMethod, resolved_url: &str, started: Instant) -> Self {
         let host = authority(resolved_url).to_owned();
         Sent {
             started,
@@ -31,7 +31,7 @@ impl Sent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ResponseView {
+pub(crate) struct ResponseView {
     /// "200 OK", or the short failure reason ("Connection refused").
     pub status: String,
     /// "2 ms", or the time a failure took.
@@ -47,7 +47,7 @@ pub struct ResponseView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Redirects {
+pub(crate) struct Redirects {
     /// "↪ 2 redirects".
     pub label: String,
     /// One "302 → https://…" line per hop, in order.
@@ -71,7 +71,7 @@ impl Redirects {
 impl ResponseView {
     /// `elapsed` is how long the request was out, used when the transport
     /// failed before it could time the exchange.
-    pub fn of(
+    pub(crate) fn of(
         resp: &HttpResponse,
         sent: Option<&Sent>,
         elapsed: Duration,
@@ -162,7 +162,7 @@ fn status_line(resp: &HttpResponse) -> String {
 }
 
 /// "2 ms" under a second, "1.24 s" from there.
-pub fn duration_label(ms: u64) -> String {
+pub(crate) fn duration_label(ms: u64) -> String {
     if ms < 1000 {
         format!("{ms} ms")
     } else {
@@ -171,7 +171,7 @@ pub fn duration_label(ms: u64) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FailureKind {
+pub(crate) enum FailureKind {
     Refused,
     Dns,
     Tls,
@@ -185,7 +185,7 @@ pub enum FailureKind {
 
 impl FailureKind {
     /// The status-bar label for this failure.
-    pub fn reason(self) -> &'static str {
+    pub(crate) fn reason(self) -> &'static str {
         match self {
             FailureKind::Refused => "Connection refused",
             FailureKind::Dns => "DNS lookup failed",
@@ -201,7 +201,7 @@ impl FailureKind {
 /// The failure card: a human title and hint first, the raw text behind
 /// Details.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Failure {
+pub(crate) struct Failure {
     pub kind: FailureKind,
     pub title: String,
     pub hint: String,
@@ -212,7 +212,7 @@ pub struct Failure {
 }
 
 impl Failure {
-    pub fn new(raw: &str, sent: Option<&Sent>, elapsed: Duration, timeout_ms: u64) -> Self {
+    pub(crate) fn new(raw: &str, sent: Option<&Sent>, elapsed: Duration, timeout_ms: u64) -> Self {
         let kind = classify(raw);
         let host = sent.map_or("the server", |s| s.host.as_str());
         let (title, hint) = describe(kind, host, timeout_ms);
@@ -267,7 +267,7 @@ fn describe(kind: FailureKind, host: &str, timeout_ms: u64) -> (String, String) 
 
 /// Classifies a transport error by its text: the HTTP layer reports a
 /// category ("Connection failed: …") plus the deepest cause in the chain.
-pub fn classify(raw: &str) -> FailureKind {
+pub(crate) fn classify(raw: &str) -> FailureKind {
     let lower = raw.to_ascii_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|n| lower.contains(n));
     if lower.contains("script error") {
@@ -321,7 +321,7 @@ fn cause(raw: &str) -> &str {
 }
 
 /// `host[:port]` of a URL: no scheme, credentials, path, query or fragment.
-pub fn authority(url: &str) -> &str {
+pub(crate) fn authority(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let auth = &rest[..end];

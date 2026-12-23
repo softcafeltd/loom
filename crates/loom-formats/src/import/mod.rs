@@ -106,17 +106,22 @@ impl<'a> From<&'a ImportedCollection> for NativeCollectionRef<'a> {
 }
 
 /// One collection in Loom's native format.
-pub fn native_export(collection: &ImportedCollection, options: ExportOptions) -> String {
+pub fn native_export(
+    collection: &ImportedCollection,
+    options: ExportOptions,
+) -> serde_json::Result<String> {
     let collection = options.apply(collection);
     serde_json::to_string_pretty(&NativeCollectionRef::from(&*collection))
-        .expect("plain data always serializes")
 }
 
 /// Every collection as one JSON array, which [`native_import`] reads back.
-pub fn native_export_all(collections: &[ImportedCollection], options: ExportOptions) -> String {
+pub fn native_export_all(
+    collections: &[ImportedCollection],
+    options: ExportOptions,
+) -> serde_json::Result<String> {
     let collections: Vec<_> = collections.iter().map(|c| options.apply(c)).collect();
     let files: Vec<NativeCollectionRef<'_>> = collections.iter().map(|c| (&**c).into()).collect();
-    serde_json::to_string_pretty(&files).expect("plain data always serializes")
+    serde_json::to_string_pretty(&files)
 }
 
 /// A native collection file: one collection, or an array of them.
@@ -186,13 +191,13 @@ mod native_tests {
     #[test]
     fn flows_travel_with_their_collection_and_leave_no_trace_without_one() {
         let mut shared = loom_testkit::sample_collection();
-        let without = native_export(&shared, ExportOptions::default());
+        let without = native_export(&shared, ExportOptions::default()).unwrap();
         assert!(!without.contains("\"flows\""));
         let mut flow = Flow::new(shared.collection.id.clone(), "Checkout".to_owned());
         let stop = loom_core::flow::NodeKind::Stop;
         flow.add("End".to_owned(), stop, (20.0, 40.0));
         shared.flows = vec![flow];
-        let text = native_export(&shared, ExportOptions::default());
+        let text = native_export(&shared, ExportOptions::default()).unwrap();
         assert_eq!(native_import(&text).unwrap()[0].flows, shared.flows);
     }
 }

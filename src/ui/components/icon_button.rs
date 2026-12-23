@@ -6,7 +6,7 @@ use iced::{Background, Border, Length};
 use crate::ui::theme::{CONTROL_MD, CONTROL_SM, CONTROL_XL, ICON_LG, ICON_MD, RADIUS_SM, Tokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IconSize {
+pub(crate) enum IconSize {
     /// 24 px, inside bars.
     Small,
     /// 28 px, the tab strip and dialog chrome.
@@ -16,7 +16,7 @@ pub enum IconSize {
 }
 
 impl IconSize {
-    pub const fn side(self) -> f32 {
+    pub(crate) const fn side(self) -> f32 {
         match self {
             IconSize::Small => CONTROL_SM,
             IconSize::Medium => CONTROL_MD,
@@ -34,12 +34,16 @@ impl IconSize {
 
 /// A ghost icon button; the glyph takes the button's text color, so it
 /// brightens on hover.
-pub fn icon_button<'a, M: 'a>(t: &'a Tokens, icon: Text<'a>, size: IconSize) -> Button<'a, M> {
+pub(crate) fn icon_button<'a, M: 'a>(
+    t: &'a Tokens,
+    icon: Text<'a>,
+    size: IconSize,
+) -> Button<'a, M> {
     icon_button_toggled(t, icon, size, false)
 }
 
 /// An icon button that can show an "on" state (an open menu, a toggle).
-pub fn icon_button_toggled<'a, M: 'a>(
+pub(crate) fn icon_button_toggled<'a, M: 'a>(
     t: &'a Tokens,
     icon: Text<'a>,
     size: IconSize,
@@ -56,7 +60,7 @@ pub fn icon_button_toggled<'a, M: 'a>(
     .style(move |_, status| style(t, status, on))
 }
 
-pub fn style(
+pub(crate) fn style(
     t: &Tokens,
     status: iced::widget::button::Status,
     on: bool,

@@ -25,10 +25,10 @@ const BAR: f32 = 3.0;
 const BAR_RADIUS: f32 = 2.0;
 const SMALL_RADIUS: f32 = 3.0;
 /// Interface zoom levels offered by the menu.
-pub const ZOOM_LEVELS: [f64; 8] = [0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0];
+pub(super) const ZOOM_LEVELS: [f64; 8] = [0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0];
 const ZOOM_MENU_WIDTH: f32 = 120.0;
 
-pub fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let manual = !state.appearance_auto;
     let themes = grid(
         std::iter::once(automatic_card(t, state.appearance_auto))
@@ -386,7 +386,7 @@ fn zoom<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
 }
 
 /// "100%".
-pub fn zoom_label(scale: f64) -> String {
+pub(super) fn zoom_label(scale: f64) -> String {
     format!("{:.0}%", scale * 100.0)
 }
 

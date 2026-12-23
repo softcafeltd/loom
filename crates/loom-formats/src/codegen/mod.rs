@@ -91,23 +91,19 @@ pub fn generate(
     request: &ResolvedRequest<'_>,
     options: Options,
 ) -> Result<String, String> {
-    match lang {
+    let print: fn(&Plan) -> String = match lang {
         Lang::Curl => return crate::curl::export(request),
         Lang::Grpcurl => return crate::grpcurl::export(request, options),
-        _ => {}
-    }
-    let plan = Plan::build(request, options)?;
-    Ok(match lang {
-        Lang::Curl | Lang::Grpcurl => unreachable!("handled above"),
-        Lang::JavaScriptFetch => javascript::fetch(&plan),
-        Lang::JavaScriptAxios => javascript::axios(&plan),
-        Lang::PythonRequests => python::requests(&plan),
-        Lang::GoNetHttp => go::net_http(&plan),
-        Lang::RustReqwest => rust::reqwest(&plan),
-        Lang::JavaHttpClient => java::http_client(&plan),
-        Lang::CSharpHttpClient => csharp::http_client(&plan),
-        Lang::PhpCurl => php::curl(&plan),
-    })
+        Lang::JavaScriptFetch => javascript::fetch,
+        Lang::JavaScriptAxios => javascript::axios,
+        Lang::PythonRequests => python::requests,
+        Lang::GoNetHttp => go::net_http,
+        Lang::RustReqwest => rust::reqwest,
+        Lang::JavaHttpClient => java::http_client,
+        Lang::CSharpHttpClient => csharp::http_client,
+        Lang::PhpCurl => php::curl,
+    };
+    Ok(print(&Plan::build(request, options)?))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

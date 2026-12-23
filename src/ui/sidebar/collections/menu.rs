@@ -25,194 +25,181 @@ const ROW_MENU_WIDTH: f32 = 220.0;
 const NEW_MENU_WIDTH: f32 = 320.0;
 
 /// The actions of one tree row, shown under its "…" button.
-pub fn row_menu(t: &'static Tokens, row: &Row) -> Element<'static, Message> {
-    let side = Message::Sidebar;
+pub(super) fn row_menu(t: &'static Tokens, row: &Row) -> Element<'static, Message> {
     let id = row.id.clone();
-    let mut entries: Vec<Entry<'static, Message>> = Vec::new();
-    let delete = |msg: SidebarMsg| -> Entry<'static, Message> {
-        Item::new("Delete", side(msg))
-            .icon(icons::trash())
-            .styled(t.on_raised.status.error, UI_FONT)
-            .into()
+    let mut entries = match &row.kind {
+        RowKind::Collection { has_spec, .. } => collection_entries(&id, *has_spec),
+        RowKind::Folder { .. } => folder_entries(&id),
+        RowKind::Request { collection_id, .. } => request_entries(&id, collection_id),
+        RowKind::Flow => vec![
+            action(
+                "Duplicate",
+                icons::copy(),
+                Message::Sidebar(SidebarMsg::DuplicateFlow(id.clone())),
+            ),
+            rename(RenameTarget::Flow { id: id.clone() }),
+        ],
+        RowKind::Empty { .. } => Vec::new(),
     };
-    match &row.kind {
-        RowKind::Collection { .. } | RowKind::Folder { .. } => {
-            let parent_is_collection = matches!(row.kind, RowKind::Collection { .. });
-            entries.push(new_request(&id, parent_is_collection, Protocol::Http));
-            entries.extend(
-                OTHER_PROTOCOLS.map(|protocol| new_request(&id, parent_is_collection, protocol)),
-            );
-            entries.push(new_folder(id.clone(), parent_is_collection));
-            if parent_is_collection {
-                entries.push(
-                    Item::new("New flow", side(SidebarMsg::NewFlowIn(id.clone())))
-                        .icon(icons::network())
-                        .into(),
-                );
-            }
-            entries.push(Entry::Separator);
-            let target = if parent_is_collection {
-                RenameTarget::Collection { id: id.clone() }
-            } else {
-                RenameTarget::Group { id: id.clone() }
-            };
-            entries.push(rename(target));
-            entries.push(
-                Item::new(
-                    "Duplicate",
-                    side(if parent_is_collection {
-                        SidebarMsg::DuplicateCollection(id.clone())
-                    } else {
-                        SidebarMsg::DuplicateFolder(id.clone())
-                    }),
-                )
-                .icon(icons::copy())
+    let delete = match &row.kind {
+        RowKind::Collection { .. } => Some(SidebarMsg::DeleteAsked(DeleteTarget::Collection(id))),
+        RowKind::Folder { .. } => Some(SidebarMsg::DeleteAsked(DeleteTarget::Folder(id))),
+        RowKind::Request { collection_id, .. } => Some(SidebarMsg::DeleteRequest {
+            id,
+            collection_id: collection_id.clone(),
+        }),
+        RowKind::Flow => Some(SidebarMsg::DeleteFlow(id)),
+        RowKind::Empty { .. } => None,
+    };
+    if let Some(delete) = delete {
+        entries.push(Entry::Separator);
+        entries.push(
+            Item::new("Delete", Message::Sidebar(delete))
+                .icon(icons::trash())
+                .styled(t.on_raised.status.error, UI_FONT)
                 .into(),
-            );
-            let auth_target = if parent_is_collection {
-                AuthTarget::Collection(id.clone())
-            } else {
-                AuthTarget::Group(id.clone())
-            };
-            entries.push(
-                Item::new(
-                    "Run…",
-                    Message::Runner(RunnerMsg::Opened(auth_target.clone())),
-                )
-                .icon(icons::send())
-                .into(),
-            );
-            entries.push(
-                Item::new(
-                    "Load test…",
-                    Message::Load(LoadMsg::Opened(auth_target.clone())),
-                )
-                .icon(icons::send())
-                .into(),
-            );
-            entries.push(
-                Item::new(
-                    "Scripts…",
-                    side(SidebarMsg::ScriptsDialog(ScriptsDialogMsg::Opened(
-                        auth_target.clone(),
-                    ))),
-                )
-                .icon(icons::braces())
-                .into(),
-            );
-            entries.push(
-                Item::new(
-                    "Auth…",
-                    side(SidebarMsg::AuthDialog(AuthDialogMsg::Opened(auth_target))),
-                )
-                .icon(icons::lock())
-                .into(),
-            );
-            if parent_is_collection {
-                entries.push(
-                    Item::new(
-                        "Variables…",
-                        side(SidebarMsg::VariablesDialog(VariablesDialogMsg::Opened(
-                            id.clone(),
-                        ))),
-                    )
-                    .icon(icons::braces())
-                    .into(),
-                );
-                let has_spec = matches!(row.kind, RowKind::Collection { has_spec: true, .. });
-                entries.push(
-                    Item::new(
-                        if has_spec {
-                            "Replace API spec…"
-                        } else {
-                            "Attach API spec…"
-                        },
-                        Message::Import(ImportMsg::AttachSpec(id.clone())),
-                    )
-                    .icon(icons::file_plus())
-                    .into(),
-                );
-                if has_spec {
-                    entries.push(
-                        Item::new(
-                            "Detach API spec",
-                            Message::Import(ImportMsg::DetachSpec(id.clone())),
-                        )
-                        .icon(icons::trash())
-                        .into(),
-                    );
-                }
-                entries.push(
-                    Item::new(
-                        "Export…",
-                        Message::Import(ImportMsg::OpenExportDialog(id.clone())),
-                    )
-                    .icon(icons::export())
-                    .into(),
-                );
-            }
-            entries.push(Entry::Separator);
-            entries.push(delete(SidebarMsg::DeleteAsked(if parent_is_collection {
-                DeleteTarget::Collection(id)
-            } else {
-                DeleteTarget::Folder(id)
-            })));
-        }
-        RowKind::Request { collection_id, .. } => {
-            entries.push(
-                Item::new(
-                    "Duplicate",
-                    side(SidebarMsg::CloneRequest {
-                        id: id.clone(),
-                        collection_id: collection_id.clone(),
-                    }),
-                )
-                .icon(icons::copy())
-                .into(),
-            );
-            entries.push(
-                Item::new(
-                    "Load test…",
-                    Message::Load(LoadMsg::OpenedRequest(id.clone())),
-                )
-                .icon(icons::send())
-                .into(),
-            );
-            entries.push(
-                Item::new(
-                    "Send in two environments…",
-                    Message::Env(crate::message::EnvMsg::CompareOpenedFor(id.clone())),
-                )
-                .icon(icons::send())
-                .into(),
-            );
-            entries.push(rename(RenameTarget::Request {
-                id: id.clone(),
-                collection_id: collection_id.clone(),
-            }));
-            entries.push(Entry::Separator);
-            entries.push(delete(SidebarMsg::DeleteRequest {
-                id,
-                collection_id: collection_id.clone(),
-            }));
-        }
-        RowKind::Flow => {
-            entries.push(
-                Item::new("Duplicate", side(SidebarMsg::DuplicateFlow(id.clone())))
-                    .icon(icons::copy())
-                    .into(),
-            );
-            entries.push(rename(RenameTarget::Flow { id: id.clone() }));
-            entries.push(Entry::Separator);
-            entries.push(delete(SidebarMsg::DeleteFlow(id)));
-        }
-        RowKind::Empty { .. } => {}
+        );
     }
     menu::panel(t, entries, ROW_MENU_WIDTH)
 }
 
+fn action(
+    label: &'static str,
+    icon: iced::widget::Text<'static>,
+    message: Message,
+) -> Entry<'static, Message> {
+    Item::new(label, message).icon(icon).into()
+}
+
+fn create_entries(id: &str, parent_is_collection: bool) -> Vec<Entry<'static, Message>> {
+    std::iter::once(Protocol::Http)
+        .chain(OTHER_PROTOCOLS)
+        .map(|protocol| new_request(id, parent_is_collection, protocol))
+        .chain([new_folder(id.to_owned(), parent_is_collection)])
+        .collect()
+}
+
+/// What a collection and a folder can both do.
+fn container_entries(target: AuthTarget) -> [Entry<'static, Message>; 4] {
+    let side = Message::Sidebar;
+    [
+        action(
+            "Run…",
+            icons::send(),
+            Message::Runner(RunnerMsg::Opened(target.clone())),
+        ),
+        action(
+            "Load test…",
+            icons::send(),
+            Message::Load(LoadMsg::Opened(target.clone())),
+        ),
+        action(
+            "Scripts…",
+            icons::braces(),
+            side(SidebarMsg::ScriptsDialog(ScriptsDialogMsg::Opened(
+                target.clone(),
+            ))),
+        ),
+        action(
+            "Auth…",
+            icons::lock(),
+            side(SidebarMsg::AuthDialog(AuthDialogMsg::Opened(target))),
+        ),
+    ]
+}
+
+fn folder_entries(id: &str) -> Vec<Entry<'static, Message>> {
+    let id = id.to_owned();
+    let mut entries = create_entries(&id, false);
+    entries.push(Entry::Separator);
+    entries.push(rename(RenameTarget::Group { id: id.clone() }));
+    entries.push(action(
+        "Duplicate",
+        icons::copy(),
+        Message::Sidebar(SidebarMsg::DuplicateFolder(id.clone())),
+    ));
+    entries.extend(container_entries(AuthTarget::Group(id)));
+    entries
+}
+
+fn collection_entries(id: &str, has_spec: bool) -> Vec<Entry<'static, Message>> {
+    let side = Message::Sidebar;
+    let id = id.to_owned();
+    let mut entries = create_entries(&id, true);
+    entries.extend([
+        action(
+            "New flow",
+            icons::network(),
+            side(SidebarMsg::NewFlowIn(id.clone())),
+        ),
+        Entry::Separator,
+        rename(RenameTarget::Collection { id: id.clone() }),
+        action(
+            "Duplicate",
+            icons::copy(),
+            side(SidebarMsg::DuplicateCollection(id.clone())),
+        ),
+    ]);
+    entries.extend(container_entries(AuthTarget::Collection(id.clone())));
+    entries.push(action(
+        "Variables…",
+        icons::braces(),
+        side(SidebarMsg::VariablesDialog(VariablesDialogMsg::Opened(
+            id.clone(),
+        ))),
+    ));
+    entries.push(action(
+        if has_spec {
+            "Replace API spec…"
+        } else {
+            "Attach API spec…"
+        },
+        icons::file_plus(),
+        Message::Import(ImportMsg::AttachSpec(id.clone())),
+    ));
+    if has_spec {
+        entries.push(action(
+            "Detach API spec",
+            icons::trash(),
+            Message::Import(ImportMsg::DetachSpec(id.clone())),
+        ));
+    }
+    entries.push(action(
+        "Export…",
+        icons::export(),
+        Message::Import(ImportMsg::OpenExportDialog(id)),
+    ));
+    entries
+}
+
+fn request_entries(id: &str, collection_id: &str) -> Vec<Entry<'static, Message>> {
+    let id = id.to_owned();
+    let collection_id = collection_id.to_owned();
+    vec![
+        action(
+            "Duplicate",
+            icons::copy(),
+            Message::Sidebar(SidebarMsg::CloneRequest {
+                id: id.clone(),
+                collection_id: collection_id.clone(),
+            }),
+        ),
+        action(
+            "Load test…",
+            icons::send(),
+            Message::Load(LoadMsg::OpenedRequest(id.clone())),
+        ),
+        action(
+            "Send in two environments…",
+            icons::send(),
+            Message::Env(crate::message::EnvMsg::CompareOpenedFor(id.clone())),
+        ),
+        rename(RenameTarget::Request { id, collection_id }),
+    ]
+}
+
 /// The sidebar header's "New" menu. "New folder" asks where the folder goes.
-pub fn new_menu(t: &'static Tokens) -> Element<'static, Message> {
+pub(super) fn new_menu(t: &'static Tokens) -> Element<'static, Message> {
     let mut entries: Vec<Entry<'static, Message>> = vec![
         Item::new("New request", Message::Request(RequestMsg::NewTab))
             .icon(icons::file_plus())

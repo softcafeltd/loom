@@ -4,6 +4,7 @@ use crate::app::AppState;
 use crate::message::{Message, SettingsMsg, TlsOption};
 use crate::services::http::TlsPin;
 use crate::state::about::CompanyLink;
+use crate::state::vault::RecoveryText;
 
 const MIN_ZOOM: f64 = 0.5;
 const MAX_ZOOM: f64 = 2.0;
@@ -106,15 +107,7 @@ pub(super) fn handle(state: &mut AppState, msg: SettingsMsg) -> Task<Message> {
             state.network_error = None;
         }
         SettingsMsg::VaultRecoveryShown => return show_recovery_key(state),
-        SettingsMsg::VaultRecoveryLoaded(loaded) => match loaded {
-            Ok(Some(text)) => state.vault.recovery_shown = Some(text),
-            Ok(None) => {
-                state.vault.outcome = Some(Err(
-                    "There is no vault key yet, so there is nothing to recover.".to_owned(),
-                ));
-            }
-            Err(e) => state.vault.outcome = Some(Err(e)),
-        },
+        SettingsMsg::VaultRecoveryLoaded(loaded) => recovery_key_loaded(state, loaded),
         SettingsMsg::VaultRecoveryHidden => state.vault.recovery_shown = None,
         SettingsMsg::VaultRecoveryCopied => {
             if let Some(text) = &state.vault.recovery_shown {
@@ -126,16 +119,7 @@ pub(super) fn handle(state: &mut AppState, msg: SettingsMsg) -> Task<Message> {
             state.vault.outcome = None;
         }
         SettingsMsg::VaultImported => return import_recovery_key(state),
-        SettingsMsg::VaultImportDone(done) => {
-            state.vault.importing = false;
-            if done.is_ok() {
-                state.vault.import_text.clear();
-            }
-            state.vault.outcome =
-                Some(done.map(|()| {
-                    "Recovery key imported. Restart Loom to unlock your data.".to_owned()
-                }));
-        }
+        SettingsMsg::VaultImportDone(done) => vault_import_done(state, done),
         SettingsMsg::VaultRequireToggled => state.vault.require = !state.vault.require,
         SettingsMsg::HistoryMaskToggled => {
             state.history_keeps_secrets = !state.history_keeps_secrets;
@@ -166,15 +150,36 @@ pub(super) fn handle(state: &mut AppState, msg: SettingsMsg) -> Task<Message> {
     Task::none()
 }
 
+fn vault_import_done(state: &mut AppState, done: Result<(), String>) {
+    state.vault.importing = false;
+    if done.is_ok() {
+        state.vault.import_text.clear();
+    }
+    state.vault.outcome =
+        Some(done.map(|()| "Recovery key imported. Restart Loom to unlock your data.".to_owned()));
+}
+
+fn recovery_key_loaded(state: &mut AppState, loaded: Result<Option<RecoveryText>, String>) {
+    match loaded {
+        Ok(Some(text)) => state.vault.recovery_shown = Some(text),
+        Ok(None) => {
+            state.vault.outcome = Some(Err(
+                "There is no vault key yet, so there is nothing to recover.".to_owned(),
+            ));
+        }
+        Err(e) => state.vault.outcome = Some(Err(e)),
+    }
+}
+
 fn show_recovery_key(state: &mut AppState) -> Task<Message> {
     state.vault.outcome = None;
     let keys = state.vault.keys.clone();
     Task::perform(
         async move {
             tokio::task::spawn_blocking(move || {
-                crate::services::storage::vault::export_recovery_key(keys.as_ref()).map(|key| {
-                    key.map(|text| crate::state::vault::RecoveryText(std::sync::Arc::new(text)))
-                })
+                crate::services::storage::vault::export_recovery_key(keys.as_ref())
+                    .map(|key| key.map(|text| RecoveryText(std::sync::Arc::new(text))))
+                    .map_err(|e| e.to_string())
             })
             .await
             .unwrap_or_else(|e| Err(e.to_string()))
@@ -197,6 +202,7 @@ fn import_recovery_key(state: &mut AppState) -> Task<Message> {
             tokio::task::spawn_blocking(move || {
                 let conn = crate::services::storage::open(&data_dir).map_err(|e| e.to_string())?;
                 crate::services::storage::vault::import_recovery_key(&conn, keys.as_ref(), &text)
+                    .map_err(|e| e.to_string())
             })
             .await
             .unwrap_or_else(|e| Err(e.to_string()))
@@ -354,9 +360,9 @@ mod tests {
             VaultStatus::Locked(Locked::KeyMismatch),
         ] {
             state.vault.status = Some(status);
-            state.vault.recovery_shown = Some(crate::state::vault::RecoveryText(
-                std::sync::Arc::new(loom_store::vault::Zeroizing::new("key".into())),
-            ));
+            state.vault.recovery_shown = Some(RecoveryText(std::sync::Arc::new(
+                loom_store::vault::Zeroizing::new("key".into()),
+            )));
             state.capture.ca = Some(crate::state::capture::CaInfo {
                 name: "Loom Local Proxy CA 0123abcd".into(),
                 fingerprint: "AA:BB".into(),

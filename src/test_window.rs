@@ -21,18 +21,18 @@ const SETTLED: Duration = Duration::from_secs(2);
 
 type Ui<'a> = UserInterface<'a, Message, iced::Theme, iced::Renderer>;
 
-pub struct TestWindow {
+pub(crate) struct TestWindow {
     renderer: iced::Renderer,
     cache: Option<Cache>,
     size: Size,
 }
 
 impl TestWindow {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::sized(SIZE)
     }
 
-    pub fn sized(size: Size) -> Self {
+    pub(crate) fn sized(size: Size) -> Self {
         let mut fonts = font_system().write().unwrap();
         for bytes in crate::ui::fonts::ALL {
             fonts.load_font(Cow::Borrowed(bytes));
@@ -82,7 +82,7 @@ impl TestWindow {
 
     /// Runs the widget operations of `task`, and returns what the widgets
     /// published after it.
-    pub fn run(&mut self, state: &AppState, task: Task<Message>) -> Vec<Message> {
+    pub(crate) fn run(&mut self, state: &AppState, task: Task<Message>) -> Vec<Message> {
         use futures_util::StreamExt as _;
 
         let Some(mut stream) = iced_runtime::task::into_stream(task) else {
@@ -110,7 +110,7 @@ impl TestWindow {
     }
 
     /// How far the list `id` is scrolled down.
-    pub fn scroll_offset(&mut self, state: &AppState, id: &'static str) -> Option<f32> {
+    pub(crate) fn scroll_offset(&mut self, state: &AppState, id: &'static str) -> Option<f32> {
         let mut offset = OffsetOf {
             id: Id::new(id),
             offset: None,
@@ -121,7 +121,7 @@ impl TestWindow {
 
     /// Hands `events` to the window with the pointer at `at`, and returns what
     /// its widgets published.
-    pub fn input(&mut self, state: &AppState, at: Point, events: &[Event]) -> Vec<Message> {
+    pub(crate) fn input(&mut self, state: &AppState, at: Point, events: &[Event]) -> Vec<Message> {
         let mut published = Vec::new();
         self.with(state, |ui, renderer| {
             let _ = ui.update(
@@ -136,7 +136,7 @@ impl TestWindow {
     }
 
     /// Where the container `id` is in the window.
-    pub fn bounds_of(&mut self, state: &AppState, id: &'static str) -> Option<Rectangle> {
+    pub(crate) fn bounds_of(&mut self, state: &AppState, id: &'static str) -> Option<Rectangle> {
         let mut bounds = BoundsOf {
             id: Id::new(id),
             bounds: None,
@@ -146,7 +146,7 @@ impl TestWindow {
     }
 
     /// Saves the window as `LOOM_BENCH_SHOTS/<name>.png`, when that is set.
-    pub fn save(&mut self, state: &AppState, name: &str) {
+    pub(crate) fn save(&mut self, state: &AppState, name: &str) {
         let Ok(folder) = std::env::var("LOOM_BENCH_SHOTS") else {
             return;
         };

@@ -13,7 +13,7 @@ use crate::ui::theme::{SPACE_LG, SPACE_MD, SPACE_XS, TEXT_SM, Tokens};
 
 /// `panel` with the toast over its bottom edge while an undo is offered.
 /// The layer is always there so the panel's widget state survives it.
-pub fn layer<'a>(state: &'a AppState, panel: Element<'a, Message>) -> Element<'a, Message> {
+pub(crate) fn layer<'a>(state: &'a AppState, panel: Element<'a, Message>) -> Element<'a, Message> {
     let t = state.tokens();
     let toast: Element<'a, Message> = match &state.sidebar.undo {
         Some(undo) => container(card(t, undo.item.description()))

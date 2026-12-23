@@ -7,24 +7,24 @@ thread_local! {
     static IS_REDUCED: Cell<bool> = const { Cell::new(false) };
 }
 
-pub fn set_reduced(reduced: bool) {
+pub(crate) fn set_reduced(reduced: bool) {
     IS_REDUCED.set(reduced);
 }
 
-pub fn is_reduced() -> bool {
+pub(crate) fn is_reduced() -> bool {
     IS_REDUCED.get()
 }
 
-pub fn ease_out_cubic(t: f32) -> f32 {
+pub(crate) fn ease_out_cubic(t: f32) -> f32 {
     let inverse = 1.0 - t.clamp(0.0, 1.0);
     1.0 - inverse * inverse * inverse
 }
 
-pub fn lerp(from: f32, to: f32, t: f32) -> f32 {
+pub(crate) fn lerp(from: f32, to: f32, t: f32) -> f32 {
     from + (to - from) * t
 }
 
-pub fn progress(start: Instant, duration: Duration, now: Instant) -> f32 {
+pub(crate) fn progress(start: Instant, duration: Duration, now: Instant) -> f32 {
     if duration.is_zero() || is_reduced() {
         return 1.0;
     }
@@ -33,7 +33,7 @@ pub fn progress(start: Instant, duration: Duration, now: Instant) -> f32 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Tween {
+pub(crate) struct Tween {
     pub from: f32,
     pub to: f32,
     pub start: Instant,
@@ -41,7 +41,7 @@ pub struct Tween {
 }
 
 impl Tween {
-    pub fn new(from: f32, to: f32, start: Instant, duration: Duration) -> Self {
+    pub(crate) fn new(from: f32, to: f32, start: Instant, duration: Duration) -> Self {
         Self {
             from,
             to,
@@ -50,7 +50,7 @@ impl Tween {
         }
     }
 
-    pub fn value(&self, now: Instant) -> f32 {
+    pub(crate) fn value(&self, now: Instant) -> f32 {
         lerp(
             self.from,
             self.to,
@@ -58,21 +58,21 @@ impl Tween {
         )
     }
 
-    pub fn done(&self, now: Instant) -> bool {
+    pub(crate) fn done(&self, now: Instant) -> bool {
         progress(self.start, self.duration, now) >= 1.0
     }
 }
 
-pub const HOVER_FADE: Duration = Duration::from_millis(140);
+pub(crate) const HOVER_FADE: Duration = Duration::from_millis(140);
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Fade {
+pub(crate) struct Fade {
     on: bool,
     tween: Option<Tween>,
 }
 
 impl Fade {
-    pub fn set(&mut self, on: bool, now: Instant) -> bool {
+    pub(crate) fn set(&mut self, on: bool, now: Instant) -> bool {
         if on == self.on {
             return false;
         }
@@ -87,7 +87,7 @@ impl Fade {
         true
     }
 
-    pub fn level(&self, now: Instant) -> f32 {
+    pub(crate) fn level(&self, now: Instant) -> f32 {
         match self.tween {
             Some(tween) => tween.value(now),
             None if self.on => 1.0,
@@ -95,12 +95,12 @@ impl Fade {
         }
     }
 
-    pub fn running(&self, now: Instant) -> bool {
+    pub(crate) fn running(&self, now: Instant) -> bool {
         self.tween.is_some_and(|tween| !tween.done(now))
     }
 }
 
-pub fn mix(a: iced::Color, b: iced::Color, t: f32) -> iced::Color {
+pub(crate) fn mix(a: iced::Color, b: iced::Color, t: f32) -> iced::Color {
     iced::Color {
         r: lerp(a.r, b.r, t),
         g: lerp(a.g, b.g, t),

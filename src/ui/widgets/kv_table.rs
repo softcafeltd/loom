@@ -8,7 +8,7 @@ use crate::{
     ui::theme::{Palette, TEXT_CAPTION, TEXT_SM},
 };
 
-pub fn empty_state(message: &str) -> Element<'static, Message> {
+pub(crate) fn empty_state(message: &str) -> Element<'static, Message> {
     container(
         text(message.to_owned())
             .size(TEXT_SM)
@@ -23,7 +23,7 @@ pub fn empty_state(message: &str) -> Element<'static, Message> {
     .into()
 }
 
-pub fn bulk_panel<'a>(
+pub(crate) fn bulk_panel<'a>(
     content: &'a text_editor::Content,
     on_edited: fn(text_editor::Action) -> Message,
     on_toggle: Message,

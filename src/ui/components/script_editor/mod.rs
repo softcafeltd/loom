@@ -11,7 +11,7 @@ use crate::ui::theme::{
     UI_FONT_MEDIUM,
 };
 
-pub const HELP_ID: &str = "script-help";
+pub(crate) const HELP_ID: &str = "script-help";
 
 const fn heading(phase: Phase) -> &'static str {
     match phase {
@@ -60,7 +60,7 @@ fn header<'a>(t: &'a Tokens, phase: Phase, origin: HelpOrigin) -> Element<'a, Me
 }
 
 /// One script with its title, what it runs with, and Help. Fills its place.
-pub fn script_editor<'a>(
+pub(crate) fn script_editor<'a>(
     t: &'a Tokens,
     phase: Phase,
     origin: HelpOrigin,
@@ -78,7 +78,7 @@ pub fn script_editor<'a>(
 }
 
 /// A script editor as a field `height` tall, for dialogs and panels.
-pub fn framed<'a>(
+pub(crate) fn framed<'a>(
     t: &'a Tokens,
     height: f32,
     editor: impl Into<Element<'a, Message>>,

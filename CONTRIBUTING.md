@@ -14,7 +14,7 @@ Before you push:
 
 ```sh
 cargo fmt --all --check
-cargo clippy --workspace --all-targets --all-features
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-targets
 ```
 

@@ -1,5 +1,5 @@
 mod kind;
 mod manager;
 
-pub use kind::JobKind;
-pub use manager::JobManager;
+pub(crate) use kind::JobKind;
+pub(crate) use manager::JobManager;

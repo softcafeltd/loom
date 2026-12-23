@@ -12,11 +12,11 @@ use rustls::{
     SupportedProtocolVersion,
 };
 
-use crate::client::{ClientOptions, TlsPin, read_pem};
+use crate::client::{ClientError, ClientOptions, TlsPin, read_pem};
 
 /// The TLS side of `options`: which certificates are trusted, which one is
 /// presented, and the versions offered. A proxy is not part of it.
-pub(crate) fn client_config(options: &ClientOptions) -> Result<ClientConfig, String> {
+pub(crate) fn client_config(options: &ClientOptions) -> Result<ClientConfig, ClientError> {
     let provider = Arc::new(aws_lc_rs::default_provider());
     let versions: &[&SupportedProtocolVersion] = match options.tls.pin {
         TlsPin::Any => &[&TLS13, &TLS12],
@@ -25,7 +25,7 @@ pub(crate) fn client_config(options: &ClientOptions) -> Result<ClientConfig, Str
     };
     let builder = ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(versions)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| ClientError::Rejected(e.into()))?;
     let builder = if options.tls.accept_invalid_certs {
         builder
             .dangerous()
@@ -36,42 +36,28 @@ pub(crate) fn client_config(options: &ClientOptions) -> Result<ClientConfig, Str
     let Some(cert) = &options.client_cert else {
         return Ok(builder.with_no_client_auth());
     };
-    let unusable = |e: &dyn std::fmt::Display| {
-        format!(
-            "The client certificate {} and key {} can't be used: {e}",
-            cert.cert_pem.display(),
-            cert.key_pem.display()
-        )
-    };
-    let chain =
-        certificates(&read_pem(&cert.cert_pem, "client certificate")?).map_err(|e| unusable(&e))?;
+    let chain = certificates(&read_pem(&cert.cert_pem, "client certificate")?)
+        .map_err(|e| ClientError::unusable_identity(cert, e))?;
     let key = PrivateKeyDer::from_pem_slice(&read_pem(&cert.key_pem, "client key")?)
-        .map_err(|e| unusable(&e))?;
+        .map_err(|e| ClientError::unusable_identity(cert, e))?;
     builder
         .with_client_auth_cert(chain, key)
-        .map_err(|e| unusable(&e))
+        .map_err(|e| ClientError::unusable_identity(cert, e))
 }
 
-fn trusted(options: &ClientOptions) -> Result<RootCertStore, String> {
+fn trusted(options: &ClientOptions) -> Result<RootCertStore, ClientError> {
     let mut roots = RootCertStore::empty();
     roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
     if let Some(path) = &options.ca_pem {
-        let invalid = |e: &dyn std::fmt::Display| {
-            format!(
-                "The certificate authority file {} is not valid PEM: {e}",
-                path.display()
-            )
-        };
-        let extra =
-            certificates(&read_pem(path, "certificate authority")?).map_err(|e| invalid(&e))?;
+        let extra = certificates(&read_pem(path, "certificate authority")?)
+            .map_err(|e| ClientError::invalid_authority(path, e))?;
         if extra.is_empty() {
-            return Err(format!(
-                "The certificate authority file {} holds no certificate",
-                path.display()
-            ));
+            return Err(ClientError::EmptyAuthority(path.clone()));
         }
         for certificate in extra {
-            roots.add(certificate).map_err(|e| invalid(&e))?;
+            roots
+                .add(certificate)
+                .map_err(|e| ClientError::invalid_authority(path, e))?;
         }
     }
     Ok(roots)

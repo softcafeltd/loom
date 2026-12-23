@@ -1,11 +1,12 @@
 use iced::Task;
-use loom_core::script::run_tests;
+use loom_core::script::{ScriptsOutcome, run_tests};
 use loom_core::store::HistoryStore;
 
 use crate::app::AppState;
 use crate::app::scripting::{Engine, apply_env_changes};
 use crate::app::session::{AUTOSAVE_PAUSE, persist_session, save_before_exit};
 use crate::domain::collection::SavedRequest;
+use crate::domain::environment::AppEnvironment;
 use crate::domain::history::HistoryEntry;
 use crate::domain::response::{BinaryPreviewKind, HttpResponse};
 use crate::jobs::JobKind;
@@ -72,7 +73,7 @@ pub(super) fn show_response(state: &mut AppState, response: HttpResponse) -> Tas
     tab.active_response_tab = crate::message::ResponseTab::Body;
     let preview = Preview::of(&response);
     tab.set_response(response, timeout_ms);
-    start_viewer(tab, tab_id, preview)
+    start_viewer(tab, tab_id, &preview)
 }
 
 /// Whether the process may end at once once the session is saved: no git
@@ -84,8 +85,8 @@ fn nothing_left_to_write(state: &AppState) -> bool {
 fn save_env_and_collection(
     state: &mut AppState,
     collection_id: Option<&str>,
-    env: Option<crate::domain::environment::AppEnvironment>,
-    scripts: &loom_core::script::ScriptsOutcome,
+    env: Option<AppEnvironment>,
+    scripts: &ScriptsOutcome,
 ) {
     apply_env_changes(state, env, scripts);
     crate::app::scripting::save_collection_changes(state, collection_id, scripts);
@@ -99,7 +100,7 @@ fn run_tests_task(
     chain: loom_core::script::ScriptChain,
     request: crate::domain::model::Request,
     response: HttpResponse,
-    env: Option<crate::domain::environment::AppEnvironment>,
+    env: Option<AppEnvironment>,
 ) -> Task<Message> {
     Task::perform(
         async move {
@@ -115,7 +116,7 @@ fn run_tests_task(
                     tab_id,
                     collection_id,
                     env,
-                    scripts,
+                    scripts: Box::new(scripts),
                 },
                 Err(_) => AppMsg::Noop,
             }
@@ -129,7 +130,7 @@ fn run_tests_task(
 fn start_viewer(
     t: &mut crate::state::tabs::RequestTabState,
     tab_id: String,
-    preview: Preview,
+    preview: &Preview,
 ) -> Task<Message> {
     let body = match preview {
         Preview::Text => t
@@ -193,109 +194,13 @@ fn start_viewer(
     )
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one exhaustive match, a line or two for each message"
+)]
 pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
     match msg {
-        AppMsg::HttpResponse { generation, result } => {
-            let HttpResult {
-                tab_id,
-                env_id,
-                request,
-                response,
-            } = result;
-            let timeout_ms = u64::try_from(state.timeout_for(request.timeout_ms).as_millis())
-                .unwrap_or(u64::MAX);
-            let Some(tab) = state.tabs.get_mut(&tab_id) else {
-                return Task::none();
-            };
-            if !tab.jobs.is_current(JobKind::Request, generation) {
-                return Task::none();
-            }
-            tab.is_loading = false;
-            tab.viewer_processing = true;
-            if let Some(stream) = &mut tab.stream {
-                stream.outbox = None;
-                if stream.log.phase == LogPhase::Live {
-                    stream.log.phase = LogPhase::Ended;
-                }
-            }
-            let (status, duration_ms) = (response.status, response.duration_ms);
-            let preview = Preview::of(&response);
-            tab.set_response(response, timeout_ms);
-
-            let chain = state.tabs.tabs.iter().find(|t| t.id == tab_id).map(|t| {
-                (
-                    state.script_chain(t, loom_core::script_chain::Listen::Test),
-                    t.saved_as.clone(),
-                )
-            });
-            let Some((chain, saved_as)) = chain else {
-                return Task::none();
-            };
-            let env = state
-                .environments
-                .iter()
-                .find(|e| Some(&e.id) == env_id.as_ref())
-                .cloned();
-            let Some(response) = state
-                .tabs
-                .tabs
-                .iter()
-                .find(|t| t.id == tab_id)
-                .and_then(|t| t.response.as_ref())
-            else {
-                return Task::none();
-            };
-            let source = saved_as.as_ref().map(|(_, request_id)| request_id.clone());
-            let has_tests = chain.scripts.iter().any(|s| !s.source.trim().is_empty())
-                || !request.scripts.test.trim().is_empty()
-                || !request.checks.is_empty();
-            let tests = has_tests.then(|| {
-                let response = HttpResponse {
-                    binary_data: None,
-                    ..response.clone()
-                };
-                let collection_id = saved_as.map(|(collection_id, _)| collection_id);
-                run_tests_task(
-                    generation,
-                    tab_id.clone(),
-                    collection_id,
-                    chain,
-                    request.clone(),
-                    response,
-                    env,
-                )
-            });
-
-            // What was sent, under an id of its own: the tab's id would make
-            // every entry from one tab reopen that tab.
-            let mut sent = SavedRequest::from(request);
-            sent.id = uuid::Uuid::new_v4().to_string();
-            if !state.history_keeps_secrets {
-                loom_core::history_mask::mask_credentials(&mut sent);
-            }
-            let mut entry = HistoryEntry::new(
-                sent,
-                i32::from(status),
-                i64::try_from(duration_ms).unwrap_or(i64::MAX),
-            );
-            entry.source = source;
-            state.history.insert(0, entry.summary());
-            if let Some(store) = &state.store {
-                store.write_with(
-                    move |store| store.append_history(entry),
-                    |e| Message::App(AppMsg::StoreFailed(e)),
-                );
-            }
-            if state.history.len() > 100 {
-                state.history.truncate(100);
-            }
-
-            let Some(t) = state.tabs.get_mut(&tab_id) else {
-                return Task::none();
-            };
-            let viewer = start_viewer(t, tab_id, preview);
-            return Task::batch(tests.into_iter().chain([viewer]));
-        }
+        AppMsg::HttpResponse { generation, result } => return answered(state, generation, *result),
         AppMsg::StreamUpdate {
             generation,
             tab_id,
@@ -319,7 +224,7 @@ pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
                 collection_id.as_deref(),
                 *request,
                 env,
-                scripts,
+                *scripts,
             );
         }
         AppMsg::TestsDone {
@@ -328,61 +233,25 @@ pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
             collection_id,
             env,
             scripts,
-        } => {
-            save_env_and_collection(state, collection_id.as_deref(), env, &scripts);
-            if let Some(t) = state.tabs.get_mut(&tab_id)
-                && t.jobs.is_current(JobKind::Request, generation)
-            {
-                t.test_results = scripts
-                    .tests
-                    .into_iter()
-                    .map(|test| TestResult {
-                        name: test.name,
-                        passed: test.passed,
-                    })
-                    .collect();
-                t.script_error = scripts.error;
-                t.extend_script_logs(scripts.logs);
-            }
-        }
+        } => tests_done(
+            state,
+            generation,
+            &tab_id,
+            collection_id.as_deref(),
+            env,
+            *scripts,
+        ),
         AppMsg::OAuth2TokenFetched {
             generation,
             tab_id,
             result,
-        } => {
-            if let Some(tab) = state.tabs.get_mut(&tab_id)
-                && tab.jobs.is_current(JobKind::Token, generation)
-            {
-                match result {
-                    Ok(token) => {
-                        tab.oauth2.access_token = token;
-                        tab.modified = true;
-                        tab.token_fetch = crate::state::tabs::TokenFetch::Done;
-                    }
-                    Err(error) => tab.token_fetch = crate::state::tabs::TokenFetch::Failed(error),
-                }
-            }
-        }
+        } => token_fetched(state, generation, &tab_id, result),
         AppMsg::ViewerReady {
             generation,
             tab_id,
             content_text,
             is_json,
-        } => {
-            if let Some(tab) = state.tabs.get_mut(&tab_id) {
-                if tab.jobs.is_current(JobKind::Parse, generation) {
-                    tab.set_viewer_content(&content_text, is_json);
-                    tab.html_fallback_text = tab
-                        .response
-                        .as_ref()
-                        .and_then(crate::services::format::html_preview_text);
-                    tab.viewer_processing = false;
-                    if tab.response_filter.is_some() {
-                        return super::response::run_filter(tab);
-                    }
-                }
-            }
-        }
+        } => return viewer_ready(state, generation, &tab_id, &content_text, is_json),
         AppMsg::SpreadsheetPreviewReady {
             generation,
             tab_id,
@@ -399,30 +268,8 @@ pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
             tab_id,
             target,
             text,
-        } => {
-            if let Some(tab) = state.tabs.get_mut(&tab_id) {
-                if tab.jobs.is_current(JobKind::Format, generation) {
-                    match target {
-                        FormatTarget::RequestBody => {
-                            tab.modified = true;
-                            return tab.replace_body_text(text).map(|m| {
-                                Message::Request(crate::message::RequestMsg::BodyEdited(m))
-                            });
-                        }
-                    }
-                }
-            }
-        }
-        AppMsg::WindowCloseRequested(id) => {
-            save_before_exit(state);
-            // Everything is on disk. Shutting the runtime down would wait on
-            // any blocking task still running (pretty-printing a big body,
-            // say) while this process keeps the database locked.
-            if !cfg!(test) && nothing_left_to_write(state) {
-                std::process::exit(0);
-            }
-            return iced::window::close(id);
-        }
+        } => return formatted(state, generation, &tab_id, target, text),
+        AppMsg::WindowCloseRequested(id) => return close_window(state, id),
         AppMsg::AutoSaveSession => {
             if state.session_changed_at.elapsed() >= AUTOSAVE_PAUSE {
                 persist_session(state);
@@ -447,15 +294,7 @@ pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
             }
         }
         AppMsg::FocusUrlBar => return focus_url_bar(state),
-        AppMsg::CycleTab(step) => {
-            let count = state.tabs.tabs.len();
-            if count > 1 {
-                let next = (state.tabs.active as isize + step as isize).rem_euclid(count as isize);
-                return Task::done(Message::Request(crate::message::RequestMsg::SwitchTab(
-                    next as usize,
-                )));
-            }
-        }
+        AppMsg::CycleTab(step) => return cycle_tab(state, step),
         AppMsg::MenuToggled(menu) => {
             state.chrome.open_menu = (state.chrome.open_menu != Some(menu)).then_some(menu);
         }
@@ -494,11 +333,234 @@ pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
     Task::none()
 }
 
+fn answered(state: &mut AppState, generation: u64, result: HttpResult) -> Task<Message> {
+    let HttpResult {
+        tab_id,
+        env_id,
+        request,
+        response,
+    } = result;
+    let timeout_ms =
+        u64::try_from(state.timeout_for(request.timeout_ms).as_millis()).unwrap_or(u64::MAX);
+    let Some(tab) = state.tabs.get_mut(&tab_id) else {
+        return Task::none();
+    };
+    if !tab.jobs.is_current(JobKind::Request, generation) {
+        return Task::none();
+    }
+    tab.is_loading = false;
+    tab.viewer_processing = true;
+    if let Some(stream) = &mut tab.stream {
+        stream.outbox = None;
+        if stream.log.phase == LogPhase::Live {
+            stream.log.phase = LogPhase::Ended;
+        }
+    }
+    let (status, duration_ms) = (response.status, response.duration_ms);
+    let preview = Preview::of(&response);
+    tab.set_response(response, timeout_ms);
+
+    let chain = state.tabs.tabs.iter().find(|t| t.id == tab_id).map(|t| {
+        (
+            state.script_chain(t, loom_core::script_chain::Listen::Test),
+            t.saved_as.clone(),
+        )
+    });
+    let Some((chain, saved_as)) = chain else {
+        return Task::none();
+    };
+    let env = state
+        .environments
+        .iter()
+        .find(|e| Some(&e.id) == env_id.as_ref())
+        .cloned();
+    let Some(response) = state
+        .tabs
+        .tabs
+        .iter()
+        .find(|t| t.id == tab_id)
+        .and_then(|t| t.response.as_ref())
+    else {
+        return Task::none();
+    };
+    let source = saved_as.as_ref().map(|(_, request_id)| request_id.clone());
+    let has_tests = chain.scripts.iter().any(|s| !s.source.trim().is_empty())
+        || !request.scripts.test.trim().is_empty()
+        || !request.checks.is_empty();
+    let tests = has_tests.then(|| {
+        let response = HttpResponse {
+            binary_data: None,
+            ..response.clone()
+        };
+        let collection_id = saved_as.map(|(collection_id, _)| collection_id);
+        run_tests_task(
+            generation,
+            tab_id.clone(),
+            collection_id,
+            chain,
+            request.clone(),
+            response,
+            env,
+        )
+    });
+
+    remember_sent(state, request, source, status, duration_ms);
+    let Some(t) = state.tabs.get_mut(&tab_id) else {
+        return Task::none();
+    };
+    let viewer = start_viewer(t, tab_id, &preview);
+    Task::batch(tests.into_iter().chain([viewer]))
+}
+
+fn remember_sent(
+    state: &mut AppState,
+    request: crate::domain::model::Request,
+    source: Option<String>,
+    status: u16,
+    duration_ms: u64,
+) {
+    // What was sent, under an id of its own: the tab's id would make
+    // every entry from one tab reopen that tab.
+    let mut sent = SavedRequest::from(request);
+    sent.id = uuid::Uuid::new_v4().to_string();
+    if !state.history_keeps_secrets {
+        loom_core::history_mask::mask_credentials(&mut sent);
+    }
+    let mut entry = HistoryEntry::new(
+        sent,
+        i32::from(status),
+        i64::try_from(duration_ms).unwrap_or(i64::MAX),
+    );
+    entry.source = source;
+    state.history.insert(0, entry.summary());
+    if let Some(store) = &state.store {
+        store.write_with(
+            move |store| store.append_history(entry),
+            |e| Message::App(AppMsg::StoreFailed(e)),
+        );
+    }
+    if state.history.len() > 100 {
+        state.history.truncate(100);
+    }
+}
+
+fn tests_done(
+    state: &mut AppState,
+    generation: u64,
+    tab_id: &str,
+    collection_id: Option<&str>,
+    env: Option<AppEnvironment>,
+    scripts: ScriptsOutcome,
+) {
+    save_env_and_collection(state, collection_id, env, &scripts);
+    if let Some(t) = state.tabs.get_mut(tab_id)
+        && t.jobs.is_current(JobKind::Request, generation)
+    {
+        t.test_results = scripts
+            .tests
+            .into_iter()
+            .map(|test| TestResult {
+                name: test.name,
+                passed: test.passed,
+            })
+            .collect();
+        t.script_error = scripts.error;
+        t.extend_script_logs(scripts.logs);
+    }
+}
+
+fn token_fetched(
+    state: &mut AppState,
+    generation: u64,
+    tab_id: &str,
+    result: Result<String, String>,
+) {
+    if let Some(tab) = state.tabs.get_mut(tab_id)
+        && tab.jobs.is_current(JobKind::Token, generation)
+    {
+        match result {
+            Ok(token) => {
+                tab.oauth2.access_token = token;
+                tab.modified = true;
+                tab.token_fetch = crate::state::tabs::TokenFetch::Done;
+            }
+            Err(error) => tab.token_fetch = crate::state::tabs::TokenFetch::Failed(error),
+        }
+    }
+}
+
+fn viewer_ready(
+    state: &mut AppState,
+    generation: u64,
+    tab_id: &str,
+    content_text: &str,
+    is_json: bool,
+) -> Task<Message> {
+    if let Some(tab) = state.tabs.get_mut(tab_id)
+        && tab.jobs.is_current(JobKind::Parse, generation)
+    {
+        tab.set_viewer_content(content_text, is_json);
+        tab.html_fallback_text = tab
+            .response
+            .as_ref()
+            .and_then(crate::services::format::html_preview_text);
+        tab.viewer_processing = false;
+        if tab.response_filter.is_some() {
+            return super::response::run_filter(tab);
+        }
+    }
+    Task::none()
+}
+
+fn formatted(
+    state: &mut AppState,
+    generation: u64,
+    tab_id: &str,
+    target: FormatTarget,
+    text: String,
+) -> Task<Message> {
+    if let Some(tab) = state.tabs.get_mut(tab_id)
+        && tab.jobs.is_current(JobKind::Format, generation)
+    {
+        match target {
+            FormatTarget::RequestBody => {
+                tab.modified = true;
+                return tab
+                    .replace_body_text(text)
+                    .map(|m| Message::Request(crate::message::RequestMsg::BodyEdited(m)));
+            }
+        }
+    }
+    Task::none()
+}
+
+fn close_window(state: &mut AppState, id: iced::window::Id) -> Task<Message> {
+    save_before_exit(state);
+    // Everything is on disk. Shutting the runtime down would wait on
+    // any blocking task still running (pretty-printing a big body,
+    // say) while this process keeps the database locked.
+    if !cfg!(test) && nothing_left_to_write(state) {
+        std::process::exit(0);
+    }
+    iced::window::close(id)
+}
+
+fn cycle_tab(state: &AppState, step: i8) -> Task<Message> {
+    let count = state.tabs.tabs.len();
+    if count > 1 {
+        let distance = usize::from(step.unsigned_abs()) % count;
+        let forward = if step < 0 { count - distance } else { distance };
+        let next = (state.tabs.active + forward) % count;
+        return Task::done(Message::Request(crate::message::RequestMsg::SwitchTab(
+            next,
+        )));
+    }
+    Task::none()
+}
+
 #[cfg(test)]
 mod response_tests {
     use super::*;
-    #[cfg(feature = "js-scripts")]
-    use crate::domain::environment::AppEnvironment;
     use crate::state::tabs::make_code_editor;
     use crate::test_support::TempDir;
 
@@ -535,7 +597,13 @@ mod response_tests {
                 ..Default::default()
             },
         };
-        let task = handle(state, AppMsg::HttpResponse { generation, result });
+        let task = handle(
+            state,
+            AppMsg::HttpResponse {
+                generation,
+                result: Box::new(result),
+            },
+        );
         crate::test_support::complete(state, task);
     }
 
@@ -695,7 +763,13 @@ mod response_tests {
                 ..Default::default()
             },
         };
-        let _ = handle(&mut state, AppMsg::HttpResponse { generation, result });
+        let _ = handle(
+            &mut state,
+            AppMsg::HttpResponse {
+                generation,
+                result: Box::new(result),
+            },
+        );
         let failure = state
             .tabs
             .active_tab()

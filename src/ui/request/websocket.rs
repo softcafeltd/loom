@@ -16,7 +16,7 @@ use crate::{
 /// the rest of the kept history waits off screen.
 const FEED_SHOWN: usize = 200;
 
-pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
+pub(crate) fn view(tab: &RequestTabState) -> Element<'_, Message> {
     let ws = &tab.ws;
 
     let status_color = if ws.connected {

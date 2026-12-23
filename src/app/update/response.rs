@@ -1,4 +1,5 @@
 use iced::{Task, clipboard};
+use iced_code_editor::Message as EditorMessage;
 
 use super::examples;
 use crate::app::AppState;
@@ -8,189 +9,31 @@ use crate::services::format;
 use crate::state::response_filter::{FilterStatus, ResponseFilter};
 use crate::state::tabs::{RequestTabState, editor_message_edits_content};
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one exhaustive match, a line or two for each message"
+)]
 pub(super) fn handle(state: &mut AppState, msg: ResponseMsg) -> Task<Message> {
     match msg {
         ResponseMsg::TabSelected(t) => {
             state.tabs.active_tab_mut().active_response_tab = t;
         }
-        ResponseMsg::CopyBody => {
-            let tab = state.tabs.active_tab();
-            // Prefer the real response body over the editor's content: for a
-            // large response the editor only holds a clamped prefix (see
-            // `set_viewer_content`), and copying that would silently hand back
-            // truncated data. The editor is the fallback, since it is what holds
-            // the pretty-printed form the user is actually looking at.
-            let body = match tab.response.as_ref() {
-                Some(resp) if !resp.body.is_empty() && tab.response_truncated_bytes.is_some() => {
-                    resp.body.clone()
-                }
-                _ => {
-                    let editor_text = tab.response_editor.content();
-                    if editor_text.is_empty() {
-                        tab.response
-                            .as_ref()
-                            .map(|r| r.body.clone())
-                            .unwrap_or_default()
-                    } else {
-                        editor_text
-                    }
-                }
-            };
-            state.status_message = Some("Copied!".to_owned());
-            return clipboard::write::<Message>(body);
-        }
-        ResponseMsg::SaveBody => {
-            let tab = state.tabs.active_tab();
-            let Some(resp) = tab.response.as_ref() else {
-                return Task::none();
-            };
-            // Binary bodies keep their bytes separately; text bodies are
-            // their own bytes. Either way, only save when the full body is
-            // still in memory — oversized downloads are truncated or dropped
-            // and saving those would silently write partial data.
-            let data = if resp.is_binary {
-                resp.binary_data.clone()
-            } else if resp.body_stored {
-                None
-            } else {
-                Some(resp.body.as_bytes().to_vec())
-            };
-            let Some(bytes) = data else {
-                state.status_message = Some(
-                    "This response was too large to keep in memory, so it can't be saved here."
-                        .to_owned(),
-                );
-                return Task::none();
-            };
-            let file_name = suggested_file_name(resp);
-
-            return Task::perform(
-                async move {
-                    let file = rfd::AsyncFileDialog::new()
-                        .set_file_name(&file_name)
-                        .set_title("Save response body")
-                        .save_file()
-                        .await?;
-                    match tokio::fs::write(file.path(), &bytes).await {
-                        Ok(()) => Some(Ok(file.path().to_string_lossy().to_string())),
-                        Err(e) => Some(Err(e.to_string())),
-                    }
-                },
-                |result| match result {
-                    Some(Ok(path)) => Message::Response(ResponseMsg::BodySaved(Ok(path))),
-                    Some(Err(e)) => Message::Response(ResponseMsg::BodySaved(Err(e))),
-                    None => Message::App(crate::message::AppMsg::Noop),
-                },
-            );
-        }
+        ResponseMsg::CopyBody => return copy_body(state),
+        ResponseMsg::SaveBody => return save_body(state),
         ResponseMsg::BodySaved(Ok(path)) => {
             state.status_message = Some(format!("Response saved to {path}"));
         }
         ResponseMsg::BodySaved(Err(e)) => {
             state.status_message = Some(format!("Could not save response: {e}"));
         }
-        ResponseMsg::OpenBodyInBrowser => {
-            let tab = state.tabs.active_tab();
-            let Some(resp) = tab.response.as_ref() else {
-                return Task::none();
-            };
-            if resp.is_binary || resp.body_stored {
-                state.status_message =
-                    Some("Only complete text responses can be opened in the browser.".to_owned());
-                return Task::none();
-            }
-            let html = resp.body.clone();
-            // Write to a temp file and hand it to the system opener. This
-            // gives a fully rendered page (CSS and scripts included, in the
-            // browser's own sandbox) without embedding a web engine; relative
-            // assets won't resolve, since the file has no original URL base.
-            return Task::perform(
-                async move {
-                    let path = std::env::temp_dir().join(format!(
-                        "loom-preview-{}-{}.html",
-                        std::process::id(),
-                        std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .map(|d| d.as_millis())
-                            .unwrap_or(0)
-                    ));
-                    tokio::fs::write(&path, html.as_bytes())
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    open::that(&path).map_err(|e| e.to_string())?;
-                    Ok(())
-                },
-                |result| Message::Response(ResponseMsg::BodyOpened(result)),
-            );
-        }
+        ResponseMsg::OpenBodyInBrowser => return open_body_in_browser(state),
         ResponseMsg::BodyOpened(Ok(())) => {
             state.status_message = Some("HTML opened in your browser".to_owned());
         }
         ResponseMsg::BodyOpened(Err(e)) => {
             state.status_message = Some(format!("Could not open browser: {e}"));
         }
-        ResponseMsg::ViewerEdited(msg) => {
-            use iced_code_editor::Message as EditorMessage;
-            let tab = state.tabs.active_tab_mut();
-            // The editor's own find dialog would only search the page it
-            // holds (large bodies are paged), so its search shortcuts drive
-            // the app's whole-body find bar instead.
-            match msg {
-                EditorMessage::OpenSearch | EditorMessage::OpenSearchReplace => {
-                    return open_search(tab);
-                }
-                EditorMessage::FindNext | EditorMessage::FindPrevious => {
-                    if !tab.viewer_search.open || tab.viewer_search.query.is_empty() {
-                        return open_search(tab);
-                    }
-                    return step_search(tab, matches!(msg, EditorMessage::FindNext));
-                }
-                // Escape in the viewer closes the bar; the editor still gets
-                // the message below (it also collapses extra cursors).
-                EditorMessage::CloseSearch if tab.viewer_search.open => {
-                    tab.viewer_search.close();
-                }
-                _ => {}
-            }
-            // Keep mouse selection, navigation, scrolling, and Copy working,
-            // while rejecting actions that would modify the response preview.
-            if editor_message_edits_content(&msg) || matches!(msg, EditorMessage::VimKey(_)) {
-                return Task::none();
-            }
-            // The user moved on their own: the next Enter/F3 continues from
-            // where they are now, not from the last match.
-            if matches!(
-                msg,
-                EditorMessage::MouseClick(_)
-                    | EditorMessage::DoubleClick(_)
-                    | EditorMessage::TripleClick(_)
-                    | EditorMessage::ArrowKey(..)
-                    | EditorMessage::PageUp
-                    | EditorMessage::PageDown
-                    | EditorMessage::Home(_)
-                    | EditorMessage::End(_)
-                    | EditorMessage::CtrlHome
-                    | EditorMessage::CtrlEnd
-                    | EditorMessage::SubmitGotoLine
-                    | EditorMessage::SelectAll
-            ) {
-                tab.viewer_search.forget_position();
-            }
-            let task = tab
-                .response_editor
-                .update(&msg)
-                .map(|m| Message::Response(ResponseMsg::ViewerEdited(m)));
-            // A match on another page was revealed into a freshly built page
-            // editor, which only now learns its real viewport size. Reveal
-            // once more with real metrics so the match lands in view.
-            if matches!(msg, EditorMessage::Scrolled(_))
-                && let Some(at) = tab.viewer_search.reveal_pending.take()
-                && at.elapsed() < REVEAL_RETRY_WINDOW
-            {
-                return Task::batch([task, reveal_current(tab)]);
-            }
-            return task;
-        }
+        ResponseMsg::ViewerEdited(msg) => return viewer_edited(state.tabs.active_tab_mut(), &msg),
         ResponseMsg::ViewerPagePrev => {
             let tab = state.tabs.active_tab_mut();
             let page = tab.viewer_page.saturating_sub(1);
@@ -214,41 +57,12 @@ pub(super) fn handle(state: &mut AppState, msg: ResponseMsg) -> Task<Message> {
         }
         ResponseMsg::SearchClose => return close_search(state.tabs.active_tab_mut()),
         ResponseMsg::SearchQueryChanged(query) => {
-            let tab = state.tabs.active_tab_mut();
-            // Refine in place: keep the current match while it still
-            // matches, else move to the next one after it (or after the
-            // cursor when there is none yet) — not back to the top.
-            let anchor = search_anchor(tab);
-            tab.viewer_search.set_query(&tab.viewer_full, &query);
-            if tab.viewer_search.select_from(anchor).is_some() {
-                return reveal_current(tab);
-            }
+            return search_for(state.tabs.active_tab_mut(), &query);
         }
-        ResponseMsg::SearchToggleCase => {
-            let tab = state.tabs.active_tab_mut();
-            let anchor = search_anchor(tab);
-            tab.viewer_search.toggle_case(&tab.viewer_full);
-            if tab.viewer_search.select_from(anchor).is_some() {
-                return reveal_current(tab);
-            }
-        }
+        ResponseMsg::SearchToggleCase => return toggle_search_case(state.tabs.active_tab_mut()),
         ResponseMsg::SearchNext => return step_search(state.tabs.active_tab_mut(), true),
         ResponseMsg::SearchPrev => return step_search(state.tabs.active_tab_mut(), false),
-        ResponseMsg::FilterOpen => {
-            let tab = state.tabs.active_tab_mut();
-            tab.active_response_tab = ResponseTab::Body;
-            if let Some(reason) = tab.filter_unavailable() {
-                state.status_message = Some(reason.to_owned());
-                return Task::none();
-            }
-            tab.response_filter.get_or_insert_with(ResponseFilter::new);
-            tab.response_editor.lose_focus();
-            let id = crate::ui::response::body::FILTER_INPUT_ID;
-            return Task::batch([
-                iced::widget::operation::focus(id),
-                iced::widget::operation::select_all(id),
-            ]);
-        }
+        ResponseMsg::FilterOpen => return open_filter(state),
         ResponseMsg::FilterClose => {
             state.tabs.active_tab_mut().response_filter = None;
         }
@@ -273,64 +87,14 @@ pub(super) fn handle(state: &mut AppState, msg: ResponseMsg) -> Task<Message> {
                 filter.apply(result);
             }
         }
-        ResponseMsg::FilterEdited(msg) => {
-            if editor_message_edits_content(&msg)
-                || matches!(msg, iced_code_editor::Message::VimKey(_))
-            {
-                return Task::none();
-            }
-            if let Some(filter) = state.tabs.active_tab_mut().response_filter.as_mut() {
-                return filter
-                    .editor
-                    .update(&msg)
-                    .map(|m| Message::Response(ResponseMsg::FilterEdited(m)));
-            }
-        }
-        ResponseMsg::CheckFilterValue => {
-            let tab = state.tabs.active_tab_mut();
-            let found = tab
-                .response_filter
-                .as_ref()
-                .and_then(|filter| filter.only_path.clone().zip(filter.only_value.clone()));
-            if let Some((path, value)) = found {
-                tab.checks.rules.push(loom_core::checks::Check::new(
-                    loom_core::checks::Subject::Json(path),
-                    loom_core::checks::Op::Equals,
-                    value,
-                ));
-                tab.modified = true;
-                state.status_message =
-                    Some("Added a check to this request (Checks tab)".to_owned());
-            }
-        }
+        ResponseMsg::FilterEdited(msg) => return filter_edited(state.tabs.active_tab_mut(), &msg),
+        ResponseMsg::CheckFilterValue => check_filter_value(state),
         ResponseMsg::SentSecretsToggled => {
             let tab = state.tabs.active_tab_mut();
             tab.sent_secrets_shown = !tab.sent_secrets_shown;
         }
-        ResponseMsg::CopySentRequest => {
-            let tab = state.tabs.active_tab();
-            let raw = tab
-                .response
-                .as_ref()
-                .and_then(|r| r.sent.as_ref())
-                .map(|sent| sent.raw(tab.sent_secrets_shown));
-            if let Some(raw) = raw {
-                state.status_message = Some("Copied request".to_owned());
-                return clipboard::write::<Message>(raw);
-            }
-        }
-        ResponseMsg::CopyFilterPath => {
-            let path = state
-                .tabs
-                .active_tab()
-                .response_filter
-                .as_ref()
-                .and_then(|filter| filter.only_path.clone());
-            if let Some(path) = path {
-                state.status_message = Some("Copied path".to_owned());
-                return clipboard::write::<Message>(path);
-            }
-        }
+        ResponseMsg::CopySentRequest => return copy_sent_request(state),
+        ResponseMsg::CopyFilterPath => return copy_filter_path(state),
         ResponseMsg::SaveExample => examples::save(state),
         ResponseMsg::CompareStart(source) => return examples::compare(state, source),
         ResponseMsg::CompareDone {
@@ -357,7 +121,268 @@ pub(super) fn handle(state: &mut AppState, msg: ResponseMsg) -> Task<Message> {
     Task::none()
 }
 
-pub fn run_filter(tab: &mut RequestTabState) -> Task<Message> {
+fn copy_body(state: &mut AppState) -> Task<Message> {
+    let tab = state.tabs.active_tab();
+    // Prefer the real response body over the editor's content: for a
+    // large response the editor only holds a clamped prefix (see
+    // `set_viewer_content`), and copying that would silently hand back
+    // truncated data. The editor is the fallback, since it is what holds
+    // the pretty-printed form the user is actually looking at.
+    let body = match tab.response.as_ref() {
+        Some(resp) if !resp.body.is_empty() && tab.response_truncated_bytes.is_some() => {
+            resp.body.clone()
+        }
+        _ => {
+            let editor_text = tab.response_editor.content();
+            if editor_text.is_empty() {
+                tab.response
+                    .as_ref()
+                    .map(|r| r.body.clone())
+                    .unwrap_or_default()
+            } else {
+                editor_text
+            }
+        }
+    };
+    state.status_message = Some("Copied!".to_owned());
+    clipboard::write::<Message>(body)
+}
+
+fn save_body(state: &mut AppState) -> Task<Message> {
+    let tab = state.tabs.active_tab();
+    let Some(resp) = tab.response.as_ref() else {
+        return Task::none();
+    };
+    // Binary bodies keep their bytes separately; text bodies are
+    // their own bytes. Either way, only save when the full body is
+    // still in memory — oversized downloads are truncated or dropped
+    // and saving those would silently write partial data.
+    let data = if resp.is_binary {
+        resp.binary_data.clone()
+    } else if resp.body_stored {
+        None
+    } else {
+        Some(resp.body.as_bytes().to_vec())
+    };
+    let Some(bytes) = data else {
+        state.status_message = Some(
+            "This response was too large to keep in memory, so it can't be saved here.".to_owned(),
+        );
+        return Task::none();
+    };
+    let file_name = suggested_file_name(resp);
+
+    Task::perform(
+        async move {
+            let file = rfd::AsyncFileDialog::new()
+                .set_file_name(&file_name)
+                .set_title("Save response body")
+                .save_file()
+                .await?;
+            match tokio::fs::write(file.path(), &bytes).await {
+                Ok(()) => Some(Ok(file.path().to_string_lossy().to_string())),
+                Err(e) => Some(Err(e.to_string())),
+            }
+        },
+        |result| match result {
+            Some(Ok(path)) => Message::Response(ResponseMsg::BodySaved(Ok(path))),
+            Some(Err(e)) => Message::Response(ResponseMsg::BodySaved(Err(e))),
+            None => Message::App(crate::message::AppMsg::Noop),
+        },
+    )
+}
+
+fn open_body_in_browser(state: &mut AppState) -> Task<Message> {
+    let tab = state.tabs.active_tab();
+    let Some(resp) = tab.response.as_ref() else {
+        return Task::none();
+    };
+    if resp.is_binary || resp.body_stored {
+        state.status_message =
+            Some("Only complete text responses can be opened in the browser.".to_owned());
+        return Task::none();
+    }
+    let html = resp.body.clone();
+    // Write to a temp file and hand it to the system opener. This
+    // gives a fully rendered page (CSS and scripts included, in the
+    // browser's own sandbox) without embedding a web engine; relative
+    // assets won't resolve, since the file has no original URL base.
+    Task::perform(
+        async move {
+            let path = std::env::temp_dir().join(format!(
+                "loom-preview-{}-{}.html",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis())
+            ));
+            tokio::fs::write(&path, html.as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
+            open::that(&path).map_err(|e| e.to_string())?;
+            Ok(())
+        },
+        |result| Message::Response(ResponseMsg::BodyOpened(result)),
+    )
+}
+
+fn viewer_edited(tab: &mut RequestTabState, msg: &EditorMessage) -> Task<Message> {
+    // The editor's own find dialog would only search the page it
+    // holds (large bodies are paged), so its search shortcuts drive
+    // the app's whole-body find bar instead.
+    match msg {
+        EditorMessage::OpenSearch | EditorMessage::OpenSearchReplace => {
+            return open_search(tab);
+        }
+        EditorMessage::FindNext | EditorMessage::FindPrevious => {
+            if !tab.viewer_search.open || tab.viewer_search.query.is_empty() {
+                return open_search(tab);
+            }
+            return step_search(tab, matches!(msg, EditorMessage::FindNext));
+        }
+        // Escape in the viewer closes the bar; the editor still gets
+        // the message below (it also collapses extra cursors).
+        EditorMessage::CloseSearch if tab.viewer_search.open => {
+            tab.viewer_search.close();
+        }
+        _ => {}
+    }
+    // Keep mouse selection, navigation, scrolling, and Copy working,
+    // while rejecting actions that would modify the response preview.
+    if editor_message_edits_content(msg) || matches!(msg, EditorMessage::VimKey(_)) {
+        return Task::none();
+    }
+    // The user moved on their own: the next Enter/F3 continues from
+    // where they are now, not from the last match.
+    if matches!(
+        msg,
+        EditorMessage::MouseClick(_)
+            | EditorMessage::DoubleClick(_)
+            | EditorMessage::TripleClick(_)
+            | EditorMessage::ArrowKey(..)
+            | EditorMessage::PageUp
+            | EditorMessage::PageDown
+            | EditorMessage::Home(_)
+            | EditorMessage::End(_)
+            | EditorMessage::CtrlHome
+            | EditorMessage::CtrlEnd
+            | EditorMessage::SubmitGotoLine
+            | EditorMessage::SelectAll
+    ) {
+        tab.viewer_search.forget_position();
+    }
+    let task = tab
+        .response_editor
+        .update(msg)
+        .map(|m| Message::Response(ResponseMsg::ViewerEdited(m)));
+    // A match on another page was revealed into a freshly built page
+    // editor, which only now learns its real viewport size. Reveal
+    // once more with real metrics so the match lands in view.
+    if matches!(msg, EditorMessage::Scrolled(_))
+        && let Some(at) = tab.viewer_search.reveal_pending.take()
+        && at.elapsed() < REVEAL_RETRY_WINDOW
+    {
+        return Task::batch([task, reveal_current(tab)]);
+    }
+    task
+}
+
+fn search_for(tab: &mut RequestTabState, query: &str) -> Task<Message> {
+    // Refine in place: keep the current match while it still
+    // matches, else move to the next one after it (or after the
+    // cursor when there is none yet) — not back to the top.
+    let anchor = search_anchor(tab);
+    tab.viewer_search.set_query(&tab.viewer_full, query);
+    if tab.viewer_search.select_from(anchor).is_some() {
+        return reveal_current(tab);
+    }
+    Task::none()
+}
+
+fn toggle_search_case(tab: &mut RequestTabState) -> Task<Message> {
+    let anchor = search_anchor(tab);
+    tab.viewer_search.toggle_case(&tab.viewer_full);
+    if tab.viewer_search.select_from(anchor).is_some() {
+        return reveal_current(tab);
+    }
+    Task::none()
+}
+
+fn open_filter(state: &mut AppState) -> Task<Message> {
+    let tab = state.tabs.active_tab_mut();
+    tab.active_response_tab = ResponseTab::Body;
+    if let Some(reason) = tab.filter_unavailable() {
+        state.status_message = Some(reason.to_owned());
+        return Task::none();
+    }
+    tab.response_filter.get_or_insert_with(ResponseFilter::new);
+    tab.response_editor.lose_focus();
+    let id = crate::ui::response::body::FILTER_INPUT_ID;
+    Task::batch([
+        iced::widget::operation::focus(id),
+        iced::widget::operation::select_all(id),
+    ])
+}
+
+fn filter_edited(tab: &mut RequestTabState, msg: &EditorMessage) -> Task<Message> {
+    if editor_message_edits_content(msg) || matches!(msg, EditorMessage::VimKey(_)) {
+        return Task::none();
+    }
+    if let Some(filter) = tab.response_filter.as_mut() {
+        return filter
+            .editor
+            .update(msg)
+            .map(|m| Message::Response(ResponseMsg::FilterEdited(m)));
+    }
+    Task::none()
+}
+
+fn check_filter_value(state: &mut AppState) {
+    let tab = state.tabs.active_tab_mut();
+    let found = tab
+        .response_filter
+        .as_ref()
+        .and_then(|filter| filter.only_path.clone().zip(filter.only_value.clone()));
+    if let Some((path, value)) = found {
+        tab.checks.rules.push(loom_core::checks::Check::new(
+            loom_core::checks::Subject::Json(path),
+            loom_core::checks::Op::Equals,
+            value,
+        ));
+        tab.modified = true;
+        state.status_message = Some("Added a check to this request (Checks tab)".to_owned());
+    }
+}
+
+fn copy_sent_request(state: &mut AppState) -> Task<Message> {
+    let tab = state.tabs.active_tab();
+    let raw = tab
+        .response
+        .as_ref()
+        .and_then(|r| r.sent.as_ref())
+        .map(|sent| sent.raw(tab.sent_secrets_shown));
+    if let Some(raw) = raw {
+        state.status_message = Some("Copied request".to_owned());
+        return clipboard::write::<Message>(raw);
+    }
+    Task::none()
+}
+
+fn copy_filter_path(state: &mut AppState) -> Task<Message> {
+    let path = state
+        .tabs
+        .active_tab()
+        .response_filter
+        .as_ref()
+        .and_then(|filter| filter.only_path.clone());
+    if let Some(path) = path {
+        state.status_message = Some("Copied path".to_owned());
+        return clipboard::write::<Message>(path);
+    }
+    Task::none()
+}
+
+pub(super) fn run_filter(tab: &mut RequestTabState) -> Task<Message> {
     let Some(filter) = tab.response_filter.as_mut() else {
         return Task::none();
     };

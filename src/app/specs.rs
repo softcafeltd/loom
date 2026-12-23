@@ -87,7 +87,7 @@ mod tests {
         let mut state = crate::app::boot::load(dir.path().to_path_buf());
         let imported = loom_testkit::sample_collection();
         let id = imported.collection.id.clone();
-        crate::app::tree::insert_collection(&mut state, imported);
+        crate::app::tree::insert_collection(&mut state, &imported);
         (state, dir, id)
     }
 

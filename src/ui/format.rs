@@ -10,7 +10,7 @@ static COUNTS: LazyLock<Vec<String>> =
     LazyLock::new(|| (0..TABLE).map(|n| n.to_string()).collect());
 
 /// `n` as text; borrowed for every count a tab badge realistically shows.
-pub fn count(n: usize) -> Cow<'static, str> {
+pub(crate) fn count(n: usize) -> Cow<'static, str> {
     match COUNTS.get(n) {
         Some(s) => Cow::Borrowed(s.as_str()),
         None => Cow::Owned(n.to_string()),
@@ -19,7 +19,7 @@ pub fn count(n: usize) -> Cow<'static, str> {
 
 /// Elapsed seconds with one decimal ("1.2 s"), tabled up to 100 s so the
 /// loading timer formats nothing while it ticks.
-pub fn seconds(ms: u128) -> Cow<'static, str> {
+pub(crate) fn seconds(ms: u128) -> Cow<'static, str> {
     static TENTHS: LazyLock<Vec<String>> = LazyLock::new(|| {
         (0..TABLE)
             .map(|d| format!("{}.{} s", d / 10, d % 10))

@@ -13,26 +13,35 @@ use iced::{Background, Border, Color, Element, Shadow, Theme};
 use crate::ui::theme::Tokens;
 
 /// Width of the scroller, and of the strip it captures the pointer in.
-pub const SCROLLER_WIDTH: f32 = 4.0;
+pub(crate) const SCROLLER_WIDTH: f32 = 4.0;
 /// Gap between the scroller and the scrollable's edge.
 const INSET: f32 = 2.0;
 /// Opacity of the scroller while the pointer is over the area.
 const AREA_HOVER_ALPHA: f32 = 0.6;
 
-pub fn vertical<'a, M: 'a>(t: &'a Tokens, content: impl Into<Element<'a, M>>) -> Scrollable<'a, M> {
+pub(crate) fn vertical<'a, M: 'a>(
+    t: &'a Tokens,
+    content: impl Into<Element<'a, M>>,
+) -> Scrollable<'a, M> {
     styled(t, content, Direction::Vertical(bar()))
 }
 
 /// Scrolls with the wheel and trackpad but never draws a bar, not even on
 /// hover, and reserves no gutter.
-pub fn hidden<'a, M: 'a>(t: &'a Tokens, content: impl Into<Element<'a, M>>) -> Scrollable<'a, M> {
+pub(crate) fn hidden<'a, M: 'a>(
+    t: &'a Tokens,
+    content: impl Into<Element<'a, M>>,
+) -> Scrollable<'a, M> {
     let none = Scrollbar::new().width(0.0).scroller_width(0.0).margin(0.0);
     styled(t, content, Direction::Vertical(none))
 }
 
 /// One line that scrolls sideways, with the wheel too, when it is wider than
 /// its place.
-pub fn horizontal<'a, M: 'a>(t: &'a Tokens, content: impl Into<Element<'a, M>>) -> Element<'a, M> {
+pub(crate) fn horizontal<'a, M: 'a>(
+    t: &'a Tokens,
+    content: impl Into<Element<'a, M>>,
+) -> Element<'a, M> {
     crate::ui::widgets::wheel_horizontal::wheel_horizontal(styled(
         t,
         content,
@@ -40,7 +49,10 @@ pub fn horizontal<'a, M: 'a>(t: &'a Tokens, content: impl Into<Element<'a, M>>) 
     ))
 }
 
-pub fn both<'a, M: 'a>(t: &'a Tokens, content: impl Into<Element<'a, M>>) -> Scrollable<'a, M> {
+pub(crate) fn both<'a, M: 'a>(
+    t: &'a Tokens,
+    content: impl Into<Element<'a, M>>,
+) -> Scrollable<'a, M> {
     styled(
         t,
         content,
@@ -68,7 +80,7 @@ fn bar() -> Scrollbar {
 
 /// Invisible at rest, muted over the area, full strength on the scroller
 /// itself and while dragging it.
-pub fn style(t: &Tokens, status: Status) -> scrollable::Style {
+pub(crate) fn style(t: &Tokens, status: Status) -> scrollable::Style {
     let (vertical, horizontal) = match status {
         Status::Active { .. } => (0.0, 0.0),
         Status::Hovered {

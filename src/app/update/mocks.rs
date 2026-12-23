@@ -42,7 +42,7 @@ pub(super) fn handle(state: &mut AppState, msg: MocksMsg) -> Task<Message> {
             kind,
             name,
         } => edit(state, &collection_id, |mock| {
-            toggle_matcher(mock, request_id, kind, name);
+            toggle_matcher(mock, &request_id, kind, name);
         }),
         MocksMsg::BaseUrlCopied(id) => {
             if let Some(url) = base_url(state, &id) {
@@ -162,8 +162,12 @@ fn edit_field(state: &mut AppState, field: MockField, text: String) {
     }
 }
 
-fn toggle_matcher(mock: &mut Mock, request_id: String, kind: MatcherKind, name: String) {
-    let matchers = mock.options.matchers.entry(request_id.clone()).or_default();
+fn toggle_matcher(mock: &mut Mock, request_id: &str, kind: MatcherKind, name: String) {
+    let matchers = mock
+        .options
+        .matchers
+        .entry(request_id.to_owned())
+        .or_default();
     let names = match kind {
         MatcherKind::Param => &mut matchers.params,
         MatcherKind::Header => &mut matchers.headers,
@@ -174,7 +178,7 @@ fn toggle_matcher(mock: &mut Mock, request_id: String, kind: MatcherKind, name: 
         names.push(name);
     }
     if matchers.params.is_empty() && matchers.headers.is_empty() {
-        mock.options.matchers.remove(&request_id);
+        mock.options.matchers.remove(request_id);
     }
 }
 

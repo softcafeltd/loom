@@ -12,7 +12,7 @@ use crate::ui::theme::{
 const LABEL_WIDTH: f32 = 120.0;
 const FIELD_WIDTH: f32 = 420.0;
 
-pub fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let settings = &state.capture.settings;
     container(
         column![

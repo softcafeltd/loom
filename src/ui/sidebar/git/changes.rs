@@ -27,7 +27,7 @@ const DIFF_HEIGHT: f32 = 160.0;
 const SHORT_HASH: usize = 7;
 
 /// What a changed file holds, by name: collection files are named by id.
-pub fn change_label(
+pub(super) fn change_label(
     path: &str,
     collections: &[Collection],
     removed: &HashMap<String, String>,
@@ -44,7 +44,7 @@ pub fn change_label(
         .unwrap_or_else(|| path.to_owned())
 }
 
-pub fn changes<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn changes<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let changes = state
         .git_status
         .as_ref()
@@ -126,7 +126,7 @@ fn diff_view<'a>(t: &'static Tokens, diff: &'a str) -> Element<'a, Message> {
     .into()
 }
 
-pub fn history<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn history<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let search = text_input("Search commits", &state.git_history_search)
         .on_input(|v| Message::Git(GitMsg::HistorySearchChanged(v)))
         .size(TEXT_SM)

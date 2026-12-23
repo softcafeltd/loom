@@ -9,7 +9,7 @@ use crate::ui::animation::Tween;
 
 const RESIZE: Duration = Duration::from_millis(200);
 
-pub fn animated_width<'a, M: 'a>(
+pub(crate) fn animated_width<'a, M: 'a>(
     content: impl Into<Element<'a, M>>,
     width: f32,
     mode: bool,

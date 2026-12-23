@@ -5,7 +5,7 @@ mod detail;
 mod hosts;
 mod paused;
 mod rules;
-pub mod table;
+pub(crate) mod table;
 mod toolbar;
 
 use iced::widget::{Space, column, container, responsive, row, text};
@@ -28,7 +28,7 @@ pub(crate) const LIST_ID: &str = "captures";
 const SIDE_BY_SIDE_FROM: f32 = 900.0;
 const EMPTY_WIDTH: f32 = 440.0;
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let panel = &state.capture;
     let mut above = column![];

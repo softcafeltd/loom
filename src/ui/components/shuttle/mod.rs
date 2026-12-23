@@ -8,17 +8,17 @@ use crate::ui::theme::{BRAND_THREAD, TAB_INDICATOR, Tokens};
 
 const CROSSING: Duration = Duration::from_millis(1800);
 const LENGTH: f32 = 44.0;
-pub const HEIGHT: f32 = 10.0;
+pub(crate) const HEIGHT: f32 = 10.0;
 const RESTING_PLACE: f32 = 0.5;
 
-pub fn place(elapsed: Duration) -> f32 {
+pub(crate) fn place(elapsed: Duration) -> f32 {
     let crossings = elapsed.as_secs_f32() / CROSSING.as_secs_f32();
     let step = crossings.rem_euclid(2.0);
     let along = if step > 1.0 { 2.0 - step } else { step };
     along * along * (3.0 - 2.0 * along)
 }
 
-pub fn shuttle<'a, M: 'a>(t: &Tokens, elapsed: Duration) -> Element<'a, M> {
+pub(crate) fn shuttle<'a, M: 'a>(t: &Tokens, elapsed: Duration) -> Element<'a, M> {
     let place = if animation::is_reduced() {
         RESTING_PLACE
     } else {

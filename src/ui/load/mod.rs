@@ -21,7 +21,7 @@ use crate::ui::theme::{
 const WIDTH: f32 = 1160.0;
 const HEIGHT: f32 = 760.0;
 const SETUP_WIDTH: f32 = 304.0;
-pub const RUN_ID: &str = "load-test-run";
+pub(crate) const RUN_ID: &str = "load-test-run";
 const SIDE_BY_SIDE_FROM: f32 = 820.0;
 
 fn send(msg: LoadMsg) -> Message {
@@ -58,7 +58,7 @@ fn counted(count: u64, one: &str) -> String {
     format!("{count} {one}{}", if count == 1 { "" } else { "s" })
 }
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let Some(load) = &state.load else {
         return Space::new().into();

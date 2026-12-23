@@ -22,7 +22,9 @@ pub(super) fn open(state: &mut AppState, id: String) -> Task<Message> {
         return Task::none();
     };
     let read = store.read(move |store| {
-        storage::history_entry(store.connection(), &id).map_err(StoreError::new)
+        storage::history_entry(store.connection(), &id)
+            .map(|entry| entry.map(Box::new))
+            .map_err(StoreError::from)
     });
     Task::perform(read, |result| {
         Message::Sidebar(SidebarMsg::HistoryRequestLoaded(result))
@@ -31,7 +33,7 @@ pub(super) fn open(state: &mut AppState, id: String) -> Task<Message> {
 
 pub(super) fn loaded(
     state: &mut AppState,
-    result: Result<Option<HistoryEntry>, String>,
+    result: Result<Option<Box<HistoryEntry>>, String>,
 ) -> Task<Message> {
     let save = state.sidebar.history_save_pending.take();
     match result {
@@ -172,7 +174,7 @@ mod tests {
         for _ in 0..2 {
             let _ = send(
                 &mut state,
-                SidebarMsg::HistoryRequestLoaded(Ok(Some(entry.clone()))),
+                SidebarMsg::HistoryRequestLoaded(Ok(Some(Box::new(entry.clone())))),
             );
         }
         assert_eq!(
@@ -285,7 +287,7 @@ mod tests {
         state.save_dialog = None;
         let _ = send(
             &mut state,
-            SidebarMsg::HistoryRequestLoaded(Ok(Some(entry))),
+            SidebarMsg::HistoryRequestLoaded(Ok(Some(Box::new(entry)))),
         );
         assert!(
             state.save_dialog.is_none(),
@@ -324,7 +326,7 @@ mod tests {
         ];
         let _ = send(
             &mut state,
-            SidebarMsg::HistoryRequestLoaded(Ok(Some(entry))),
+            SidebarMsg::HistoryRequestLoaded(Ok(Some(Box::new(entry)))),
         );
         let size = |bytes| human_size(bytes);
         assert_eq!(

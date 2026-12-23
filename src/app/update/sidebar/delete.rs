@@ -40,7 +40,7 @@ pub(super) fn handle(state: &mut AppState, msg: SidebarMsg) -> Task<Message> {
         SidebarMsg::UndoExpired(seq)
             if state.sidebar.undo.as_ref().is_some_and(|u| u.seq == seq) =>
         {
-            state.sidebar.undo = None
+            state.sidebar.undo = None;
         }
         _ => {}
     }

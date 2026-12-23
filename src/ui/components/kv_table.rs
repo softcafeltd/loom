@@ -26,7 +26,9 @@ const WIDE_VALUE_PORTION: u16 = 40;
 const EDGE_CELL: f32 = CONTROL_LG;
 const CHECKBOX: f32 = 14.0;
 
-pub struct Row<'a, M> {
+type Wrap<'a, M> = Box<dyn FnOnce(Element<'a, M>) -> Element<'a, M> + 'a>;
+
+pub(crate) struct Row<'a, M> {
     /// What the row's messages carry.
     pub id: &'a str,
     pub enabled: bool,
@@ -42,14 +44,14 @@ pub struct Row<'a, M> {
     pub suffix: Option<Element<'a, M>>,
     pub key_overdraw: Option<Overdraw>,
     pub value_overdraw: Option<Overdraw>,
-    pub wrap_key: Option<Box<dyn FnOnce(Element<'a, M>) -> Element<'a, M> + 'a>>,
-    pub wrap_value: Option<Box<dyn FnOnce(Element<'a, M>) -> Element<'a, M> + 'a>>,
+    pub wrap_key: Option<Wrap<'a, M>>,
+    pub wrap_value: Option<Wrap<'a, M>>,
 }
 
 /// The id of a data row's input, shared by the table and whatever moves the
 /// focus into a cell: typing in the placeholder row makes a data row there,
 /// and the focus has to follow the text into it.
-pub fn input_id(row_id: &str, field: KvField) -> iced::widget::Id {
+pub(crate) fn input_id(row_id: &str, field: KvField) -> iced::widget::Id {
     let field = match field {
         KvField::Key => "key",
         KvField::Value => "value",
@@ -60,7 +62,7 @@ pub fn input_id(row_id: &str, field: KvField) -> iced::widget::Id {
 /// What each part of a row publishes. A part left as `None` is not drawn:
 /// without `description` there is no description column, without `remove` no
 /// delete button, and without `append` no placeholder row to type a new row into.
-pub struct Actions<M> {
+pub(crate) struct Actions<M> {
     pub toggle: fn(String) -> M,
     pub key: fn(String, String) -> M,
     pub value: fn(String, String) -> M,
@@ -79,7 +81,7 @@ impl<M> Clone for Actions<M> {
 
 impl<M> Copy for Actions<M> {}
 
-pub fn kv_table<'a, M: Clone + 'a>(
+pub(crate) fn kv_table<'a, M: Clone + 'a>(
     t: &'a Tokens,
     rows: Vec<Row<'a, M>>,
     actions: Actions<M>,
@@ -150,12 +152,14 @@ fn data_row<'a, M: Clone + 'a>(t: &'a Tokens, r: Row<'a, M>, a: Actions<M>) -> E
     } else {
         let key = cell(
             t,
-            "Key",
-            r.key,
-            MONO,
-            Some(input_id(id, KvField::Key)),
-            false,
-            r.key_overdraw,
+            Cell {
+                placeholder: "Key",
+                value: r.key,
+                font: MONO,
+                id: Some(input_id(id, KvField::Key)),
+                masked: false,
+                overdraw: r.key_overdraw,
+            },
             move |s| (a.key)(id.to_owned(), s),
         );
         match r.wrap_key {
@@ -166,23 +170,27 @@ fn data_row<'a, M: Clone + 'a>(t: &'a Tokens, r: Row<'a, M>, a: Actions<M>) -> E
     let description = a.description.map(|on_input| {
         cell(
             t,
-            a.description_hint,
-            r.description,
-            UI_FONT,
-            None,
-            r.masked,
-            None,
+            Cell {
+                placeholder: a.description_hint,
+                value: r.description,
+                font: UI_FONT,
+                id: None,
+                masked: r.masked,
+                overdraw: None,
+            },
             move |s| on_input(id.to_owned(), s),
         )
     });
     let value = cell(
         t,
-        "Value",
-        r.value,
-        MONO,
-        Some(input_id(id, KvField::Value)),
-        r.masked,
-        r.value_overdraw,
+        Cell {
+            placeholder: "Value",
+            value: r.value,
+            font: MONO,
+            id: Some(input_id(id, KvField::Value)),
+            masked: r.masked,
+            overdraw: r.value_overdraw,
+        },
         move |s| (a.value)(id.to_owned(), s),
     );
     let value = match r.wrap_value {
@@ -214,7 +222,7 @@ fn data_row<'a, M: Clone + 'a>(t: &'a Tokens, r: Row<'a, M>, a: Actions<M>) -> E
         ..Default::default()
     });
     let Some(on_remove) = a.remove else {
-        return tinted.into();
+        return tinted;
     };
     let remove = icon_button(t, icons::close().size(TEXT_SM), IconSize::Small)
         .on_press_with(move || on_remove(id.to_owned()));
@@ -239,12 +247,10 @@ fn placeholder_row<'a, M: Clone + 'a>(
         columns(
             t,
             Space::new().width(EDGE_CELL).into(),
-            cell(t, placeholder, "", UI_FONT, None, false, None, move |s| {
+            cell(t, Cell::empty(placeholder), move |s| {
                 append(KvField::Key, s)
             }),
-            cell(t, "Value", "", UI_FONT, None, false, None, move |s| {
-                append(KvField::Value, s)
-            }),
+            cell(t, Cell::empty("Value"), move |s| append(KvField::Value, s)),
             a.description.map(|_| Space::new().into()),
         ),
     )
@@ -306,17 +312,42 @@ fn read_only_cell<'a, M: 'a>(t: &'a Tokens, key: &'a str) -> Element<'a, M> {
         .into()
 }
 
-/// A borderless input; values too large to edit inline show a preview.
-fn cell<'a, M: Clone + 'a>(
-    t: &'a Tokens,
+struct Cell<'a> {
     placeholder: &'a str,
     value: &'a str,
     font: Font,
     id: Option<iced::widget::Id>,
     masked: bool,
     overdraw: Option<Overdraw>,
+}
+
+impl<'a> Cell<'a> {
+    fn empty(placeholder: &'a str) -> Self {
+        Self {
+            placeholder,
+            value: "",
+            font: UI_FONT,
+            id: None,
+            masked: false,
+            overdraw: None,
+        }
+    }
+}
+
+/// A borderless input; values too large to edit inline show a preview.
+fn cell<'a, M: Clone + 'a>(
+    t: &'a Tokens,
+    cell: Cell<'a>,
     on_input: impl Fn(String) -> M + 'a,
 ) -> Element<'a, M> {
+    let Cell {
+        placeholder,
+        value,
+        font,
+        id,
+        masked,
+        overdraw,
+    } = cell;
     if !masked && !crate::ui::request::cell::is_inline(value) {
         return crate::ui::request::cell::preview(value, t);
     }

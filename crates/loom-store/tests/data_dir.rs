@@ -35,7 +35,10 @@ fn a_second_process_gets_the_data_read_only_until_the_first_lets_go() {
         "it can still read"
     );
     let err = create_collection(&second.conn, &collection("lost")).unwrap_err();
-    assert_eq!(err, "Not saved: Loom is read-only in this window");
+    assert_eq!(
+        err.to_string(),
+        "Not saved: Loom is read-only in this window"
+    );
 
     drop((first, second));
     let third = open_app_data(dir.path()).unwrap();

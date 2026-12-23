@@ -25,7 +25,7 @@ pub(crate) fn persist_session(state: &mut AppState) {
     store.write_with(
         move |store| {
             crate::services::storage::save_sealed_session(store.connection(), &mut session)
-                .map_err(loom_core::store::StoreError::new)
+                .map_err(loom_core::store::StoreError::from)
         },
         |e| Message::App(AppMsg::StoreFailed(e)),
     );
@@ -51,7 +51,12 @@ pub(crate) fn save_before_exit(state: &mut AppState) {
 /// setting. The settings half must mirror `restore_settings` field for field.
 pub(crate) fn session_from_state(state: &AppState) -> AppSession {
     AppSession {
-        tabs: state.tabs.tabs.iter().map(|t| t.into()).collect(),
+        tabs: state
+            .tabs
+            .tabs
+            .iter()
+            .map(std::convert::Into::into)
+            .collect(),
         active_tab: state.tabs.active,
         active_env_id: state.active_env().map(|e| e.id.clone()),
         sidebar_panel: format!("{:?}", state.sidebar.panel),
@@ -60,7 +65,6 @@ pub(crate) fn session_from_state(state: &AppState) -> AppSession {
         theme_idx: state.theme_idx,
         theme_manual: !state.appearance_auto,
         horizontal_layout: state.horizontal_layout,
-        panel_split: state.panel_split,
         reduce_motion: state.reduce_motion,
         system_title_bar: state.window_prefs.system_title_bar,
         request_width: state.window_prefs.request_width,
@@ -76,7 +80,6 @@ pub(crate) fn session_from_state(state: &AppState) -> AppSession {
         tls_force_tls12: state.tls_options.pin == TlsPin::Tls12,
         tls_force_tls13: state.tls_options.pin == TlsPin::Tls13,
         network: state.network.clone(),
-        auto_check_updates: false,
         require_vault: state.vault.require,
         history_keeps_secrets: state.history_keeps_secrets,
         capture: state.capture.settings.clone(),
@@ -113,11 +116,6 @@ pub(crate) fn restore_settings(state: &mut AppState, sess: &AppSession) {
     state.reduce_motion = sess.reduce_motion;
     crate::ui::animation::set_reduced(sess.reduce_motion);
     state.window_prefs = window_prefs(sess);
-    state.panel_split = if (1..=99).contains(&sess.panel_split) {
-        sess.panel_split
-    } else {
-        crate::state::session::default_panel_split()
-    };
     state.ui_scale = if sess.ui_scale.is_finite() {
         sess.ui_scale.clamp(0.5, 2.0)
     } else {
@@ -133,10 +131,10 @@ pub(crate) fn restore_settings(state: &mut AppState, sess: &AppSession) {
     // `None` = a session from before the identity was saved here: keep what
     // boot read from the repository's git config.
     if let Some(name) = &sess.git_user_name {
-        state.git_user_name = name.clone();
+        state.git_user_name.clone_from(name);
     }
     if let Some(email) = &sess.git_user_email {
-        state.git_user_email = email.clone();
+        state.git_user_email.clone_from(email);
     }
     state.network = sess.network.clone();
     state.network_draft = sess.network.clone();
@@ -163,22 +161,11 @@ fn parse_sidebar_panel(s: &str) -> crate::message::SidebarPanel {
     }
 }
 
-/// The window preferences in `sess`. A session saved before the px fields
-/// carries only `panel_split`, so its split ratio becomes a size against
-/// the reference window and the user keeps the split they had. Sessions
-/// saved since always carry both sizes (see `WindowPrefs::fresh`).
 fn window_prefs(sess: &AppSession) -> crate::app::WindowPrefs {
-    let migrated = |reference: f32| Some((reference * f32::from(sess.panel_split) / 100.0).round());
     crate::app::WindowPrefs {
         system_title_bar: sess.system_title_bar,
-        request_width: sess
-            .request_width
-            .filter(|w| w.is_finite())
-            .or_else(|| migrated(crate::ui::theme::REFERENCE_PANES.width)),
-        request_height: sess
-            .request_height
-            .filter(|h| h.is_finite())
-            .or_else(|| migrated(crate::ui::theme::REFERENCE_PANES.height)),
+        request_width: sess.request_width.filter(|w| w.is_finite()),
+        request_height: sess.request_height.filter(|h| h.is_finite()),
     }
 }
 
@@ -193,6 +180,7 @@ mod round_trip_tests {
     /// option, zoom and split used to reset; the git identity only survived
     /// when both halves were set).
     #[test]
+    #[expect(clippy::too_many_lines, reason = "one scenario, checked step by step")]
     fn every_user_setting_survives_a_restart() {
         let dir = TempDir::new("settings");
         let mut state = crate::app::boot::load(dir.path().to_path_buf());
@@ -339,30 +327,6 @@ mod round_trip_tests {
         }
     }
 
-    #[test]
-    fn a_saved_ratio_becomes_pixels_so_existing_users_keep_their_split() {
-        let custom = restored(&AppSession {
-            panel_split: 30,
-            ..AppSession::default()
-        });
-        let reference = crate::ui::theme::REFERENCE_PANES;
-        assert_eq!(custom.request_width, Some((reference.width * 0.3).round()));
-        assert_eq!(
-            custom.request_height,
-            Some((reference.height * 0.3).round())
-        );
-        let both = restored(&AppSession {
-            panel_split: 30,
-            request_width: Some(700.0),
-            ..AppSession::default()
-        });
-        assert_eq!(
-            both.request_width,
-            Some(700.0),
-            "a saved size wins over the ratio"
-        );
-    }
-
     /// A fresh install starts at the mockup geometry.
     #[test]
     fn a_fresh_install_uses_the_new_defaults() {
@@ -385,33 +349,17 @@ mod round_trip_tests {
         );
     }
 
-    /// A saved session missing the fields keeps what that user saw.
-    #[test]
-    fn a_saved_session_without_the_new_fields_keeps_the_old_geometry() {
-        let sess: AppSession = serde_json::from_str(r#"{"panel_split": 50}"#).unwrap();
-        assert_eq!(sess.sidebar_width, 200.0);
-        assert!(!sess.horizontal_layout, "stacked, as before");
-        let prefs = window_prefs(&sess);
-        assert_eq!(
-            prefs.request_width,
-            Some((crate::ui::theme::REFERENCE_PANES.width * 0.5).round())
-        );
-        assert!(!prefs.system_title_bar);
-    }
-
     #[test]
     fn out_of_range_values_are_clamped_on_restore() {
         let dir = TempDir::new("clamp");
         let mut state = crate::app::boot::load(dir.path().to_path_buf());
         let sess = AppSession {
             sidebar_width: 5000.0,
-            panel_split: 0,
             ui_scale: f64::NAN,
             ..session_from_state(&state)
         };
         restore_settings(&mut state, &sess);
         assert_eq!(state.sidebar_width, 600.0);
-        assert_eq!(state.panel_split, 50);
         assert_eq!(state.ui_scale, 1.0);
     }
 

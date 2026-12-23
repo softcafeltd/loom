@@ -112,7 +112,11 @@ fn collection_file(dir: &TempDir) -> String {
         groups: Vec::new(),
         flows: Vec::new(),
     };
-    std::fs::write(&path, native_export(&file, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
     path.to_string_lossy().into_owned()
 }
 
@@ -148,7 +152,11 @@ fn collection_file_with_variables(dir: &TempDir, base: &str) -> String {
         groups: Vec::new(),
         flows: Vec::new(),
     };
-    std::fs::write(&path, native_export(&file, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
     path.to_string_lossy().into_owned()
 }
 
@@ -253,7 +261,8 @@ fn a_request_that_inherits_sends_its_folders_auth_and_a_collection_auth_above_it
             ExportOptions {
                 include_secrets: true,
             },
-        ),
+        )
+        .unwrap(),
     )
     .unwrap();
 
@@ -628,7 +637,11 @@ fn scripted_file(dir: &TempDir) -> String {
         groups: Vec::new(),
         flows: Vec::new(),
     };
-    std::fs::write(&path, native_export(&file, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
     path.to_string_lossy().into_owned()
 }
 
@@ -811,7 +824,11 @@ fn a_request_s_own_timeout_beats_the_flag() {
         groups: Vec::new(),
         flows: Vec::new(),
     };
-    std::fs::write(&path, native_export(&file, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
 
     let started = std::time::Instant::now();
     let output = cli(&[
@@ -917,7 +934,11 @@ fn checks_collection_file(dir: &TempDir, base: &str, expected_status: &str) -> S
         groups: Vec::new(),
         flows: Vec::new(),
     };
-    std::fs::write(&path, native_export(&file, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
     path.to_string_lossy().into_owned()
 }
 
@@ -974,7 +995,11 @@ fn healthy_only(dir: &TempDir, base: &str) -> String {
         groups: Vec::new(),
         flows: Vec::new(),
     };
-    std::fs::write(&path, native_export(&file, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
     path.to_string_lossy().into_owned()
 }
 
@@ -1119,7 +1144,11 @@ fn flow_file(dir: &TempDir, scripts: [(&str, &str); 3]) -> String {
         groups: Vec::new(),
         flows: Vec::new(),
     };
-    std::fs::write(&path, native_export(&file, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
     path.to_string_lossy().into_owned()
 }
 
@@ -1215,7 +1244,11 @@ fn a_pre_request_script_fetches_a_token_with_send_request_and_the_request_sends_
         groups: Vec::new(),
         flows: Vec::new(),
     };
-    std::fs::write(&path, native_export(&file, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
     let (base, server) = serve();
 
     let output = cli(&[
@@ -1267,7 +1300,11 @@ fn a_spec_checks_every_response_and_a_mismatch_fails_the_run() {
         groups: Vec::new(),
         flows: Vec::new(),
     };
-    std::fs::write(&path, native_export(&file, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
     let path = path.to_string_lossy().into_owned();
     let (base, server) = serve();
     let base_var = format!("base={base}");
@@ -1668,7 +1705,8 @@ fn a_mock_serves_the_saved_examples_and_logs_each_call() {
     let exported = native_export(
         &ImportedCollection::from_parts(collection, &[], &requests),
         ExportOptions::default(),
-    );
+    )
+    .unwrap();
     std::fs::write(&file, exported).unwrap();
 
     let mut mock = MockProcess::start(&file, &["--base-path", "/v1"]);
@@ -1750,7 +1788,11 @@ fn flow_shop(base: &str, first_path: &str) -> ImportedCollection {
 
 fn shared(dir: &TempDir, shop: &ImportedCollection) -> String {
     let path = dir.path().join("shop.json");
-    std::fs::write(&path, native_export(shop, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(shop, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
     path.to_string_lossy().into_owned()
 }
 
@@ -1920,7 +1962,11 @@ fn a_grpc_call_runs_like_any_other_request() {
         flows: Vec::new(),
     };
     let path = dir.path().join("grpc.json");
-    std::fs::write(&path, native_export(&file, ExportOptions::default())).unwrap();
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
 
     let output = cli(&["run", &path.to_string_lossy()]);
     let printed = stdout(&output);

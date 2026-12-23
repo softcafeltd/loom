@@ -583,11 +583,7 @@ impl SavedRequest {
     /// The body of the active kind; see [`BodySettings::effective`].
     pub fn effective_body(&self) -> Body<'_> {
         select_body(
-            BodyKind::from(
-                self.body_type
-                    .clone()
-                    .resolve_legacy(&self.form_data_fields),
-            ),
+            BodyKind::from(self.body_type.clone().resolve_form(&self.form_data_fields)),
             &self.body,
             &self.graphql_variables,
             &self.form_data_fields,
@@ -699,7 +695,7 @@ impl From<SavedRequest> for Request {
             retry: r.retry,
             headers: r.headers,
             body: BodySettings {
-                kind: r.body_type.resolve_legacy(&r.form_data_fields).into(),
+                kind: r.body_type.resolve_form(&r.form_data_fields).into(),
                 text: r.body,
                 graphql_variables: r.graphql_variables,
                 form: r.form_data_fields,
@@ -1045,7 +1041,7 @@ mod tests {
     }
 
     #[test]
-    fn a_legacy_form_keeps_the_encoding_it_was_sent_with() {
+    fn an_unspecified_form_is_encoded_by_its_fields() {
         use super::super::request::FormFieldType;
         let field = |field_type, enabled| FormField {
             id: "f".into(),
@@ -1075,7 +1071,7 @@ mod tests {
     }
 
     #[test]
-    fn kinds_map_to_the_legacy_enums_and_back() {
+    fn kinds_map_to_the_saved_enums_and_back() {
         for kind in [
             AuthKind::None,
             AuthKind::Basic,

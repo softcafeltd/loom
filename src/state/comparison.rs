@@ -1,6 +1,6 @@
 use loom_core::diff::{Diff, diff_lines, normalise_json};
 
-pub struct Comparison {
+pub(crate) struct Comparison {
     pub left_label: String,
     pub right_label: String,
     pub left: String,
@@ -11,7 +11,12 @@ pub struct Comparison {
 }
 
 impl Comparison {
-    pub fn new(left_label: String, left: String, right_label: String, right: String) -> Self {
+    pub(crate) fn new(
+        left_label: String,
+        left: String,
+        right_label: String,
+        right: String,
+    ) -> Self {
         Self {
             left_label,
             right_label,
@@ -23,17 +28,17 @@ impl Comparison {
         }
     }
 
-    pub fn next_generation(&mut self) -> u64 {
+    pub(crate) fn next_generation(&mut self) -> u64 {
         self.generation += 1;
         self.result = None;
         self.generation
     }
 
-    pub fn inputs(&self) -> (String, String, bool) {
+    pub(crate) fn inputs(&self) -> (String, String, bool) {
         (self.left.clone(), self.right.clone(), self.normalised)
     }
 
-    pub fn summary(&self) -> String {
+    pub(crate) fn summary(&self) -> String {
         match &self.result {
             None => "Comparing…".to_owned(),
             Some(Err(error)) => error.clone(),
@@ -43,7 +48,7 @@ impl Comparison {
     }
 }
 
-pub fn compute(left: &str, right: &str, normalised: bool) -> Result<Diff, String> {
+pub(crate) fn compute(left: &str, right: &str, normalised: bool) -> Result<Diff, String> {
     let shown = |text: &str| {
         if normalised {
             normalise_json(text).unwrap_or_else(|| text.to_owned())

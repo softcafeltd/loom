@@ -378,7 +378,7 @@ async fn messages_are_sent_one_at_a_time_in_both_directions() {
         assert_eq!(call.message().await["id"], id);
     }
     let problem = outbox.send(r#"{"nope": 1}"#).unwrap_err();
-    assert!(problem.contains("nope"), "{problem}");
+    assert!(problem.to_string().contains("nope"), "{problem}");
     drop(outbox);
     let response = call.response.await.unwrap().unwrap();
     assert_eq!(
@@ -405,5 +405,8 @@ async fn a_stream_of_requests_gets_one_reply_once_it_ends() {
     let outbox = call.outbox().await.unwrap();
     call.stop.cancel();
     call.response.await.unwrap().unwrap();
-    assert_eq!(outbox.send("{}").unwrap_err(), "The call has ended.");
+    assert_eq!(
+        outbox.send("{}").unwrap_err().to_string(),
+        "The call has ended."
+    );
 }

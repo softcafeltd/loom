@@ -14,7 +14,7 @@ const TABS: [(ResponseTab, &str); 5] = [
 ];
 
 /// The bar with the pane's tabs; `trailing` goes at its end.
-pub fn bar<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> TabBar<'a, Message> {
+pub(crate) fn bar<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> TabBar<'a, Message> {
     let diff = tab
         .comparison
         .is_some()

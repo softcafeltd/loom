@@ -21,7 +21,7 @@ pub(super) fn handle(state: &mut AppState, msg: AuthDialogMsg) -> Task<Message> 
         AuthDialogMsg::Closed => state.sidebar.auth_dialog = None,
         AuthDialogMsg::FetchToken => return fetch_token(state),
         AuthDialogMsg::TokenFetched { generation, result } => {
-            token_fetched(state, generation, result)
+            token_fetched(state, generation, result);
         }
         edit => edit_draft(state, edit),
     }

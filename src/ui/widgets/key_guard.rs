@@ -3,7 +3,7 @@ use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, overlay, r
 use iced::{Element, Event, Length, Rectangle, Size, Vector, keyboard};
 
 /// Maps a key press to an app-level shortcut message, if it is one.
-pub type ShortcutMap<Message> = fn(&keyboard::Key, keyboard::Modifiers) -> Option<Message>;
+pub(crate) type ShortcutMap<Message> = fn(&keyboard::Key, keyboard::Modifiers) -> Option<Message>;
 
 pub struct KeyGuard<'a, Message, Theme, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
@@ -15,7 +15,7 @@ pub struct KeyGuard<'a, Message, Theme, Renderer> {
     shortcuts: Option<ShortcutMap<Message>>,
 }
 
-pub fn key_guard<'a, Message, Theme, Renderer>(
+pub(crate) fn key_guard<'a, Message, Theme, Renderer>(
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
     active: bool,
     on_undo: Message,
@@ -121,18 +121,18 @@ where
                 shell.capture_event();
                 return;
             }
-            if self.active {
-                if let keyboard::Key::Character(c) = key.as_ref() {
-                    if c.eq_ignore_ascii_case("z") && modifiers.command() {
-                        shell.publish(if modifiers.shift() {
-                            self.on_redo.clone()
-                        } else {
-                            self.on_undo.clone()
-                        });
-                        shell.capture_event();
-                        return;
-                    }
-                }
+            if self.active
+                && let keyboard::Key::Character(c) = key.as_ref()
+                && c.eq_ignore_ascii_case("z")
+                && modifiers.command()
+            {
+                shell.publish(if modifiers.shift() {
+                    self.on_redo.clone()
+                } else {
+                    self.on_undo.clone()
+                });
+                shell.capture_event();
+                return;
             }
         }
         self.content.as_widget_mut().update(

@@ -151,7 +151,11 @@ fn tab_label<'a, M: 'a>(t: &'a Tokens, tab: &Tab<'a, M>) -> iced::widget::Row<'a
     label
 }
 
-pub fn tab_view<'a, M: Clone + 'a>(t: &'a Tokens, tab: Tab<'a, M>, height: f32) -> Element<'a, M> {
+pub(crate) fn tab_view<'a, M: Clone + 'a>(
+    t: &'a Tokens,
+    tab: Tab<'a, M>,
+    height: f32,
+) -> Element<'a, M> {
     let label = container(tab_label(t, &tab)).center_y(height);
     let Some(on_press) = tab.on_press else {
         return label

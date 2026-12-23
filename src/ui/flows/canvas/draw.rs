@@ -16,6 +16,10 @@ const SELECTED_WIDTH: f32 = 2.0;
 const BEND: f32 = 60.0;
 const ARROW: f32 = 7.0;
 const DOTS_FROM_ZOOM: f32 = 0.5;
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the grid is a small whole number"
+)]
 const DOT_EVERY: f32 = 2.0 * GRID as f32;
 
 pub(super) fn draw(
@@ -201,7 +205,7 @@ impl Pen<'_> {
         self.frame.fill(&arrow, color);
     }
 
-    fn label(&mut self, label: Label<'_>) {
+    fn label(&mut self, label: &Label<'_>) {
         let position = self.to_screen(label.at);
         self.frame.fill_text(Text {
             content: label.text.to_owned(),
@@ -249,7 +253,7 @@ impl Pen<'_> {
             let label = state_label(editor.run.step_of(&node.id), state);
             title_room -=
                 Measured::new(label.as_str(), TEXT_CAPTION, Face::Mono).width() + SPACE_MD;
-            self.label(Label {
+            self.label(&Label {
                 text: &label,
                 at: Point::new(bounds.x + bounds.width - SPACE_LG, title_y),
                 size: TEXT_CAPTION,
@@ -275,7 +279,7 @@ impl Pen<'_> {
             && let Some(request) = canvas.requests.get(request_id.as_str())
         {
             let method = request.method_label();
-            self.label(Label {
+            self.label(&Label {
                 text: method,
                 at: Point::new(left, detail_y),
                 size: TEXT_CAPTION,
@@ -296,7 +300,7 @@ impl Pen<'_> {
         );
 
         if canvas.flow.entry == node.id {
-            self.label(Label {
+            self.label(&Label {
                 text: "Start",
                 at: Point::new(bounds.x, bounds.y - SPACE_MD),
                 size: TEXT_CAPTION,
@@ -323,7 +327,7 @@ impl Pen<'_> {
                     .with_width(EDGE_WIDTH),
             );
             if ports.len() > 1 {
-                self.label(Label {
+                self.label(&Label {
                     text: port_label(*port),
                     at: at + Vector::new(SPACE_MD, -SPACE_MD),
                     size: TEXT_CAPTION,
@@ -345,7 +349,7 @@ impl Pen<'_> {
     ) {
         let line = content.lines().next().unwrap_or_default();
         let cut = Measured::new(line, size, face).fitted(room);
-        self.label(Label {
+        self.label(&Label {
             text: cut.as_deref().unwrap_or(line),
             at: Point::new(x, y),
             size,

@@ -20,7 +20,10 @@ const HEADER_ID: &str = "response-header";
 const ACTIONS_ID: &str = "response-actions";
 
 /// `None` until there is a response to describe.
-pub fn trailing<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Option<Element<'a, Message>> {
+pub(crate) fn trailing<'a>(
+    tab: &'a RequestTabState,
+    t: &'a Tokens,
+) -> Option<Element<'a, Message>> {
     let resp = tab.response.as_ref().filter(|r| r.error.is_none())?;
     let view = tab.response_view.as_ref()?;
     Some(
@@ -37,7 +40,7 @@ pub fn trailing<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Option<Element<'
     )
 }
 
-pub fn toolbar<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Option<Element<'a, Message>> {
+pub(crate) fn toolbar<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Option<Element<'a, Message>> {
     let resp = tab.response.as_ref().filter(|r| r.error.is_none())?;
     let is_filterable = tab.filter_unavailable().is_none();
     let has_previous = tab.previous_response.is_some();

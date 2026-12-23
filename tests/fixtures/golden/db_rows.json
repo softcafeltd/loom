@@ -554,7 +554,6 @@
         "sidebar_collapsed": true,
         "theme_idx": 3,
         "horizontal_layout": true,
-        "panel_split": 35,
         "ui_scale": 1.25,
         "default_timeout_ms": 45000,
         "global_pre_request_script": "pm.environment.set(\"run_id\", \"run-1\");\n",
@@ -564,8 +563,7 @@
         "tls_accept_invalid_certs": true,
         "tls_http1_only": true,
         "tls_force_tls12": true,
-        "tls_force_tls13": true,
-        "auto_check_updates": true
+        "tls_force_tls13": true
       }
     }
   ]

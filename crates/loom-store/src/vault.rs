@@ -373,10 +373,8 @@ impl Sealer {
 pub fn seal_values<'a>(
     conn: &Connection,
     values: impl Iterator<Item = &'a mut String>,
-) -> Result<(), String> {
-    Sealer::for_connection(conn)
-        .seal_all(values)
-        .map_err(|e| e.to_string())
+) -> Result<(), VaultError> {
+    Sealer::for_connection(conn).seal_all(values)
 }
 
 pub fn unseal_values<'a>(conn: &Connection, values: impl Iterator<Item = &'a mut String>) {
@@ -410,15 +408,6 @@ fn key_opens(conn: &Connection, key: &VaultKey) -> Result<Option<bool>, DbError>
 }
 
 pub fn unlock(
-    conn: &Connection,
-    data_dir: &Path,
-    keys: &dyn KeyStore,
-    writable: bool,
-) -> Result<VaultStatus, String> {
-    unlock_data(conn, data_dir, keys, writable).map_err(|e| e.to_string())
-}
-
-fn unlock_data(
     conn: &Connection,
     data_dir: &Path,
     keys: &dyn KeyStore,
@@ -548,22 +537,21 @@ pub fn import_recovery_key(
     conn: &Connection,
     keys: &dyn KeyStore,
     recovery: &str,
-) -> Result<(), String> {
-    let key = VaultKey::from_recovery_text(recovery).map_err(|e| e.to_string())?;
-    if key_opens(conn, &key).map_err(|e| e.to_string())? == Some(false) {
-        return Err("This recovery key does not open this data.".to_owned());
+) -> Result<(), DbError> {
+    let key = VaultKey::from_recovery_text(recovery)?;
+    if key_opens(conn, &key)? == Some(false) {
+        return Err(DbError::WrongRecoveryKey);
     }
-    keys.write(&key).map_err(|e| e.to_string())
+    Ok(keys.write(&key)?)
 }
 
-pub fn export_recovery_key(keys: &dyn KeyStore) -> Result<Option<Zeroizing<String>>, String> {
-    Ok(keys
-        .read()
-        .map_err(|e| e.to_string())?
-        .map(|key| key.to_recovery_text()))
+pub fn export_recovery_key(
+    keys: &dyn KeyStore,
+) -> Result<Option<Zeroizing<String>>, KeyStoreError> {
+    Ok(keys.read()?.map(|key| key.to_recovery_text()))
 }
 
-pub fn sealed_count(conn: &Connection) -> Result<u64, String> {
+pub fn sealed_count(conn: &Connection) -> Result<u64, DbError> {
     let count = |sql: &str| -> rusqlite::Result<i64> {
         conn.query_row(sql, params![SEALED_PREFIX], |r| r.get(0))
     };
@@ -584,19 +572,10 @@ pub fn sealed_count(conn: &Connection) -> Result<u64, String> {
     ]
     .iter()
     .map(|(table, column)| count(&occurrences(table, column)))
-    .sum::<rusqlite::Result<i64>>()
-    .map_err(|e| e.to_string())?;
+    .sum::<rusqlite::Result<i64>>()?;
     Ok(u64::try_from(total).unwrap_or(0))
 }
 
-pub fn is_vault_sealed(conn: &Connection) -> Result<bool, String> {
-    meta(conn, "key_check")
-        .map(|check| check.is_some())
-        .map_err(|e| e.to_string())
-}
-
-pub(crate) fn vault_meta_table(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
-    tx.execute_batch(
-        "CREATE TABLE IF NOT EXISTS vault_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-    )
+pub fn is_vault_sealed(conn: &Connection) -> Result<bool, DbError> {
+    Ok(meta(conn, "key_check")?.is_some())
 }

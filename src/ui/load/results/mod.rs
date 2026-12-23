@@ -115,7 +115,7 @@ fn describe(load: &LoadState, t: &'static Tokens) -> Headline {
     }
 }
 
-pub fn headline<'a>(load: &'a LoadState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn headline<'a>(load: &'a LoadState, t: &'static Tokens) -> Element<'a, Message> {
     let Headline {
         words,
         detail,
@@ -319,12 +319,21 @@ fn figures<'a>(
         .into()
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a duration, at least 0 and shown in whole microseconds"
+)]
+fn micros_from_millis(millis: f64) -> u64 {
+    (millis * 1_000.0).max(0.0) as u64
+}
+
 fn measured(result: &ThresholdResult) -> String {
     let value = result.actual;
     match Threshold::parse(&result.text).map(|threshold| threshold.metric) {
         Ok(Metric::ErrorRate | Metric::Checks) => format!("{value:.2} %"),
         Ok(Metric::Rps) => format!("{value:.1} a second"),
-        Ok(_) => micros((value * 1_000.0).max(0.0) as u64),
+        Ok(_) => micros(micros_from_millis(value)),
         Err(_) => format!("{value:.2}"),
     }
 }
@@ -406,7 +415,11 @@ fn requests_table<'a>(t: &'static Tokens, summary: &LoadSummary) -> Option<Eleme
     Some(rows.into())
 }
 
-pub fn body<'a>(load: &'a LoadState, t: &'static Tokens, narrow: bool) -> Element<'a, Message> {
+pub(super) fn body<'a>(
+    load: &'a LoadState,
+    t: &'static Tokens,
+    narrow: bool,
+) -> Element<'a, Message> {
     let content = match (&load.summary, load.is_running()) {
         (Some(summary), false) => {
             let then = load.compare.as_ref().map(|run| &run.summary);

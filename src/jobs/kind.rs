@@ -1,5 +1,5 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum JobKind {
+pub(crate) enum JobKind {
     Request,
     Parse,
     Format,

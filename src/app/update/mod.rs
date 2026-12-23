@@ -137,7 +137,12 @@ pub(crate) fn marks_session_dirty(message: &Message) -> bool {
             CaptureMsg::FieldEdited(..) | CaptureMsg::HostDecrypted(_) | CaptureMsg::Decoded { .. }
         );
     }
-    !matches!(
+    !leaves_session_alone(message)
+}
+
+/// Whether `message` changes nothing that a saved session holds.
+fn leaves_session_alone(message: &Message) -> bool {
+    matches!(
         message,
         Message::App(
             crate::message::AppMsg::AutoSaveSession
@@ -148,8 +153,8 @@ pub(crate) fn marks_session_dirty(message: &Message) -> bool {
                 | crate::message::AppMsg::MenuToggled(_)
                 | crate::message::AppMsg::MenuDismissed
                 | crate::message::AppMsg::TabStripScrolled { .. }
-        )
-        | Message::Window(
+                | crate::message::AppMsg::StreamUpdate { .. }
+        ) | Message::Window(
             crate::message::WindowMsg::Drag
                 | crate::message::WindowMsg::DragResize(_)
                 | crate::message::WindowMsg::ToggleMaximize
@@ -157,57 +162,11 @@ pub(crate) fn marks_session_dirty(message: &Message) -> bool {
                 | crate::message::WindowMsg::Close
                 | crate::message::WindowMsg::Resized(_)
                 | crate::message::WindowMsg::MaximizedChanged(_)
-        )
-        | Message::Response(crate::message::ResponseMsg::FailureDetailsToggled)
-        | Message::Response(crate::message::ResponseMsg::SentSecretsToggled)
-        | Message::Response(crate::message::ResponseMsg::CopySentRequest)
-        | Message::Git(crate::message::GitMsg::BranchLoaded { .. })
-        | Message::Mocks(crate::message::MocksMsg::Event { .. })
-        | Message::App(crate::message::AppMsg::StreamUpdate { .. })
-        | Message::Log(_)
-        | Message::Live(
-            LiveMsg::Connected
-                | LiveMsg::Disconnected
-                | LiveMsg::Happened { .. }
-                | LiveMsg::SocketIo(SocketIoEdit::WantsAck(_) | SocketIoEdit::Emitted)
-                | LiveMsg::Mqtt(MqttEdit::Published)
-        )
-        | Message::Grpc(GrpcMsg::PickFiles | GrpcMsg::SendMessage | GrpcMsg::EndStream | GrpcMsg::PickImportPath | GrpcMsg::Load | GrpcMsg::Loaded { .. })
-        | Message::ModifiersChanged(_)
-        // Pressing, dragging over and right-clicking tree rows is transient
-        // UI; only the outcome (a click that opens a tab, a drop that moves
-        // a row — both via ItemDragEnd) touches anything persisted.
-        | Message::Sidebar(
-            crate::message::SidebarMsg::ItemPressed(_)
-                | crate::message::SidebarMsg::ItemDragStarted(_)
-                | crate::message::SidebarMsg::ItemDragHover { .. }
-                | crate::message::SidebarMsg::ItemDragLeave(_)
-                | crate::message::SidebarMsg::ItemDragCancel
-                | crate::message::SidebarMsg::ItemDragStray { pressed: true }
-                | crate::message::SidebarMsg::ContextMenuOpened(_)
-                | crate::message::SidebarMsg::ContextMenuClosed
-                | crate::message::SidebarMsg::HistoryFilterChanged(_)
-                | crate::message::SidebarMsg::TreeFilterChanged(_)
-        )
-        // Expanded editors are transient UI: paging or expanding never
-        // touches the persisted snapshot. A rejected oversized paste changes
-        // nothing either — the old URL is kept. The import dialog chrome is
-        // likewise UI-only until a parse lands.
-        | Message::Request(
-            crate::message::RequestMsg::FormValueExpandToggled(_)
-                | crate::message::RequestMsg::FormValuePagePrev(_)
-                | crate::message::RequestMsg::FormValuePageNext(_)
-                | crate::message::RequestMsg::OversizedUrlRejected(_)
-                | crate::message::RequestMsg::OpenImportDialog
-                | crate::message::RequestMsg::CloseImportDialog
-                | crate::message::RequestMsg::ImportFromClipboard
-                | crate::message::RequestMsg::ImportFromFile
-        )
-        // Saving or opening a response body only writes a file and a
-        // transient status line; nothing in the persisted session snapshot
-        // changes. The body find bar is likewise viewer-only state.
-        | Message::Response(
-            crate::message::ResponseMsg::SaveBody
+        ) | Message::Response(
+            crate::message::ResponseMsg::FailureDetailsToggled
+                | crate::message::ResponseMsg::SentSecretsToggled
+                | crate::message::ResponseMsg::CopySentRequest
+                | crate::message::ResponseMsg::SaveBody
                 | crate::message::ResponseMsg::BodySaved(_)
                 | crate::message::ResponseMsg::OpenBodyInBrowser
                 | crate::message::ResponseMsg::BodyOpened(_)
@@ -223,7 +182,47 @@ pub(crate) fn marks_session_dirty(message: &Message) -> bool {
                 | crate::message::ResponseMsg::FilterDone { .. }
                 | crate::message::ResponseMsg::FilterEdited(_)
                 | crate::message::ResponseMsg::CopyFilterPath
-        )
+        ) | Message::Git(crate::message::GitMsg::BranchLoaded { .. })
+            | Message::Mocks(crate::message::MocksMsg::Event { .. })
+            | Message::Log(_)
+            | Message::Live(
+                LiveMsg::Connected
+                    | LiveMsg::Disconnected
+                    | LiveMsg::Happened { .. }
+                    | LiveMsg::SocketIo(SocketIoEdit::WantsAck(_) | SocketIoEdit::Emitted)
+                    | LiveMsg::Mqtt(MqttEdit::Published)
+            )
+            | Message::Grpc(
+                GrpcMsg::PickFiles
+                    | GrpcMsg::SendMessage
+                    | GrpcMsg::EndStream
+                    | GrpcMsg::PickImportPath
+                    | GrpcMsg::Load
+                    | GrpcMsg::Loaded { .. }
+            )
+            | Message::ModifiersChanged(_)
+            | Message::Sidebar(
+                crate::message::SidebarMsg::ItemPressed(_)
+                    | crate::message::SidebarMsg::ItemDragStarted(_)
+                    | crate::message::SidebarMsg::ItemDragHover { .. }
+                    | crate::message::SidebarMsg::ItemDragLeave(_)
+                    | crate::message::SidebarMsg::ItemDragCancel
+                    | crate::message::SidebarMsg::ItemDragStray { pressed: true }
+                    | crate::message::SidebarMsg::ContextMenuOpened(_)
+                    | crate::message::SidebarMsg::ContextMenuClosed
+                    | crate::message::SidebarMsg::HistoryFilterChanged(_)
+                    | crate::message::SidebarMsg::TreeFilterChanged(_)
+            )
+            | Message::Request(
+                crate::message::RequestMsg::FormValueExpandToggled(_)
+                    | crate::message::RequestMsg::FormValuePagePrev(_)
+                    | crate::message::RequestMsg::FormValuePageNext(_)
+                    | crate::message::RequestMsg::OversizedUrlRejected(_)
+                    | crate::message::RequestMsg::OpenImportDialog
+                    | crate::message::RequestMsg::CloseImportDialog
+                    | crate::message::RequestMsg::ImportFromClipboard
+                    | crate::message::RequestMsg::ImportFromFile
+            )
     )
 }
 
@@ -575,7 +574,7 @@ mod open_cost {
             let entry = history_entry(req.clone());
             let history = fastest(&mut state, || {
                 vec![Message::Sidebar(SidebarMsg::HistoryRequestLoaded(Ok(
-                    Some(entry.clone()),
+                    Some(Box::new(entry.clone())),
                 )))]
             });
             assert!(

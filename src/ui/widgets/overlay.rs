@@ -21,7 +21,7 @@ use iced::{Element, Event, Length, Rectangle, Size, Vector, keyboard};
 ///
 /// `card` must be the dialog card itself (not the scrim): presses inside it
 /// are swallowed so clicking a label or padding never dismisses.
-pub fn modal_layer<'a, Message: Clone + 'a>(
+pub(crate) fn modal_layer<'a, Message: Clone + 'a>(
     card: impl Into<Element<'a, Message>>,
     on_dismiss: Message,
     scrim: iced::Color,

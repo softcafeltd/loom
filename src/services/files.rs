@@ -8,7 +8,7 @@ use loom_core::text::human_size;
 use tokio::io::AsyncReadExt as _;
 
 #[derive(Debug)]
-pub enum ReadError {
+pub(crate) enum ReadError {
     /// A directory, a device or a FIFO.
     NotAFile,
     /// At least this many bytes, past the limit.
@@ -18,7 +18,7 @@ pub enum ReadError {
 
 impl ReadError {
     /// The status line for `name` failing to read under `limit`.
-    pub fn describe(&self, name: &str, limit: usize) -> String {
+    pub(crate) fn describe(&self, name: &str, limit: usize) -> String {
         match self {
             ReadError::NotAFile => format!("{name} isn't a regular file, so it can't be read."),
             ReadError::TooLarge(len) => {
@@ -35,7 +35,7 @@ impl ReadError {
 
 /// The whole of the regular file at `path`, refusing it once it is past
 /// `limit` bytes however large it claims to be.
-pub async fn read_capped(path: &Path, limit: usize) -> Result<Vec<u8>, ReadError> {
+pub(crate) async fn read_capped(path: &Path, limit: usize) -> Result<Vec<u8>, ReadError> {
     let meta = tokio::fs::metadata(path).await.map_err(ReadError::Io)?;
     if !meta.is_file() {
         return Err(ReadError::NotAFile);

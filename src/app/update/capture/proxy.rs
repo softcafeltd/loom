@@ -80,7 +80,7 @@ fn run(state: &mut AppState) -> Task<Message> {
 
 /// The client captured calls go out with: the app's own network settings.
 fn forwarding_client(state: &AppState, port: u16) -> Result<reqwest::Client, String> {
-    let options = state.network.client_options(state.tls_options.clone())?;
+    let options = state.network.client_options(state.tls_options)?;
     if let Some(proxy) = &options.proxy
         && leads_to(&proxy.url, port)
     {
@@ -89,7 +89,7 @@ fn forwarding_client(state: &AppState, port: u16) -> Result<reqwest::Client, Str
             proxy.url
         ));
     }
-    loom_http::try_build_forwarding_client(&options)
+    loom_http::try_build_forwarding_client(&options).map_err(|e| e.to_string())
 }
 
 fn leads_to(proxy_url: &str, port: u16) -> bool {
@@ -132,7 +132,8 @@ fn load_authority(state: &mut AppState, then_start: bool) -> Task<Message> {
 }
 
 fn authority(conn: &Connection) -> Result<Authority, String> {
-    load_proxy_ca(conn)?
+    load_proxy_ca(conn)
+        .map_err(|e| e.to_string())?
         .map(|ca| CertificateAuthority::load(&ca).map(Arc::new))
         .transpose()
 }

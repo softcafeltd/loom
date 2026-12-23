@@ -292,3 +292,14 @@ async fn a_plan_that_breaks_a_limit_fails_before_sending() {
     assert!(matches!(receiver.try_recv(), Ok(LoadEvent::Failed(_))));
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_rate_faster_than_the_clock_still_runs() {
+    let profile = Profile::Rate {
+        rps: u32::MAX,
+        duration_ms: 1,
+        max_vus: 1,
+    };
+    let (summary, _) = go(plan(profile, 0), 10, 200).await;
+    assert!(summary.requests > 0);
+}

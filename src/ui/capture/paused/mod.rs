@@ -20,7 +20,11 @@ fn send(msg: PausedMsg) -> Message {
 }
 
 /// Shows the first of `waiting` calls.
-pub fn view<'a>(t: &'static Tokens, form: &'a PausedForm, waiting: usize) -> Element<'a, Message> {
+pub(super) fn view<'a>(
+    t: &'static Tokens,
+    form: &'a PausedForm,
+    waiting: usize,
+) -> Element<'a, Message> {
     let head = container(head(t, form, waiting)).padding([SPACE_MD, SPACE_LG]);
     column![head, hairline(t), message(t, form)]
         .height(Length::Fill)

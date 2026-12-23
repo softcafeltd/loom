@@ -6,14 +6,14 @@ use loom_serve::MockServer;
 use tokio_util::sync::CancellationToken;
 
 /// Calls listed in the panel; older ones are dropped.
-pub const HITS_KEPT: usize = 200;
+pub(crate) const HITS_KEPT: usize = 200;
 
 /// The environment variable that points requests at a mock.
-pub const BASE_URL_VARIABLE: &str = "mockUrl";
+pub(crate) const BASE_URL_VARIABLE: &str = "mockUrl";
 
 /// A server that was started and has not reported its end.
 #[derive(Debug)]
-pub struct RunningMock {
+pub(crate) struct RunningMock {
     pub generation: u64,
     pub server: MockServer,
     pub cancel: CancellationToken,
@@ -23,7 +23,7 @@ pub struct RunningMock {
 
 /// The settings of one mock as typed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MockForm {
+pub(crate) struct MockForm {
     pub collection_id: String,
     pub port: String,
     pub base_path: String,
@@ -32,7 +32,7 @@ pub struct MockForm {
 }
 
 impl MockForm {
-    pub fn of(mock: &Mock) -> Self {
+    pub(crate) fn of(mock: &Mock) -> Self {
         let latency = mock.options.latency;
         let ms = |ms: u32| {
             if latency.is_none() {
@@ -52,7 +52,7 @@ impl MockForm {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MockField {
+pub(crate) enum MockField {
     Port,
     BasePath,
     MinMs,
@@ -60,14 +60,14 @@ pub enum MockField {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MatcherKind {
+pub(crate) enum MatcherKind {
     Param,
     Header,
 }
 
 /// A call a mock answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Hit {
+pub(crate) struct Hit {
     pub id: u64,
     pub collection_id: String,
     pub method: String,
@@ -80,13 +80,13 @@ pub struct Hit {
 impl Hit {
     /// Nothing in the collection is for this call, so a request can be made
     /// from it.
-    pub fn is_unknown(&self) -> bool {
+    pub(crate) fn is_unknown(&self) -> bool {
         self.request_id.is_none() && self.status == 404
     }
 }
 
 #[derive(Debug, Default)]
-pub struct MocksState {
+pub(crate) struct MocksState {
     /// By collection id.
     pub running: HashMap<String, RunningMock>,
     pub errors: HashMap<String, String>,
@@ -100,30 +100,30 @@ pub struct MocksState {
 }
 
 impl MocksState {
-    pub fn next_number(&mut self) -> u64 {
+    pub(crate) fn next_number(&mut self) -> u64 {
         self.counter += 1;
         self.counter
     }
 
-    pub fn note_collections_changed(&self) {
+    pub(crate) fn note_collections_changed(&self) {
         self.collections_changed.set(true);
     }
 
-    pub fn take_collections_changed(&self) -> bool {
+    pub(crate) fn take_collections_changed(&self) -> bool {
         self.collections_changed.take()
     }
 
-    pub fn log(&mut self, hit: Hit) {
+    pub(crate) fn log(&mut self, hit: Hit) {
         self.hits.push_front(hit);
         self.hits.truncate(HITS_KEPT);
     }
 
-    pub fn is_running(&self, collection_id: &str) -> bool {
+    pub(crate) fn is_running(&self, collection_id: &str) -> bool {
         self.running.contains_key(collection_id)
     }
 
     /// The port `mock` answers on: the one it listens on, else its fixed one.
-    pub fn port_of(&self, collection_id: &str, mock: Option<&Mock>) -> Option<u16> {
+    pub(crate) fn port_of(&self, collection_id: &str, mock: Option<&Mock>) -> Option<u16> {
         match self.running.get(collection_id) {
             Some(running) => running.port,
             None => mock.and_then(|mock| mock.port),

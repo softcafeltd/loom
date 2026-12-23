@@ -37,7 +37,11 @@ const PATH_ACTIONS: Actions<Message> = Actions {
     append: None,
 };
 
-pub fn view<'a>(tab: &'a RequestTabState, vars: Vars<'a>, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(
+    tab: &'a RequestTabState,
+    vars: &Vars<'a>,
+    t: &'a Tokens,
+) -> Element<'a, Message> {
     if let Some(content) = &tab.params_bulk {
         return bulk::bulk_panel(
             content,

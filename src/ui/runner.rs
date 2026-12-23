@@ -102,7 +102,7 @@ const BASELINE_CHOICES: [BaselineChoice; 3] = [
     BaselineChoice(BaselineMode::Check),
 ];
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let Some(runner) = &state.runner else {
         return Space::new().into();
@@ -164,27 +164,6 @@ fn options_bar<'a>(
     t: &'static Tokens,
 ) -> Element<'a, Message> {
     let editable = !runner.is_running();
-    let none = EnvChoice {
-        id: String::new(),
-        name: "No environment".to_owned(),
-    };
-    let mut choices = vec![none.clone()];
-    choices.extend(state.environments.iter().map(|e| EnvChoice {
-        id: e.id.clone(),
-        name: e.name.clone(),
-    }));
-    let selected = choices
-        .iter()
-        .find(|c| runner.options.env_id.as_deref().unwrap_or_default() == c.id)
-        .cloned()
-        .unwrap_or(none);
-    let environment = pick_list(choices, Some(selected), |c: EnvChoice| {
-        send(RunnerMsg::EnvironmentChosen(c.id))
-    })
-    .text_size(TEXT_SM)
-    .padding([5, 10])
-    .style(move |_, s| field::picker(t, s))
-    .width(ENV_PICKER);
     let baseline = pick_list(
         BASELINE_CHOICES,
         Some(BaselineChoice(runner.options.baseline)),
@@ -194,25 +173,6 @@ fn options_bar<'a>(
     .padding([5, 10])
     .style(move |_, s| field::picker(t, s))
     .width(BASELINE_PICKER);
-    let past_choices: Vec<PastRunChoice> = runner
-        .past_runs
-        .iter()
-        .map(|run| PastRunChoice {
-            id: run.id.clone(),
-            label: past_run_label(run),
-        })
-        .collect();
-    let past_runs = pick_list(past_choices, None::<PastRunChoice>, |c: PastRunChoice| {
-        send(RunnerMsg::PastRunOpened(c.id))
-    })
-    .placeholder(match runner.past_runs.len() {
-        0 => "None saved yet".to_owned(),
-        count => format!("{count} saved"),
-    })
-    .text_size(TEXT_SM)
-    .padding([5, 10])
-    .style(move |_, s| field::picker(t, s))
-    .width(PAST_RUNS_PICKER);
     let field_style = move |_: &iced::Theme, s| field::field_on(t, s, Surface::Raised);
     let delay = text_input("0", &runner.options.delay_text)
         .on_input_maybe(editable.then_some(|v| send(RunnerMsg::DelayChanged(v))))
@@ -248,8 +208,8 @@ fn options_bar<'a>(
         .into(),
     };
     row![
-        labelled(t, "Past runs", past_runs),
-        labelled(t, "Environment", environment),
+        labelled(t, "Past runs", past_runs_picker(runner, t)),
+        labelled(t, "Environment", environment_picker(state, runner, t)),
         labelled(t, "Baseline", baseline),
         labelled(t, "Data file (CSV or JSON)", data),
         labelled(t, "Delay (ms)", delay),
@@ -276,6 +236,58 @@ fn options_bar<'a>(
     .spacing(SPACE_XL)
     .align_y(Alignment::Center)
     .wrap()
+    .into()
+}
+
+fn environment_picker<'a>(
+    state: &'a AppState,
+    runner: &'a RunnerState,
+    t: &'static Tokens,
+) -> Element<'a, Message> {
+    let none = EnvChoice {
+        id: String::new(),
+        name: "No environment".to_owned(),
+    };
+    let mut choices = vec![none.clone()];
+    choices.extend(state.environments.iter().map(|e| EnvChoice {
+        id: e.id.clone(),
+        name: e.name.clone(),
+    }));
+    let selected = choices
+        .iter()
+        .find(|c| runner.options.env_id.as_deref().unwrap_or_default() == c.id)
+        .cloned()
+        .unwrap_or(none);
+    pick_list(choices, Some(selected), |c: EnvChoice| {
+        send(RunnerMsg::EnvironmentChosen(c.id))
+    })
+    .text_size(TEXT_SM)
+    .padding([5, 10])
+    .style(move |_, s| field::picker(t, s))
+    .width(ENV_PICKER)
+    .into()
+}
+
+fn past_runs_picker<'a>(runner: &'a RunnerState, t: &'static Tokens) -> Element<'a, Message> {
+    let choices: Vec<PastRunChoice> = runner
+        .past_runs
+        .iter()
+        .map(|run| PastRunChoice {
+            id: run.id.clone(),
+            label: past_run_label(run),
+        })
+        .collect();
+    pick_list(choices, None::<PastRunChoice>, |c: PastRunChoice| {
+        send(RunnerMsg::PastRunOpened(c.id))
+    })
+    .placeholder(match runner.past_runs.len() {
+        0 => "None saved yet".to_owned(),
+        count => format!("{count} saved"),
+    })
+    .text_size(TEXT_SM)
+    .padding([5, 10])
+    .style(move |_, s| field::picker(t, s))
+    .width(PAST_RUNS_PICKER)
     .into()
 }
 

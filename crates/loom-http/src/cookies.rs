@@ -9,6 +9,23 @@ use cookie_store::{CookieDomain, CookieExpiration, CookieStore, RawCookie};
 use reqwest::Url;
 use reqwest::header::HeaderValue;
 
+/// Why a cookie can't be stored.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CookieError {
+    #[error("A cookie name can't be empty or hold spaces, ';', ',' or '='")]
+    InvalidName,
+    #[error("A cookie value can't hold ';' or a line break")]
+    InvalidValue,
+    #[error("A cookie path starts with '/'")]
+    InvalidPath,
+    #[error("\"{0}\" is not a domain a cookie can belong to")]
+    InvalidDomain(String),
+    #[error("The expiry is in the past, so the cookie would be dropped at once")]
+    Expired,
+    #[error("The cookie can't be stored: {0}")]
+    Refused(String),
+}
+
 /// A shared, in-memory cookie store. Clones share the same cookies, so a
 /// client built with one sees edits made through another.
 #[derive(Clone, Default)]
@@ -80,7 +97,7 @@ impl CookieJar {
     /// Adds `cookie`, or replaces the one with its domain, path and name,
     /// as if `cookie.domain` had set it over HTTPS at `now` (seconds since the
     /// Unix epoch). Says why when it can't be stored.
-    pub fn put(&self, cookie: &StoredCookie, now: i64) -> Result<(), String> {
+    pub fn put(&self, cookie: &StoredCookie, now: i64) -> Result<(), CookieError> {
         let name = cookie.name.trim();
         let domain = cookie.domain.trim().trim_start_matches('.');
         let path = cookie.path.trim();
@@ -88,13 +105,13 @@ impl CookieJar {
             || name.contains([';', '=', ','])
             || name.chars().any(char::is_whitespace)
         {
-            return Err("A cookie name can't be empty or hold spaces, ';', ',' or '='".to_owned());
+            return Err(CookieError::InvalidName);
         }
         if cookie.value.contains([';', '\r', '\n']) {
-            return Err("A cookie value can't hold ';' or a line break".to_owned());
+            return Err(CookieError::InvalidValue);
         }
         if !path.starts_with('/') {
-            return Err("A cookie path starts with '/'".to_owned());
+            return Err(CookieError::InvalidPath);
         }
         let url = Url::parse(&format!("https://{domain}{path}"))
             .ok()
@@ -102,16 +119,14 @@ impl CookieJar {
                 url.host_str()
                     .is_some_and(|host| host.eq_ignore_ascii_case(domain))
             })
-            .ok_or_else(|| format!("\"{domain}\" is not a domain a cookie can belong to"))?;
+            .ok_or_else(|| CookieError::InvalidDomain(domain.to_owned()))?;
         let mut header = format!("{name}={}; Path={path}", cookie.value);
         if !cookie.host_only {
             header.push_str(&format!("; Domain={domain}"));
         }
         if let Some(expires) = cookie.expires {
             if expires <= now {
-                return Err(
-                    "The expiry is in the past, so the cookie would be dropped at once".to_owned(),
-                );
+                return Err(CookieError::Expired);
             }
             header.push_str(&format!("; Max-Age={}", expires - now));
         }
@@ -124,7 +139,7 @@ impl CookieJar {
         self.write()
             .parse(&header, &url)
             .map(drop)
-            .map_err(|e| format!("The cookie can't be stored: {e}"))
+            .map_err(|e| CookieError::Refused(e.to_string()))
     }
 
     pub fn remove(&self, domain: &str, path: &str, name: &str) {

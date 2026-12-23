@@ -35,7 +35,7 @@ fn variant_key<T>(value: &T) -> u64 {
     hasher.finish()
 }
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let custom_frame = !state.window_prefs.system_title_bar;
     // A press anywhere also closes an open collection row menu; the nested
@@ -176,7 +176,7 @@ fn main_area<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
         request::url_bar::start_field(
             active_tab,
             state.chrome.open_menu == Some(crate::message::MenuId::Method),
-            vars(state, t),
+            &vars(state, t),
             t,
         )
     };
@@ -186,7 +186,7 @@ fn main_area<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
         preview_env.as_ref(),
         &state.environments,
         state.chrome.open_menu,
-        vars(state, t),
+        &vars(state, t),
         t,
     );
 
@@ -445,14 +445,14 @@ fn vars<'a>(state: &'a AppState, t: &'a Tokens) -> request::var_card::Vars<'a> {
 fn request_pane<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
     let tab = state.tabs.active_tab();
     let content: Element<Message> = match tab.shown_request_tab() {
-        RequestTab::Params => request::params::view(tab, vars(state, t), t),
+        RequestTab::Params => request::params::view(tab, &vars(state, t), t),
         RequestTab::Settings => request::settings::view(
             tab,
             u64::try_from(state.request_timeout().as_millis()).unwrap_or(u64::MAX),
             t,
         ),
         RequestTab::Headers => {
-            request::headers::view(tab, state.chrome.open_menu, vars(state, t), t)
+            request::headers::view(tab, state.chrome.open_menu, &vars(state, t), t)
         }
         RequestTab::Body => column![
             request::tabs::body_toolbar(tab, t, state.chrome.open_menu),
@@ -460,7 +460,7 @@ fn request_pane<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> 
         ]
         .height(Length::Fill)
         .into(),
-        RequestTab::Auth => request::auth::view(tab, vars(state, t)),
+        RequestTab::Auth => request::auth::view(tab, &vars(state, t)),
         RequestTab::Scripts => request::scripts::view(tab, t),
         RequestTab::Checks => request::checks::view(tab),
         RequestTab::Examples => request::examples::view(tab, state),

@@ -52,16 +52,8 @@ fn request_row(r: &Row<'_>) -> rusqlite::Result<Option<SavedRequest>> {
     ) else {
         return Ok(None);
     };
-    // The placement columns win when set; rows older than the columns carry
-    // their placement only in the JSON.
-    let group_id: Option<String> = r.get(1)?;
-    if group_id.is_some() {
-        req.group_id = group_id;
-    }
-    let sort_order: i64 = r.get(2)?;
-    if sort_order != 0 {
-        req.sort_order = sort_order;
-    }
+    req.group_id = r.get(1)?;
+    req.sort_order = r.get(2)?;
     Ok(Some(req))
 }
 

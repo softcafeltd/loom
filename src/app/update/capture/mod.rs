@@ -16,7 +16,7 @@ use loom_core::capture::Capture;
 
 use crate::app::AppState;
 use crate::message::{CaptureMsg, Message};
-use crate::state::capture::{CaptureField, CaptureMenu, ReadableCapture, Side};
+use crate::state::capture::{CaptureField, CaptureMenu, ReadableCapture, Shell, Side};
 use crate::ui::capture::LIST_ID;
 
 pub(super) fn handle(state: &mut AppState, msg: CaptureMsg) -> Task<Message> {
@@ -52,15 +52,7 @@ pub(super) fn handle(state: &mut AppState, msg: CaptureMsg) -> Task<Message> {
             return proxy::settings_changed(state);
         }
         CaptureMsg::HostsToggled => panel.hosts_open = !panel.hosts_open,
-        CaptureMsg::HostDecrypted(host) => {
-            let list = &mut panel.settings.decrypt;
-            if !list.trim().is_empty() {
-                list.push_str(", ");
-            }
-            list.push_str(host.rsplit_once(':').map_or(&*host, |(name, _)| name));
-            panel.hosts_open = true;
-            return proxy::settings_changed(state);
-        }
+        CaptureMsg::HostDecrypted(host) => return decrypt_host(state, &host),
         CaptureMsg::RefusedRetried => {
             panel.refused.clear();
             panel.apply();
@@ -87,16 +79,7 @@ pub(super) fn handle(state: &mut AppState, msg: CaptureMsg) -> Task<Message> {
         }
         CaptureMsg::SideSelected(side) => panel.side = side,
         CaptureMsg::CredentialsToggled => panel.credentials_shown = !panel.credentials_shown,
-        CaptureMsg::BodyCopied => {
-            let text = panel.detail.as_ref().map(|detail| match panel.side {
-                Side::Request => detail.capture.request_body.bytes.clone(),
-                Side::Response => detail.capture.response_body.bytes.clone(),
-            });
-            if let Some(text) = text.and_then(|bytes| String::from_utf8(bytes).ok()) {
-                state.status_message = Some("Copied the body".to_owned());
-                return iced::clipboard::write(text);
-            }
-        }
+        CaptureMsg::BodyCopied => return copy_body(state),
         CaptureMsg::Used(id, purpose) => return open::decode(state, id, purpose),
         CaptureMsg::Decoded {
             raw,
@@ -110,36 +93,68 @@ pub(super) fn handle(state: &mut AppState, msg: CaptureMsg) -> Task<Message> {
             panel.menu = Some(CaptureMenu::ProxySettings);
         }
         CaptureMsg::MenuClosed => panel.menu = None,
-        CaptureMsg::ProxySettingsCopied(shell) => {
-            if let Some(port) = panel.port() {
-                state.status_message = Some(format!(
-                    "Copied. Paste it into {} and start the program from there.",
-                    shell.label()
-                ));
-                return iced::clipboard::write(shell.proxy_lines(port));
-            }
-        }
-        CaptureMsg::ExportAsked => {
-            let captures: Vec<_> = panel
-                .chosen()
-                .into_iter()
-                .filter(|capture| !capture.tunnel)
-                .collect();
-            if captures.is_empty() {
-                state.status_message =
-                    Some("Nothing to export: nothing of these connections was seen".to_owned());
-            } else {
-                state.har_export = Some(crate::state::export::HarExport {
-                    include_secrets: false,
-                    captures: Some(captures),
-                });
-            }
-        }
+        CaptureMsg::ProxySettingsCopied(shell) => return copy_proxy_settings(state, shell),
+        CaptureMsg::ExportAsked => ask_export(state),
         CaptureMsg::Cleared => panel.clear(),
         CaptureMsg::Rules(msg) => return rules::handle(state, msg),
         CaptureMsg::Paused(msg) => rules::handle_paused(state, msg),
     }
     Task::none()
+}
+
+fn decrypt_host(state: &mut AppState, host: &str) -> Task<Message> {
+    let list = &mut state.capture.settings.decrypt;
+    if !list.trim().is_empty() {
+        list.push_str(", ");
+    }
+    list.push_str(host.rsplit_once(':').map_or(host, |(name, _)| name));
+    state.capture.hosts_open = true;
+    proxy::settings_changed(state)
+}
+
+fn copy_body(state: &mut AppState) -> Task<Message> {
+    let text = state
+        .capture
+        .detail
+        .as_ref()
+        .map(|detail| match state.capture.side {
+            Side::Request => detail.capture.request_body.bytes.clone(),
+            Side::Response => detail.capture.response_body.bytes.clone(),
+        });
+    if let Some(text) = text.and_then(|bytes| String::from_utf8(bytes).ok()) {
+        state.status_message = Some("Copied the body".to_owned());
+        return iced::clipboard::write(text);
+    }
+    Task::none()
+}
+
+fn copy_proxy_settings(state: &mut AppState, shell: Shell) -> Task<Message> {
+    if let Some(port) = state.capture.port() {
+        state.status_message = Some(format!(
+            "Copied. Paste it into {} and start the program from there.",
+            shell.label()
+        ));
+        return iced::clipboard::write(shell.proxy_lines(port));
+    }
+    Task::none()
+}
+
+fn ask_export(state: &mut AppState) {
+    let captures: Vec<_> = state
+        .capture
+        .chosen()
+        .into_iter()
+        .filter(|capture| !capture.tunnel)
+        .collect();
+    if captures.is_empty() {
+        state.status_message =
+            Some("Nothing to export: nothing of these connections was seen".to_owned());
+    } else {
+        state.har_export = Some(crate::state::export::HarExport {
+            include_secrets: false,
+            captures: Some(captures),
+        });
+    }
 }
 
 /// Keeps the newest row in view, unless the list was scrolled up.

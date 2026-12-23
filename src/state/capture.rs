@@ -1,6 +1,6 @@
 //! The capture proxy as the app shows it.
 
-pub mod rules;
+pub(crate) mod rules;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -23,7 +23,7 @@ const INDENTED_AT_MOST: usize = 1024 * 1024;
 
 /// The certificate authority without its private key.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CaInfo {
+pub(crate) struct CaInfo {
     pub name: String,
     pub fingerprint: String,
     pub cert_pem: String,
@@ -31,7 +31,7 @@ pub struct CaInfo {
 }
 
 impl CaInfo {
-    pub fn of(ca: &ProxyCa) -> Result<Self, String> {
+    pub(crate) fn of(ca: &ProxyCa) -> Result<Self, String> {
         Ok(Self {
             name: ca.name.clone(),
             fingerprint: loom_serve::fingerprint(&ca.cert_pem)?,
@@ -45,7 +45,7 @@ impl CaInfo {
 /// like an environment's allowed hosts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct CaptureSettings {
+pub(crate) struct CaptureSettings {
     /// Empty takes any free port.
     pub port: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -68,7 +68,7 @@ impl Default for CaptureSettings {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CaptureField {
+pub(crate) enum CaptureField {
     Port,
     Only,
     Never,
@@ -76,11 +76,11 @@ pub enum CaptureField {
 }
 
 impl CaptureSettings {
-    pub fn is_default(&self) -> bool {
+    pub(crate) fn is_default(&self) -> bool {
         *self == Self::default()
     }
 
-    pub fn port_number(&self) -> Result<u16, String> {
+    pub(crate) fn port_number(&self) -> Result<u16, String> {
         if self.port.is_empty() {
             return Ok(0);
         }
@@ -89,18 +89,18 @@ impl CaptureSettings {
             .map_err(|_| format!("{} is not a port: use 1 to 65535", self.port))
     }
 
-    pub fn filter(&self) -> HostFilter {
+    pub(crate) fn filter(&self) -> HostFilter {
         HostFilter {
             only: self.only.clone(),
             never: self.never.clone(),
         }
     }
 
-    pub fn decrypts(&self) -> bool {
+    pub(crate) fn decrypts(&self) -> bool {
         !self.decrypt.trim().is_empty()
     }
 
-    pub fn field_mut(&mut self, field: CaptureField) -> &mut String {
+    pub(crate) fn field_mut(&mut self, field: CaptureField) -> &mut String {
         match field {
             CaptureField::Port => &mut self.port,
             CaptureField::Only => &mut self.only,
@@ -112,7 +112,7 @@ impl CaptureSettings {
 
 /// A proxy that was started and has not reported its end.
 #[derive(Debug)]
-pub struct RunningProxy {
+pub(crate) struct RunningProxy {
     pub generation: u64,
     pub server: ProxyServer,
     pub cancel: CancellationToken,
@@ -121,7 +121,7 @@ pub struct RunningProxy {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Side {
+pub(crate) enum Side {
     Request,
     #[default]
     Response,
@@ -129,7 +129,7 @@ pub enum Side {
 
 /// Headers and body of one side of a capture, ready to show.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ReadableMessage {
+pub(crate) struct ReadableMessage {
     pub headers: Vec<SentHeader>,
     /// The start of the body, when it is text.
     pub body: String,
@@ -139,7 +139,7 @@ pub struct ReadableMessage {
 
 /// The capture whose detail is shown, with its bodies decoded.
 #[derive(Debug, Clone)]
-pub struct ReadableCapture {
+pub(crate) struct ReadableCapture {
     pub capture: Arc<Capture>,
     pub request: ReadableMessage,
     pub response: ReadableMessage,
@@ -147,7 +147,7 @@ pub struct ReadableCapture {
 
 impl ReadableCapture {
     /// `capture` must have its bodies decoded.
-    pub fn of(capture: Capture) -> Self {
+    pub(crate) fn of(capture: Capture) -> Self {
         Self {
             request: ReadableMessage::of(
                 &capture.request_headers,
@@ -218,42 +218,42 @@ fn shown_body(body: &CapturedBody, content_type: &str) -> (String, Option<String
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CaptureMenu {
+pub(crate) enum CaptureMenu {
     ProxySettings,
     /// The saved requests an answer can become an example of.
     Examples(Vec<ExampleTarget>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Shell {
+pub(crate) enum Shell {
     Posix,
-    PowerShell,
+    Powershell,
     Cmd,
 }
 
 impl Shell {
-    pub const ALL: [Self; 3] = [Self::Posix, Self::PowerShell, Self::Cmd];
+    pub(crate) const ALL: [Self; 3] = [Self::Posix, Self::Powershell, Self::Cmd];
 
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Posix => "Bash or zsh",
-            Self::PowerShell => "PowerShell",
+            Self::Powershell => "PowerShell",
             Self::Cmd => "Command Prompt",
         }
     }
 
     /// The lines that point programs started from this shell at the proxy.
     /// curl reads `http_proxy` in lower case only.
-    pub fn proxy_lines(self, port: u16) -> String {
+    pub(crate) fn proxy_lines(self, port: u16) -> String {
         let url = format!("http://127.0.0.1:{port}");
         let set = |name: &str| match self {
             Self::Posix => format!("export {name}={url}\n"),
-            Self::PowerShell => format!("$env:{name} = \"{url}\"\n"),
+            Self::Powershell => format!("$env:{name} = \"{url}\"\n"),
             Self::Cmd => format!("set {name}={url}\n"),
         };
         let names: &[&str] = match self {
             Self::Posix => &["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"],
-            Self::PowerShell | Self::Cmd => &["HTTP_PROXY", "HTTPS_PROXY"],
+            Self::Powershell | Self::Cmd => &["HTTP_PROXY", "HTTPS_PROXY"],
         };
         names.iter().copied().map(set).collect()
     }
@@ -261,7 +261,7 @@ impl Shell {
 
 /// What an opened capture is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CaptureUse {
+pub(crate) enum CaptureUse {
     Tab,
     /// Send it again.
     Replay,
@@ -270,14 +270,14 @@ pub enum CaptureUse {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExampleTarget {
+pub(crate) struct ExampleTarget {
     pub collection_id: String,
     pub request_id: String,
     pub label: String,
 }
 
 #[derive(Debug, Default)]
-pub struct CapturePanel {
+pub(crate) struct CapturePanel {
     pub ca: Option<CaInfo>,
     /// How the last action on the certificate went.
     pub ca_outcome: Option<Result<String, String>>,
@@ -317,7 +317,7 @@ pub struct CapturePanel {
 }
 
 impl CapturePanel {
-    pub fn new(ca: Option<CaInfo>, rules: Vec<ProxyRule>) -> Self {
+    pub(crate) fn new(ca: Option<CaInfo>, rules: Vec<ProxyRule>) -> Self {
         Self {
             ca,
             rules,
@@ -325,19 +325,19 @@ impl CapturePanel {
         }
     }
 
-    pub fn next_generation(&mut self) -> u64 {
+    pub(crate) fn next_generation(&mut self) -> u64 {
         self.generation += 1;
         self.generation
     }
 
-    pub fn put(&mut self, capture: Capture) {
+    pub(crate) fn put(&mut self, capture: Capture) {
         self.last_id = self.last_id.max(capture.id);
         self.buffer.put(capture);
     }
 
     /// Lists what the search finds, and forgets the selected captures that
     /// are gone.
-    pub fn refresh(&mut self) {
+    pub(crate) fn refresh(&mut self) {
         self.listed = self
             .search
             .ids(self.buffer.iter().map(|capture| &**capture));
@@ -345,7 +345,7 @@ impl CapturePanel {
         self.selected.retain(|id| buffer.get(*id).is_some());
     }
 
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.buffer.clear();
         self.listed.clear();
         self.selected.clear();
@@ -357,7 +357,7 @@ impl CapturePanel {
 
     /// Notes where the list was scrolled to. New rows move its end away, so
     /// only scrolling up counts as leaving the end.
-    pub fn scrolled(&mut self, offset: f32, is_at_end: bool) {
+    pub(crate) fn scrolled(&mut self, offset: f32, is_at_end: bool) {
         if is_at_end {
             self.is_scrolled_back = false;
         } else if offset < self.scroll_offset {
@@ -368,7 +368,7 @@ impl CapturePanel {
 
     /// The selected captures that are listed, or every listed one when none
     /// is selected.
-    pub fn chosen(&self) -> Vec<Arc<Capture>> {
+    pub(crate) fn chosen(&self) -> Vec<Arc<Capture>> {
         let is_chosen = |id: &&u64| self.selected.is_empty() || self.selected.contains(id);
         self.listed
             .iter()
@@ -378,7 +378,7 @@ impl CapturePanel {
     }
 
     /// Hands the proxy the settings as they are now.
-    pub fn apply(&self) {
+    pub(crate) fn apply(&self) {
         let Some(running) = &self.running else {
             return;
         };
@@ -394,14 +394,24 @@ impl CapturePanel {
         running.server.set_interception(interception);
     }
 
-    pub fn port(&self) -> Option<u16> {
+    pub(crate) fn port(&self) -> Option<u16> {
         self.running.as_ref().and_then(|running| running.port)
     }
 }
 
 /// The rows drawn of a list of `len`, so that thousands cost no more than a
 /// screenful.
-pub fn visible_rows(len: usize, offset: f32, viewport: f32, row: f32) -> std::ops::Range<usize> {
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the values are whole and at least 0"
+)]
+pub(crate) fn visible_rows(
+    len: usize,
+    offset: f32,
+    viewport: f32,
+    row: f32,
+) -> std::ops::Range<usize> {
     const EXTRA: usize = 4;
     let first = (offset.max(0.0) / row).floor() as usize;
     let count = (viewport.max(0.0) / row).ceil() as usize + 1;
@@ -524,7 +534,7 @@ mod tests {
             Some("export http_proxy=http://127.0.0.1:8899")
         );
         assert_eq!(
-            Shell::PowerShell.proxy_lines(1).lines().last(),
+            Shell::Powershell.proxy_lines(1).lines().last(),
             Some("$env:HTTPS_PROXY = \"http://127.0.0.1:1\"")
         );
         assert_eq!(

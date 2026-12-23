@@ -13,7 +13,7 @@ use super::{rows, section, setting_row, switch};
 const TIMEOUT_FIELD: f32 = 120.0;
 const SCRIPT_HEIGHT: f32 = 160.0;
 
-pub fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let timeout = text_input("30000", &state.default_timeout_text)
         .on_input(|v| Message::Settings(SettingsMsg::DefaultTimeoutChanged(v)))
         .size(TEXT_SM)

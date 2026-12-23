@@ -16,7 +16,7 @@ use tonic::transport::Channel;
 use tonic::{Code, Status};
 
 use super::client::{Bytes, Ended, decode, encode, expired, explain, open};
-use crate::error::SendError;
+use crate::error::{GrpcError, SendError};
 use crate::events::{EventSink, MAX_EVENTS, ReceivedEvent, StreamUpdate};
 
 /// Messages that may wait for the server to read them.
@@ -31,14 +31,13 @@ pub struct Outbox {
 
 impl Outbox {
     /// Sends a message typed as JSON.
-    pub fn send(&self, typed: &str) -> Result<(), String> {
-        let message = encode(self.input.clone(), typed).map_err(|e| e.to_string())?;
+    pub fn send(&self, typed: &str) -> Result<(), SendError> {
+        let message = encode(self.input.clone(), typed)?;
         self.messages.try_send(message).map_err(|e| {
-            let reason = match e {
-                TrySendError::Full(_) => "The server hasn't read the earlier messages yet.",
-                TrySendError::Closed(_) => "The call has ended.",
-            };
-            reason.to_owned()
+            SendError::Grpc(match e {
+                TrySendError::Full(_) => GrpcError::Unread,
+                TrySendError::Closed(_) => GrpcError::Ended,
+            })
         })
     }
 }

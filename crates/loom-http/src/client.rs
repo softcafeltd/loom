@@ -69,12 +69,57 @@ pub enum TlsPin {
     Tls13,
 }
 
+type Reason = Box<dyn std::error::Error + Send + Sync>;
+
+/// Why a client can't be built from its options. Names the file at fault.
+#[derive(Debug, thiserror::Error)]
+pub enum ClientError {
+    #[error("Can't read the {what} file {}: {reason}", .path.display())]
+    Unreadable {
+        what: &'static str,
+        path: PathBuf,
+        reason: std::io::Error,
+    },
+    #[error("The {what} file {} is larger than 1 MB", .path.display())]
+    TooLarge { what: &'static str, path: PathBuf },
+    #[error("The certificate authority file {} is not valid PEM: {reason}", .path.display())]
+    InvalidAuthority { path: PathBuf, reason: Reason },
+    #[error("The certificate authority file {} holds no certificate", .0.display())]
+    EmptyAuthority(PathBuf),
+    #[error(
+        "The client certificate {} and key {} can't be used: {reason}",
+        .cert.cert_pem.display(),
+        .cert.key_pem.display()
+    )]
+    UnusableIdentity { cert: ClientCert, reason: Reason },
+    #[error("The proxy URL {url:?} is not valid: {reason}")]
+    InvalidProxy { url: String, reason: reqwest::Error },
+    #[error("{0}")]
+    Rejected(Reason),
+}
+
+impl ClientError {
+    pub(crate) fn invalid_authority(path: &Path, reason: impl Into<Reason>) -> Self {
+        Self::InvalidAuthority {
+            path: path.to_owned(),
+            reason: reason.into(),
+        }
+    }
+
+    pub(crate) fn unusable_identity(cert: &ClientCert, reason: impl Into<Reason>) -> Self {
+        Self::UnusableIdentity {
+            cert: cert.clone(),
+            reason: reason.into(),
+        }
+    }
+}
+
 /// A client with cookie storage and the given TLS behaviour, or why reqwest
 /// rejected the combination.
 ///
 /// TLS settings live on the client because it owns the connection pool, so
 /// changing them means building a new one.
-pub fn try_build_client(options: TlsOptions) -> Result<Client, String> {
+pub fn try_build_client(options: TlsOptions) -> Result<Client, ClientError> {
     try_build_client_with(&ClientOptions {
         tls: options,
         ..ClientOptions::default()
@@ -84,7 +129,7 @@ pub fn try_build_client(options: TlsOptions) -> Result<Client, String> {
 /// A client for `options`, or why it can't be built: an unreadable or
 /// malformed certificate file, a bad proxy URL, or TLS settings reqwest
 /// rejects. Errors name the file at fault.
-pub fn try_build_client_with(options: &ClientOptions) -> Result<Client, String> {
+pub fn try_build_client_with(options: &ClientOptions) -> Result<Client, ClientError> {
     let builder = match &options.cookies {
         Some(jar) => Client::builder().cookie_provider(Arc::new(jar.clone())),
         None => Client::builder().cookie_store(true),
@@ -95,7 +140,7 @@ pub fn try_build_client_with(options: &ClientOptions) -> Result<Client, String> 
 /// A client that passes other programs' requests on: it adds no cookies and
 /// no `User-Agent`, and ignores the proxies the environment names, which may
 /// be the very proxy using it.
-pub fn try_build_forwarding_client(options: &ClientOptions) -> Result<Client, String> {
+pub fn try_build_forwarding_client(options: &ClientOptions) -> Result<Client, ClientError> {
     build(Client::builder().no_proxy(), options, Vec::new())
 }
 
@@ -103,7 +148,7 @@ fn build(
     builder: ClientBuilder,
     options: &ClientOptions,
     other_proxies: Vec<Proxy>,
-) -> Result<Client, String> {
+) -> Result<Client, ClientError> {
     let tls = options.tls;
     // Bodies are decoded in `response::read`, behind the size cap.
     // Redirects are followed in `transport`, which strips what they mustn't
@@ -137,17 +182,9 @@ fn build(
     }
     if let Some(path) = &options.ca_pem {
         let certificates = Certificate::from_pem_bundle(&read_pem(path, "certificate authority")?)
-            .map_err(|e| {
-                format!(
-                    "The certificate authority file {} is not valid PEM: {e}",
-                    path.display()
-                )
-            })?;
+            .map_err(|e| ClientError::invalid_authority(path, e))?;
         if certificates.is_empty() {
-            return Err(format!(
-                "The certificate authority file {} holds no certificate",
-                path.display()
-            ));
+            return Err(ClientError::EmptyAuthority(path.clone()));
         }
         builder = builder.tls_certs_merge(certificates);
     }
@@ -155,13 +192,8 @@ fn build(
         let mut pem = read_pem(&cert.cert_pem, "client certificate")?;
         pem.push(b'\n');
         pem.extend(read_pem(&cert.key_pem, "client key")?);
-        let identity = Identity::from_pem(&pem).map_err(|e| {
-            format!(
-                "The client certificate {} and key {} can't be used: {e}",
-                cert.cert_pem.display(),
-                cert.key_pem.display()
-            )
-        })?;
+        let identity =
+            Identity::from_pem(&pem).map_err(|e| ClientError::unusable_identity(cert, e))?;
         builder = builder.identity(identity);
     }
     match &options.proxy {
@@ -172,29 +204,34 @@ fn build(
             }
         }
     }
-    builder.build().map_err(|e| e.to_string())
+    builder.build().map_err(|e| ClientError::Rejected(e.into()))
 }
 
 /// The bytes of the PEM file at `path`, or an error naming it as `what`.
-pub(crate) fn read_pem(path: &Path, what: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn read_pem(path: &Path, what: &'static str) -> Result<Vec<u8>, ClientError> {
     const LIMIT: u64 = 1024 * 1024;
-    let size = std::fs::metadata(path)
-        .map_err(|e| format!("Can't read the {what} file {}: {e}", path.display()))?
-        .len();
-    if size > LIMIT {
-        return Err(format!(
-            "The {what} file {} is larger than 1 MB",
-            path.display()
-        ));
+    let unreadable = |reason| ClientError::Unreadable {
+        what,
+        path: path.to_owned(),
+        reason,
+    };
+    if std::fs::metadata(path).map_err(unreadable)?.len() > LIMIT {
+        return Err(ClientError::TooLarge {
+            what,
+            path: path.to_owned(),
+        });
     }
-    std::fs::read(path).map_err(|e| format!("Can't read the {what} file {}: {e}", path.display()))
+    std::fs::read(path).map_err(unreadable)
 }
 
 /// The proxy `options` describe, never used for loopback hosts or the
 /// listed bypass hosts.
-fn explicit_proxy(options: &ProxyOptions) -> Result<Proxy, String> {
+fn explicit_proxy(options: &ProxyOptions) -> Result<Proxy, ClientError> {
     let url = options.url.trim();
-    let proxy = Proxy::all(url).map_err(|e| format!("The proxy URL {url:?} is not valid: {e}"))?;
+    let proxy = Proxy::all(url).map_err(|reason| ClientError::InvalidProxy {
+        url: url.to_owned(),
+        reason,
+    })?;
     let listed = options.bypass.trim();
     let bypass = if listed.is_empty() {
         LOOPBACK.to_owned()
@@ -232,7 +269,7 @@ fn first_env(names: &[&str]) -> Option<String> {
 /// [`try_build_client`], falling back to default TLS settings (and logging
 /// why) when `options` are rejected. Fails only when even those can't be
 /// set up, as with a broken system certificate store.
-pub fn build_client_with(options: TlsOptions) -> Result<Client, String> {
+pub fn build_client_with(options: TlsOptions) -> Result<Client, ClientError> {
     try_build_client(options).or_else(|err| {
         eprintln!("HTTP client: {err}; falling back to default TLS settings");
         try_build_client(TlsOptions::default())
@@ -299,7 +336,7 @@ mod tests {
             ca_pem: Some(fixture("missing.pem")),
             ..ClientOptions::default()
         };
-        let error = try_build_client_with(&missing).unwrap_err();
+        let error = try_build_client_with(&missing).unwrap_err().to_string();
         assert!(
             error.starts_with("Can't read the certificate authority file")
                 && error.contains("missing.pem"),
@@ -310,7 +347,7 @@ mod tests {
             ca_pem: Some(fixture("client.key")),
             ..ClientOptions::default()
         };
-        let error = try_build_client_with(&key_as_ca).unwrap_err();
+        let error = try_build_client_with(&key_as_ca).unwrap_err().to_string();
         assert!(
             error.contains("holds no certificate") || error.contains("not valid PEM"),
             "{error}"
@@ -323,7 +360,7 @@ mod tests {
             }),
             ..ClientOptions::default()
         };
-        let error = try_build_client_with(&swapped).unwrap_err();
+        let error = try_build_client_with(&swapped).unwrap_err().to_string();
         assert!(error.starts_with("The client certificate"), "{error}");
 
         let proxy = ClientOptions {
@@ -333,7 +370,7 @@ mod tests {
             }),
             ..ClientOptions::default()
         };
-        let error = try_build_client_with(&proxy).unwrap_err();
+        let error = try_build_client_with(&proxy).unwrap_err().to_string();
         assert!(error.starts_with("The proxy URL"), "{error}");
     }
 

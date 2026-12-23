@@ -132,7 +132,7 @@ pub(super) fn dragged_ids(state: &AppState, dragged: &str) -> Vec<String> {
 
 pub(super) fn drop_selection(state: &mut AppState, dragged: &str, target: &DropTarget) {
     let ids = dragged_ids(state, dragged);
-    if ids.iter().any(|id| *id == target.id) {
+    if ids.contains(&target.id) {
         return;
     }
     tree::drop_items(state, dragged, &ids, target);
@@ -251,7 +251,7 @@ fn move_to(state: &mut AppState, parent_id: &str, parent_is_collection: bool) {
         collection_id,
         anchor: workspace::DropAnchor::Append,
     };
-    tree::move_items(state, &ids, plan);
+    tree::move_items(state, &ids, &plan);
 }
 
 #[cfg(test)]

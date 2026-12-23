@@ -7,7 +7,7 @@ use iced::{Alignment, Background, Border, Element, Shadow, Vector};
 use crate::ui::theme::{RADIUS_SM, SPACE_MD, SPACE_XS, TEXT_SM, TOOLTIP_DELAY, Tokens};
 
 /// Wraps `content` in a tooltip shown below it.
-pub fn tooltip<'a, M: 'a>(
+pub(crate) fn tooltip<'a, M: 'a>(
     t: &'a Tokens,
     content: impl Into<Element<'a, M>>,
     label: impl Into<String>,
@@ -16,7 +16,7 @@ pub fn tooltip<'a, M: 'a>(
     tooltip_at(t, content, label, shortcut, Position::Bottom)
 }
 
-pub fn tooltip_at<'a, M: 'a>(
+pub(crate) fn tooltip_at<'a, M: 'a>(
     t: &'a Tokens,
     content: impl Into<Element<'a, M>>,
     label: impl Into<String>,
@@ -43,7 +43,7 @@ pub fn tooltip_at<'a, M: 'a>(
 }
 
 /// The floating-surface style shared by tooltips and menus.
-pub fn bubble(t: &Tokens) -> container::Style {
+pub(crate) fn bubble(t: &Tokens) -> container::Style {
     container::Style {
         background: Some(Background::Color(t.raised)),
         text_color: Some(t.text),
@@ -62,6 +62,6 @@ pub fn bubble(t: &Tokens) -> container::Style {
 }
 
 /// "Ctrl T" style shortcut text for `key` with the platform modifier.
-pub fn shortcut(key: &str) -> String {
+pub(crate) fn shortcut(key: &str) -> String {
     format!("{} {key}", crate::ui::theme::MOD_KEY)
 }

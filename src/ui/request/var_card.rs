@@ -45,7 +45,7 @@ fn decorations(colors: &VariableColors, line: &str) -> Vec<Decoration> {
 }
 
 #[derive(Clone)]
-pub struct Vars<'a> {
+pub(crate) struct Vars<'a> {
     pub card: Option<&'a VarCard>,
     pub tab_id: &'a str,
     pub t: &'a Tokens,
@@ -64,7 +64,7 @@ impl<'a> Vars<'a> {
             })
     }
 
-    pub fn wrap_editor(
+    pub(crate) fn wrap_editor(
         &self,
         content: Element<'a, Message>,
         field: String,
@@ -107,7 +107,7 @@ impl<'a> Vars<'a> {
         )
     }
 
-    pub fn wrap(
+    pub(crate) fn wrap(
         &self,
         content: impl Into<Element<'a, Message>>,
         field: String,
@@ -130,7 +130,7 @@ impl<'a> Vars<'a> {
 }
 
 impl Vars<'_> {
-    pub fn text<'b>(
+    pub(crate) fn text<'b>(
         &self,
         value: &'b str,
         font: Option<iced::Font>,
@@ -152,7 +152,7 @@ impl Vars<'_> {
         }
     }
 
-    pub fn value_text<'b>(&self, value: &'b str, overdraw: Overdraw) -> FieldText<'b> {
+    pub(crate) fn value_text<'b>(&self, value: &'b str, overdraw: Overdraw) -> FieldText<'b> {
         self.text(
             value,
             Some(MONO),
@@ -175,7 +175,7 @@ fn source(scope: &Scope) -> String {
     }
 }
 
-pub fn view<'a>(card: &'a VarCard, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(card: &'a VarCard, t: &'a Tokens) -> Element<'a, Message> {
     let undefined = card.scope == Scope::Undefined;
     let source_color = if undefined {
         t.status.warning
@@ -237,32 +237,7 @@ pub fn view<'a>(card: &'a VarCard, t: &'a Tokens) -> Element<'a, Message> {
     }
     body = body.push(value_row);
     if undefined {
-        let mut choices = row![text("Add to").size(TEXT_CAPTION).color(t.text_muted)]
-            .spacing(SPACE_XS)
-            .align_y(Alignment::Center);
-        for target in &card.targets {
-            let variant = if card.target == Some(*target) {
-                Variant::Secondary
-            } else {
-                Variant::Ghost
-            };
-            choices = choices.push(
-                button(t, target.label(), variant, Size::Compact)
-                    .on_press(Message::VarCard(VarCardMsg::TargetChosen(*target))),
-            );
-        }
-        if card.can_choose_secret() {
-            let variant = if card.secret {
-                Variant::Secondary
-            } else {
-                Variant::Ghost
-            };
-            choices = choices.push(
-                button(t, "Secret", variant, Size::Compact)
-                    .on_press(Message::VarCard(VarCardMsg::SecretToggled)),
-            );
-        }
-        body = body.push(choices);
+        body = body.push(target_choices(card, t));
     }
     let save_label = if undefined { "Add" } else { "Save" };
     let can_save = card.editable() && (undefined || card.edited());
@@ -281,6 +256,35 @@ pub fn view<'a>(card: &'a VarCard, t: &'a Tokens) -> Element<'a, Message> {
     );
     body = body.push(actions);
     panel(body, t)
+}
+
+fn target_choices<'a>(card: &'a VarCard, t: &'a Tokens) -> Element<'a, Message> {
+    let mut choices = row![text("Add to").size(TEXT_CAPTION).color(t.text_muted)]
+        .spacing(SPACE_XS)
+        .align_y(Alignment::Center);
+    for target in &card.targets {
+        let variant = if card.target == Some(*target) {
+            Variant::Secondary
+        } else {
+            Variant::Ghost
+        };
+        choices = choices.push(
+            button(t, target.label(), variant, Size::Compact)
+                .on_press(Message::VarCard(VarCardMsg::TargetChosen(*target))),
+        );
+    }
+    if card.can_choose_secret() {
+        let variant = if card.secret {
+            Variant::Secondary
+        } else {
+            Variant::Ghost
+        };
+        choices = choices.push(
+            button(t, "Secret", variant, Size::Compact)
+                .on_press(Message::VarCard(VarCardMsg::SecretToggled)),
+        );
+    }
+    choices.into()
 }
 
 fn panel<'a>(body: iced::widget::Column<'a, Message>, t: &'a Tokens) -> Element<'a, Message> {

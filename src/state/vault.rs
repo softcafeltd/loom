@@ -4,7 +4,7 @@ use std::sync::Arc;
 use loom_store::vault::{KeyStore, VaultStatus, Zeroizing};
 
 #[derive(Clone)]
-pub struct RecoveryText(pub Arc<Zeroizing<String>>);
+pub(crate) struct RecoveryText(pub Arc<Zeroizing<String>>);
 
 impl fmt::Debug for RecoveryText {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -12,7 +12,7 @@ impl fmt::Debug for RecoveryText {
     }
 }
 
-pub struct VaultPanel {
+pub(crate) struct VaultPanel {
     pub keys: Arc<dyn KeyStore>,
     pub status: Option<VaultStatus>,
     pub warning: Option<String>,
@@ -25,7 +25,7 @@ pub struct VaultPanel {
 }
 
 impl VaultPanel {
-    pub fn new(
+    pub(crate) fn new(
         keys: Arc<dyn KeyStore>,
         status: Option<VaultStatus>,
         require: bool,

@@ -17,11 +17,11 @@ const FILE_NAME: &str = "loom-ca.pem";
 pub(super) fn export(state: &mut AppState) -> Task<Message> {
     on_store(
         state,
-        |conn, name| match load_proxy_ca(conn)? {
+        |conn, name| match load_proxy_ca(conn).map_err(|e| e.to_string())? {
             Some(ca) => CaInfo::of(&ca),
             None => replaced(conn, name),
         },
-        |result| SettingsMsg::ProxyCaReadyToExport(result),
+        SettingsMsg::ProxyCaReadyToExport,
     )
 }
 
@@ -33,7 +33,7 @@ pub(super) fn replace(state: &mut AppState) -> Task<Message> {
 
 fn replaced(conn: &Connection, name: &str) -> Result<CaInfo, String> {
     let ca = loom_serve::generate_ca(name, now_millis())?;
-    save_proxy_ca(conn, &ca)?;
+    save_proxy_ca(conn, &ca).map_err(|e| e.to_string())?;
     CaInfo::of(&ca)
 }
 

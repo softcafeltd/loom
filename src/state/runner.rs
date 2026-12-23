@@ -3,12 +3,12 @@ use loom_core::iteration::Row;
 use tokio_util::sync::CancellationToken;
 
 /// How much of a response body the runner keeps for its detail pane.
-pub const BODY_KEPT: usize = 64 * 1024;
+pub(crate) const BODY_KEPT: usize = 64 * 1024;
 
 /// The collection runner: what it runs, with which options, and how each
 /// request went.
 #[derive(Debug)]
-pub struct RunnerState {
+pub(crate) struct RunnerState {
     pub collection_id: String,
     pub title: String,
     pub items: Vec<RunItem>,
@@ -34,7 +34,7 @@ pub struct RunnerState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunOptions {
+pub(crate) struct RunOptions {
     /// Milliseconds to wait between requests, as typed.
     pub delay_text: String,
     pub stop_on_failure: bool,
@@ -52,22 +52,22 @@ pub struct RunOptions {
 
 /// A CSV or JSON data file, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DataFile {
+pub(crate) struct DataFile {
     pub name: String,
     pub rows: Vec<Row>,
 }
 
 /// The most rows the runner lists; `loom-cli run --data` has no such limit.
-pub const MAX_DATA_ROWS: usize = 1000;
+pub(crate) const MAX_DATA_ROWS: usize = 1000;
 
 impl RunOptions {
-    pub fn delay_ms(&self) -> u64 {
+    pub(crate) fn delay_ms(&self) -> u64 {
         self.delay_text.trim().parse().unwrap_or(0)
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RunPhase {
+pub(crate) enum RunPhase {
     Ready,
     Running,
     Stopped,
@@ -76,7 +76,7 @@ pub enum RunPhase {
 
 /// One request in the runner's list.
 #[derive(Debug, Clone)]
-pub struct RunItem {
+pub(crate) struct RunItem {
     pub request_id: String,
     pub name: String,
     pub method: &'static str,
@@ -90,7 +90,7 @@ pub struct RunItem {
 
 /// How a request went, with what the detail pane shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunResult {
+pub(crate) struct RunResult {
     pub outcome: Outcome,
     /// The start of the response body, at most [`BODY_KEPT`] bytes.
     pub body: String,
@@ -101,7 +101,7 @@ pub struct RunResult {
 
 impl RunnerState {
     /// Lists the requests once, or once per row of the data file.
-    pub fn relist(&mut self) {
+    pub(crate) fn relist(&mut self) {
         self.selected = None;
         self.items = match &self.options.data {
             None => self.templates.clone(),
@@ -117,7 +117,7 @@ impl RunnerState {
     }
 
     /// The items whose name contains the filter, by index.
-    pub fn shown(&self) -> Vec<usize> {
+    pub(crate) fn shown(&self) -> Vec<usize> {
         let needle = self.options.filter.trim().to_lowercase();
         self.items
             .iter()
@@ -128,7 +128,7 @@ impl RunnerState {
     }
 
     /// `(sent, failed)` over the items that have a result.
-    pub fn counts(&self) -> (usize, usize) {
+    pub(crate) fn counts(&self) -> (usize, usize) {
         let done = self.items.iter().filter_map(|item| item.result.as_ref());
         done.fold((0, 0), |(sent, failed), result| {
             (
@@ -138,7 +138,7 @@ impl RunnerState {
         })
     }
 
-    pub fn is_running(&self) -> bool {
+    pub(crate) fn is_running(&self) -> bool {
         self.phase == RunPhase::Running
     }
 }

@@ -1,8 +1,8 @@
 //! The command palette: one search over open tabs, saved requests, history
 //! and commands. Results are computed in update; the view only lays them out.
 
-pub mod commands;
-pub mod search;
+pub(crate) mod commands;
+pub(crate) mod search;
 
 use iced::widget::{Space, column, container, row, text, text_input};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
@@ -30,7 +30,7 @@ const MIN_KEPT_CHARS: usize = 4;
 /// Cuts every hit's text to its row, once per search, so each row is one
 /// line however long a name or URL is: labels lead and are cut with "…"
 /// only when they alone overflow; the muted text fills what is left.
-pub fn fit_rows(hits: &mut [Hit]) {
+pub(crate) fn fit_rows(hits: &mut [Hit]) {
     for hit in hits {
         let room = text_room(&hit.end);
         if let Some(host) = hit.host.take() {
@@ -91,16 +91,16 @@ fn text_room(end: &End) -> f32 {
     WIDTH - 2.0 * HAIRLINE - 2.0 * SPACE_LG - LEAD - SPACE_LG - trailing
 }
 
-pub const SEARCH_ID: &str = "palette-search";
-pub const LIST_ID: &str = "palette-list";
-pub const WIDTH: f32 = 560.0;
+pub(crate) const SEARCH_ID: &str = "palette-search";
+pub(crate) const LIST_ID: &str = "palette-list";
+pub(crate) const WIDTH: f32 = 560.0;
 /// The tallest the palette gets; longer result lists scroll.
-pub const MAX_HEIGHT: f32 = 420.0;
+pub(crate) const MAX_HEIGHT: f32 = 420.0;
 const INPUT_HEIGHT: f32 = 44.0;
-pub const ROW: f32 = CONTROL_XL;
-pub const HEADER: f32 = 24.0;
+pub(crate) const ROW: f32 = CONTROL_XL;
+pub(crate) const HEADER: f32 = 24.0;
 /// The list's own vertical padding.
-pub const LIST_PAD: f32 = SPACE_XS;
+pub(crate) const LIST_PAD: f32 = SPACE_XS;
 /// Room for the method or icon in front of each label.
 const LEAD: f32 = 52.0;
 /// Distance from the top of the window.
@@ -108,7 +108,7 @@ const TOP: f32 = 88.0;
 
 /// Results of the current query, computed when it changes.
 #[derive(Debug, Clone, Default)]
-pub struct Results {
+pub(crate) struct Results {
     pub hits: Vec<Hit>,
     /// Vertical scroll offset of the list, to keep the selection in view.
     pub scroll_y: f32,
@@ -116,12 +116,12 @@ pub struct Results {
 
 /// The list's visible height: everything under the search field and its
 /// rule, inside the card's border.
-pub const fn list_viewport() -> f32 {
+pub(crate) const fn list_viewport() -> f32 {
     MAX_HEIGHT - INPUT_HEIGHT - 3.0 * HAIRLINE
 }
 
 /// Top and bottom of hit `index` inside the list, headers included.
-pub fn row_span(hits: &[Hit], index: usize) -> (f32, f32) {
+pub(crate) fn row_span(hits: &[Hit], index: usize) -> (f32, f32) {
     let mut y = LIST_PAD;
     let mut group = None;
     for (i, hit) in hits.iter().enumerate() {
@@ -137,7 +137,7 @@ pub fn row_span(hits: &[Hit], index: usize) -> (f32, f32) {
     (y, y)
 }
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let results = &state.palette_results;
     let mut card = column![input(state, t)];

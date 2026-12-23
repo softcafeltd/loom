@@ -50,15 +50,19 @@ pub(super) fn commands(input: &str) -> Vec<Vec<String>> {
         Dialect::Cmd => lex_cmd(input),
         dialect => PosixLexer::new(input, dialect == Dialect::PowerShell).run(),
     };
-    let mut commands = vec![Vec::new()];
-    for token in tokens {
-        match token {
-            Token::Word(word) => commands.last_mut().expect("never empty").push(word),
-            Token::Operator => commands.push(Vec::new()),
-        }
-    }
-    commands.retain(|words| !words.is_empty());
-    commands
+    tokens
+        .split(|token| matches!(token, Token::Operator))
+        .map(|words| {
+            words
+                .iter()
+                .filter_map(|token| match token {
+                    Token::Word(word) => Some(word.clone()),
+                    Token::Operator => None,
+                })
+                .collect()
+        })
+        .filter(|words: &Vec<String>| !words.is_empty())
+        .collect()
 }
 
 /// The words of the first command in `input`.
@@ -290,7 +294,10 @@ impl<'a> PosixLexer<'a> {
                 // precedes `$`, a backtick, `"`, `\` or a newline — so
                 // `"C:\tmp\x"` keeps its path separators.
                 '\\' if !self.powershell => match self.chars.peek() {
-                    Some('$' | '`' | '"' | '\\') => word.push(self.chars.next().expect("peeked")),
+                    Some(&escaped @ ('$' | '`' | '"' | '\\')) => {
+                        self.chars.next();
+                        word.push(escaped);
+                    }
                     Some('\n') => {
                         self.chars.next();
                     }
@@ -352,7 +359,7 @@ impl<'a> PosixLexer<'a> {
                 }
             }
             '0'..='7' => {
-                let first = c.to_digit(8).expect("octal digit");
+                let first = c.to_digit(8).unwrap_or_default();
                 let rest = self.digits_after(8, 2, first);
                 bytes.push(low_byte(rest));
             }
@@ -376,10 +383,11 @@ impl<'a> PosixLexer<'a> {
 
     fn digits_after(&mut self, radix: u32, max: usize, mut value: u32) -> u32 {
         for _ in 0..max {
-            match self.chars.next_if(|c| c.is_digit(radix)) {
-                Some(d) => value = value * radix + d.to_digit(radix).expect("checked"),
-                None => break,
-            }
+            let next = self.chars.next_if(|c| c.is_digit(radix));
+            let Some(digit) = next.and_then(|c| c.to_digit(radix)) else {
+                break;
+            };
+            value = value * radix + digit;
         }
         value
     }
@@ -466,8 +474,9 @@ fn lex_cmd(input: &str) -> Vec<Token> {
                 quoted = !quoted;
                 has_content = true;
             }
-            '\\' if matches!(chars.peek(), Some(('"' | '\\', _))) => {
-                word.push(chars.next().expect("peeked").0);
+            '\\' => {
+                let kept = chars.next_if(|&(next, _)| matches!(next, '"' | '\\'));
+                word.push(kept.map_or('\\', |(next, _)| next));
                 has_content = true;
             }
             c if !quoted && !escaped && is_operator(c) => {

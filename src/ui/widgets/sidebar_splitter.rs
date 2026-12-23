@@ -13,7 +13,7 @@ const GRAB: f32 = 3.0;
 
 /// `width` is the whole sidebar; `on_resize` receives the new value of the
 /// same measure.
-pub fn sidebar_splitter<'a, M: Clone + 'a>(
+pub(crate) fn sidebar_splitter<'a, M: Clone + 'a>(
     t: &'a Tokens,
     width: f32,
     on_resize: fn(f32) -> M,

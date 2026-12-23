@@ -13,7 +13,7 @@ use super::tabs::TabSnapshot;
 /// session written by an older or newer version still restores the settings
 /// it does have instead of failing as a whole and resetting all of them.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct AppSession {
+pub(crate) struct AppSession {
     #[serde(default, deserialize_with = "lenient_tabs")]
     pub tabs: Vec<TabSnapshot>,
     #[serde(default)]
@@ -23,7 +23,7 @@ pub struct AppSession {
     #[serde(default)]
     pub sidebar_panel: String,
     /// Sidebar content width in px.
-    #[serde(default = "legacy_sidebar_width")]
+    #[serde(default = "default_sidebar_width")]
     pub sidebar_width: f32,
     /// Sidebar collapsed to its icon rail.
     #[serde(default)]
@@ -36,9 +36,6 @@ pub struct AppSession {
     /// (Settings → Layout).
     #[serde(default)]
     pub horizontal_layout: bool,
-    /// Request panel share of the request/response split (1–99).
-    #[serde(default = "default_panel_split")]
-    pub panel_split: u16,
     /// Show changes at once instead of animating them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reduce_motion: bool,
@@ -86,10 +83,6 @@ pub struct AppSession {
         skip_serializing_if = "crate::state::network::NetworkSettings::is_empty"
     )]
     pub network: crate::state::network::NetworkSettings,
-    /// Check GitHub releases on launch. Off by default: old
-    /// sessions that predate the setting get the new quiet behavior too.
-    #[serde(default)]
-    pub auto_check_updates: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub require_vault: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -109,15 +102,6 @@ fn default_timeout_ms() -> u64 {
 /// Sidebar width on a fresh install.
 pub(crate) fn default_sidebar_width() -> f32 {
     272.0
-}
-
-/// Sidebar width a saved session without the field was shown at.
-fn legacy_sidebar_width() -> f32 {
-    200.0
-}
-
-pub(crate) fn default_panel_split() -> u16 {
-    50
 }
 
 pub(crate) fn default_ui_scale() -> f64 {
@@ -162,12 +146,11 @@ mod tests {
     }
 
     #[test]
-    fn sessions_from_before_the_layout_settings_get_defaults() {
+    fn a_session_without_the_layout_settings_gets_defaults() {
         let session: AppSession = serde_json::from_str(r#"{"tabs": []}"#).unwrap();
         assert!(!session.horizontal_layout);
-        assert_eq!(session.panel_split, 50);
         assert_eq!(session.ui_scale, 1.0);
-        assert_eq!(session.sidebar_width, 200.0);
+        assert_eq!(session.sidebar_width, default_sidebar_width());
         assert_eq!(session.default_timeout_ms, 30_000);
         assert_eq!(session.git_user_name, None);
     }

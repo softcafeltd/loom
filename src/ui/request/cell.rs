@@ -26,11 +26,11 @@ const PREVIEW_CHARS: usize = 200;
 /// that per-layout shaping stays trivial, and with no line breaks to corrupt
 /// the input's single-line cursor math. Length first — O(1) — so huge values
 /// skip the byte scan entirely.
-pub fn is_inline(value: &str) -> bool {
+pub(crate) fn is_inline(value: &str) -> bool {
     value.len() <= INLINE_LIMIT && !value.bytes().any(|b| b == b'\n' || b == b'\r')
 }
 
-pub fn text_cell<'a>(
+pub(crate) fn text_cell<'a>(
     placeholder: &'static str,
     value: &'a str,
     size: f32,
@@ -83,7 +83,7 @@ pub fn text_cell<'a>(
 }
 
 /// A value too large for an inline input: its first line, cut, and its size.
-pub fn preview<'a, M: 'a>(value: &str, t: &'a crate::ui::theme::Tokens) -> Element<'a, M> {
+pub(crate) fn preview<'a, M: 'a>(value: &str, t: &'a crate::ui::theme::Tokens) -> Element<'a, M> {
     let mut head: String = value.chars().take(PREVIEW_CHARS).collect();
     if let Some(nl) = head.find(['\n', '\r']) {
         head.truncate(nl);

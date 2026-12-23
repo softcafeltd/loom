@@ -12,7 +12,7 @@ const FIELD_WIDTH: f32 = 260.0;
 
 /// The fields show what git itself would use as their placeholders, so
 /// leaving them empty reads as "this".
-pub fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let fallback = state.git.default_identity.as_ref();
     let input = |placeholder: &'a str, value: &'a str, on_input: fn(String) -> SettingsMsg| {
         text_input(placeholder, value)

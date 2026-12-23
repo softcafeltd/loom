@@ -200,13 +200,13 @@ pub(crate) fn load(options: &LoadOptions) -> Result<bool, String> {
             if tokio::signal::ctrl_c().await.is_ok() {
                 cancel.cancel();
             }
-            std::future::pending::<()>().await;
+            std::future::pending::<std::convert::Infallible>().await
         }
     };
     let summary = runtime.block_on(async {
         let engine = loom_load::run(plan, batch, runner, host, cancel.clone(), sender);
         tokio::select! {
-            () = stopper => unreachable!("the stopper never ends"),
+            never = stopper => match never {},
             (result, ()) = async { tokio::join!(engine, consume) } => result,
         }
     })?;

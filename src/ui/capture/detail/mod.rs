@@ -21,7 +21,7 @@ fn send(msg: CaptureMsg) -> Message {
     Message::Capture(msg)
 }
 
-pub fn view<'a>(
+pub(super) fn view<'a>(
     state: &'a AppState,
     t: &'static Tokens,
     shown: &'a ReadableCapture,

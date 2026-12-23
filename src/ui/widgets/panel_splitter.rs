@@ -14,7 +14,7 @@ use crate::ui::theme::{HAIRLINE, MIN_PANE, TAB_INDICATOR, Tokens};
 const GRAB: f32 = 3.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Orientation {
+pub(crate) enum Orientation {
     /// Request on the left, response on the right.
     SideBySide,
     /// Request above, response below.
@@ -23,12 +23,12 @@ pub enum Orientation {
 
 /// The request pane's extent along the split, including its hairline:
 /// the saved size (or `default`), kept so both panes stay usable in `total`.
-pub fn pane_extent(saved: Option<f32>, default: f32, total: f32) -> f32 {
+pub(crate) fn pane_extent(saved: Option<f32>, default: f32, total: f32) -> f32 {
     let max = (total - MIN_PANE).max(MIN_PANE);
     saved.unwrap_or(default).clamp(MIN_PANE, max)
 }
 
-pub fn panel_splitter<'a, M: Clone + 'a>(
+pub(crate) fn panel_splitter<'a, M: Clone + 'a>(
     t: &'a Tokens,
     extent: f32,
     orientation: Orientation,

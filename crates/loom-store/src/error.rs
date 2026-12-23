@@ -3,13 +3,19 @@ use rusqlite::Connection;
 /// A failed read or write. Its message is the underlying SQLite or JSON
 /// error's, except a write to a read-only database, which says why.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum DbError {
+pub enum DbError {
     #[error("{}", sql_message(.0))]
     Sql(#[from] rusqlite::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
     Vault(#[from] crate::vault::VaultError),
+    #[error(transparent)]
+    Keyring(#[from] crate::vault::KeyStoreError),
+    #[error("HTTPS capture needs encrypted storage, so its private key is never on disk as it is")]
+    NeedsVault,
+    #[error("This recovery key does not open this data.")]
+    WrongRecoveryKey,
 }
 
 fn sql_message(error: &rusqlite::Error) -> String {

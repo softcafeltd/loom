@@ -9,19 +9,19 @@ use crate::ui::components::icon_button::{IconSize, icon_button};
 use crate::ui::icons;
 use crate::ui::theme::{SPACE_LG, SPACE_XS, TEXT_CAPTION, Tokens};
 
-pub mod body;
-pub mod cookies;
-pub mod diff;
-pub mod events;
-pub mod header;
-pub mod headers;
+pub(crate) mod body;
+pub(crate) mod cookies;
+pub(crate) mod diff;
+pub(crate) mod events;
+pub(crate) mod header;
+pub(crate) mod headers;
 pub(in crate::ui) mod sent;
-pub mod states;
-pub mod tabs;
-pub mod tests;
+pub(crate) mod states;
+pub(crate) mod tabs;
+pub(crate) mod tests;
 
 /// The whole pane: response tabs only once there is a response to show.
-pub fn pane<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn pane<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
     if tab.is_loading {
         if let Some(stream) = &tab.stream {
             return events::live(stream, t);

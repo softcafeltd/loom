@@ -13,7 +13,7 @@ const HEADROOM: f32 = 1.1;
 const SPIKE: f32 = 4.0;
 const FEWEST_TO_JUDGE_A_SPIKE: usize = 5;
 
-pub struct Chart {
+pub(super) struct Chart {
     pub title: &'static str,
     pub points: Vec<(f32, f32)>,
     pub span: f32,

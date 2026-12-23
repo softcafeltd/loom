@@ -16,7 +16,7 @@ pub(super) fn save(state: &mut AppState) -> Task<Message> {
     let tab = state.tabs.active_tab();
     let tab_id = tab.id.clone();
     if let Some((request_id, placement)) = current_placement(state, &tab_id) {
-        return save_request(state, &tab_id, request_id, placement);
+        return save_request(state, &tab_id, &request_id, &placement);
     }
     let name = if tab.url.is_empty() {
         tab.title.clone()
@@ -108,8 +108,8 @@ fn confirm(state: &mut AppState) -> Task<Message> {
     save_request(
         state,
         &dialog.tab_id,
-        uuid::Uuid::new_v4().to_string(),
-        placement,
+        &uuid::Uuid::new_v4().to_string(),
+        &placement,
     )
 }
 

@@ -86,7 +86,7 @@ fn run_row<'a>(
     .into()
 }
 
-pub fn list<'a>(load: &'a LoadState, t: &'static Tokens) -> Option<Element<'a, Message>> {
+pub(super) fn list<'a>(load: &'a LoadState, t: &'static Tokens) -> Option<Element<'a, Message>> {
     if load.past_runs.is_empty() || load.is_running() {
         return None;
     }

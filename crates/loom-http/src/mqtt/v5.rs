@@ -12,7 +12,7 @@ use rumqttc::v5::mqttbytes::{Error, QoS};
 use rumqttc::v5::{MqttState, Request, StateError};
 
 use super::session::{Dialect, Incoming, MAX_PACKET, MAX_UNANSWERED, Will};
-use super::{MqttCommand, MqttEvent};
+use super::{MqttCommand, MqttError, MqttEvent};
 
 pub(super) struct V5 {
     state: MqttState,
@@ -31,7 +31,7 @@ impl V5 {
         }
     }
 
-    fn put(&mut self, request: Request, out: &mut BytesMut) -> Result<(), String> {
+    fn put(&mut self, request: Request, out: &mut BytesMut) -> Result<(), MqttError> {
         let packet = self
             .state
             .handle_outgoing_packet(request)
@@ -40,12 +40,12 @@ impl V5 {
         self.write(packet, out)
     }
 
-    fn write(&self, packet: Option<Packet>, out: &mut BytesMut) -> Result<(), String> {
+    fn write(&self, packet: Option<Packet>, out: &mut BytesMut) -> Result<(), MqttError> {
         match packet {
             Some(packet) => packet
                 .write(out, self.largest)
                 .map(|_| ())
-                .map_err(|e| e.to_string()),
+                .map_err(|e| MqttError::Protocol(e.to_string())),
             None => Ok(()),
         }
     }
@@ -57,7 +57,7 @@ impl Dialect for V5 {
         options: &MqttOptions,
         will: Option<Will>,
         out: &mut BytesMut,
-    ) -> Result<(), String> {
+    ) -> Result<(), MqttError> {
         let mut properties = ConnectProperties::new();
         properties.max_packet_size = Some(MAX_PACKET);
         // A session ends with its connection unless it is given a life of
@@ -78,7 +78,7 @@ impl Dialect for V5 {
         self.write(Some(Packet::Connect(connect, will, login)), out)
     }
 
-    fn send(&mut self, command: MqttCommand, out: &mut BytesMut) -> Result<(), String> {
+    fn send(&mut self, command: MqttCommand, out: &mut BytesMut) -> Result<(), MqttError> {
         let request = match command {
             MqttCommand::Publish {
                 topic,
@@ -113,9 +113,9 @@ impl Dialect for V5 {
         self.state.collision.is_some() || self.state.inflight() + 1 >= MAX_UNANSWERED
     }
 
-    fn ping(&mut self, out: &mut BytesMut) -> Result<(), String> {
+    fn ping(&mut self, out: &mut BytesMut) -> Result<(), MqttError> {
         if self.state.await_pingresp {
-            return Err("The broker stopped answering".to_owned());
+            return Err(MqttError::Silent);
         }
         self.put(Request::PingReq, out)
     }
@@ -128,11 +128,11 @@ impl Dialect for V5 {
         &mut self,
         input: &mut BytesMut,
         out: &mut BytesMut,
-    ) -> Result<Option<Incoming>, String> {
+    ) -> Result<Option<Incoming>, MqttError> {
         let packet = match Packet::read(input, Some(MAX_PACKET)) {
             Ok(packet) => packet,
             Err(Error::InsufficientBytes(_)) => return Ok(None),
-            Err(e) => return Err(format!("The broker sent something unreadable: {e}")),
+            Err(e) => return Err(MqttError::Unreadable(e.to_string())),
         };
         let event = match &packet {
             Packet::ConnAck(answer) if answer.code != ConnectReturnCode::Success => {
@@ -141,7 +141,7 @@ impl Dialect for V5 {
                     .as_ref()
                     .and_then(|properties| properties.reason_string.clone())
                     .unwrap_or_else(|| words(&format!("{:?}", answer.code)));
-                return Err(format!("The broker refused the connection: {said}"));
+                return Err(MqttError::Refused(said));
             }
             Packet::ConnAck(answer) => {
                 let properties = answer.properties.as_ref();
@@ -181,7 +181,7 @@ impl Dialect for V5 {
     }
 }
 
-fn explain(error: &StateError) -> String {
+fn explain(error: &StateError) -> MqttError {
     match error {
         StateError::ServerDisconnect {
             reason_code,
@@ -190,9 +190,9 @@ fn explain(error: &StateError) -> String {
             let said = reason_string
                 .clone()
                 .unwrap_or_else(|| words(&format!("{reason_code:?}")));
-            format!("The broker ended the session: {said}")
+            MqttError::Ended(said)
         }
-        other => other.to_string(),
+        other => MqttError::Protocol(other.to_string()),
     }
 }
 

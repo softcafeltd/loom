@@ -5,7 +5,7 @@ use crate::ui::theme::Palette;
 // ── Text input ────────────────────────────────────────────────────────────────
 
 /// For kv-table cells (params, headers, cookies): see `components::field::cell`.
-pub fn cell_input(
+pub(crate) fn cell_input(
     _theme: &iced::Theme,
     status: iced::widget::text_input::Status,
 ) -> iced::widget::text_input::Style {
@@ -13,7 +13,7 @@ pub fn cell_input(
 }
 
 /// For form fields (auth inputs, the find bar): see `components::field`.
-pub fn field_input(
+pub(crate) fn field_input(
     _theme: &iced::Theme,
     status: iced::widget::text_input::Status,
 ) -> iced::widget::text_input::Style {
@@ -24,7 +24,7 @@ pub fn field_input(
 
 /// Matches `field_input` so dropdowns and text fields look like one family —
 /// including its states: brighter border on hover, accent while open.
-pub fn pick_list(
+pub(crate) fn pick_list(
     _theme: &iced::Theme,
     status: iced::widget::pick_list::Status,
 ) -> iced::widget::pick_list::Style {
@@ -48,7 +48,7 @@ pub fn pick_list(
 
 // ── text_editor (scripts panel uses iced text_editor, not CodeEditor) ─────────
 
-pub fn scripts_editor(
+pub(crate) fn scripts_editor(
     _theme: &iced::Theme,
     _status: iced::widget::text_editor::Status,
 ) -> iced::widget::text_editor::Style {
@@ -74,7 +74,7 @@ pub fn scripts_editor(
 // ── Container helpers ─────────────────────────────────────────────────────────
 
 /// A slightly-raised container for section headers inside panels.
-pub fn section_header(_theme: &iced::Theme) -> iced::widget::container::Style {
+pub(crate) fn section_header(_theme: &iced::Theme) -> iced::widget::container::Style {
     iced::widget::container::Style {
         background: Some(Background::Color(Palette::surface_high())),
         border: Border {
@@ -91,7 +91,7 @@ pub fn section_header(_theme: &iced::Theme) -> iced::widget::container::Style {
 /// The bubble every hover tooltip sits in: raised surface, hairline border,
 /// soft shadow. Without a container style a tooltip draws bare text straight
 /// over whatever is underneath it.
-pub fn tooltip_bubble(_theme: &iced::Theme) -> iced::widget::container::Style {
+pub(crate) fn tooltip_bubble(_theme: &iced::Theme) -> iced::widget::container::Style {
     iced::widget::container::Style {
         background: Some(Background::Color(Palette::surface_raised())),
         text_color: Some(Palette::text()),
@@ -117,7 +117,7 @@ pub fn tooltip_bubble(_theme: &iced::Theme) -> iced::widget::container::Style {
 /// Every icon-only button should go through this: an unlabeled glyph is a
 /// guessing game, and the label is also where the keyboard shortcut lives
 /// ("New tab (Ctrl+T)").
-pub fn tip<'a, Message: 'a>(
+pub(crate) fn tip<'a, Message: 'a>(
     content: impl Into<iced::Element<'a, Message>>,
     label: impl Into<String>,
 ) -> iced::Element<'a, Message> {
@@ -125,7 +125,7 @@ pub fn tip<'a, Message: 'a>(
 }
 
 /// [`tip`] with an explicit placement (e.g. `Right` for the sidebar rail).
-pub fn tip_at<'a, Message: 'a>(
+pub(crate) fn tip_at<'a, Message: 'a>(
     content: impl Into<iced::Element<'a, Message>>,
     label: impl Into<String>,
     position: iced::widget::tooltip::Position,
@@ -150,7 +150,7 @@ pub fn tip_at<'a, Message: 'a>(
 
 /// Borderless icon/text button: transparent at rest, `hover` fill on hover,
 /// a deeper fill while pressed, dimmed when disabled.
-pub fn ghost_button(
+pub(crate) fn ghost_button(
     _theme: &iced::Theme,
     status: iced::widget::button::Status,
 ) -> iced::widget::button::Style {

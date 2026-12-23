@@ -81,17 +81,16 @@ pub enum BodyType {
     Multipart,
     Binary,
     GraphQL,
-    /// Files written before URL-encoded and multipart were separate choices:
-    /// the form went multipart only when an enabled field held a file. Read
-    /// through [`BodyType::resolve_legacy`]; never written.
+    /// A form whose source, such as an HTTPie export, doesn't say how it is
+    /// encoded: [`BodyType::resolve_form`] picks from its fields.
     FormData,
 }
 
 impl BodyType {
-    /// The explicit type a legacy `FormData` body was sent as, so older
-    /// requests keep sending exactly what they sent; other types unchanged.
+    /// The explicit type of a `FormData` body: multipart when an enabled
+    /// field holds a file. Other types are unchanged.
     #[must_use]
-    pub fn resolve_legacy(self, form: &[FormField]) -> Self {
+    pub fn resolve_form(self, form: &[FormField]) -> Self {
         match self {
             Self::FormData
                 if form
@@ -102,17 +101,6 @@ impl BodyType {
             }
             Self::FormData => Self::UrlEncoded,
             other => other,
-        }
-    }
-
-    /// The `Content-Type` a raw body of this type implies.
-    pub fn raw_content_type(&self) -> Option<&'static str> {
-        match self {
-            Self::Text => Some("text/plain"),
-            Self::Xml => Some("application/xml"),
-            Self::Html => Some("text/html"),
-            Self::JavaScript => Some("application/javascript"),
-            _ => None,
         }
     }
 }

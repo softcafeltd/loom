@@ -20,9 +20,9 @@ use crate::ui::theme::{
 };
 use crate::ui::widgets::key_target::key_target;
 
-pub use model::{HistoryCache, split_url};
+pub(crate) use model::{HistoryCache, split_url};
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     if state.history.is_empty() {
         return empty_state(t);

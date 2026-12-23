@@ -23,7 +23,7 @@ use canvas::FlowCanvas;
 
 const RUN_HEIGHT: f32 = 190.0;
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let Some(editor) = &state.flow_editor else {
         return Space::new().into();

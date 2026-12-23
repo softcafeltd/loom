@@ -467,7 +467,7 @@ fn remove_collection(state: &mut AppState, id: &str) {
     state.write(changes);
 }
 
-fn apply_sync(state: &mut AppState, collections: Vec<ImportedCollection>) {
+fn apply_sync(state: &mut AppState, collections: &[ImportedCollection]) {
     for imported in collections {
         crate::app::tree::insert_collection(state, imported);
     }
@@ -495,7 +495,7 @@ mod restore_tests {
             name: id.to_owned(),
             path: PathBuf::from("/tmp"),
             remote_url: None,
-            collection_ids: cols.iter().map(|s| s.to_string()).collect(),
+            collection_ids: cols.iter().map(std::string::ToString::to_string).collect(),
         }
     }
 

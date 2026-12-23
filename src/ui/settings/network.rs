@@ -18,7 +18,7 @@ use super::{Page, rows, section, setting_row, switch};
 
 const PATH_FIELD_WIDTH: f32 = 340.0;
 
-pub fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let tls = state.tls_options;
     let toggle = |label, hint, on, option| {
         setting_row(
@@ -161,7 +161,7 @@ fn apply_bar<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message
 
 /// The status-bar note while a proxy or a private certificate authority is
 /// in use, so a request that behaves oddly has an obvious suspect.
-pub fn network_chip<'a>(state: &AppState, t: &'a Tokens) -> Option<Element<'a, Message>> {
+pub(crate) fn network_chip<'a>(state: &AppState, t: &'a Tokens) -> Option<Element<'a, Message>> {
     let label = match (
         state.network.uses_proxy(),
         !state.network.ca_pem.trim().is_empty(),
@@ -199,7 +199,7 @@ pub fn network_chip<'a>(state: &AppState, t: &'a Tokens) -> Option<Element<'a, M
 /// The status-bar warning while certificate checks are off. It holds for
 /// every request and survives restarts, so it stays in sight until turned
 /// off; a click opens this page.
-pub fn tls_chip<'a>(state: &AppState, t: &'a Tokens) -> Option<Element<'a, Message>> {
+pub(crate) fn tls_chip<'a>(state: &AppState, t: &'a Tokens) -> Option<Element<'a, Message>> {
     if !state.tls_options.accept_invalid_certs {
         return None;
     }

@@ -2,13 +2,13 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-23 · **3 / 7 phases done** · L0, L1 and L4 are done and committed on `loom-foundation`, not pushed
+Last updated: 2026-12-23 · **4 / 7 phases done** · L0, L1, L2 and L4 are done and committed on `loom-foundation`, not pushed
 
 ## Resume here
 
-L0, L1 and L4 are done and committed on branch `loom-foundation`. Further commits and any push wait until the owner asks.
+L0, L1, L2 and L4 are done and committed on branch `loom-foundation`. The owner asked on 2026-12-23 for the remaining phases in order, with one commit for each. Any push waits until the owner asks.
 
-L4 is done and verified on Windows. L2 is the next unblocked phase and starts when the owner says so.
+L3 is the next unblocked phase, then L5 and L6.
 
 ## Progress dashboard
 
@@ -16,7 +16,7 @@ L4 is done and verified on Windows. L2 is the next unblocked phase and starts wh
 |---|---|---|---|---|
 | L0 | Clean import and baseline | DONE | all | plan approval |
 | L1 | Rebrand and identity purge | DONE | L2 to L6 | L0 |
-| L2 | Audit and cleanup | NOT STARTED | L3, L5 | L1 |
+| L2 | Audit and cleanup | DONE | L3, L5 | L1 |
 | L3 | Performance | NOT STARTED | L6 | L2 |
 | L4 | "Dye house" signature look | DONE | L6 | L1, G2 |
 | L5 | GraphQL explorer, import and export | NOT STARTED | L6 | L2 |
@@ -80,7 +80,7 @@ Measured on Windows 11 with Rust 1.100.1 and debug builds. macOS and Linux have 
 | 8 | Publisher is SoftCafe IT Solution Ltd; repository `softcafeltd/loom`; version `0.1.0`. App ID `com.softcafesolution.loom` is used for the macOS bundle, Linux desktop entry, Windows installer, keyring entry and data folder | Your choice of ID. The data folder uses the full ID so it cannot clash with another application named Loom | AGREED |
 | 9 | Cargo package and binary are `loom`, library crates `loom-core`, `loom-http` and so on; display name "Loom"; none published to crates.io | Cargo package names cannot contain dots, so the app ID cannot be the package name; `loom` is taken on crates.io | AGREED |
 | 10 | New code has no comments. Existing doc comments stay unless stale or branded | Your code rules; bulk stripping would lose useful knowledge | AGREED |
-| 11 | Work on branch `loom-foundation`. Nothing is committed or pushed until you ask | You review before anything is public | AGREED |
+| 11 | Work on branch `loom-foundation`, with one commit for each finished phase. Nothing is pushed until you ask | You review before anything is public | AGREED |
 | 12 | About page shows company name, logo, copyright, website and support email | Your answer. Address and phone are left out because changing them would need an app release | AGREED |
 | 13 | Keep Git (Source Control): it gives collections version history and team sharing through any Git host, without a Loom account | You asked to keep it if useful | AGREED |
 | 14 | No tool or request type is removed | No section was named for removal | AGREED |
@@ -152,15 +152,15 @@ The website's SC logo is only 180 x 180 px. An SVG or larger original is needed 
 - [x] Check, tests and clippy are no worse than the L0 baseline.
 
 # Phase L2: Audit and cleanup
-Status: NOT STARTED · Blocks: L3, L5 · Depends on: L1 · Est: large
+Status: DONE · Blocks: L3, L5 · Depends on: L1 · Est: large
 
-- [ ] L2.1 Replace the 19 migrations with a baseline SQL file. The existing golden schema test proves the columns, indexes and foreign keys match.
-- [ ] L2.2 Remove readers for old saved formats (session split, legacy goldens) and the saved setting `auto_check_updates`, which nothing uses. Keep "legacy" handling that belongs to Postman compatibility, such as old `postman.*` script globals and form-data imports.
-- [ ] L2.3 Delete unused store functions after confirming no caller, including tests: `update_collection`, `update_group`, `update_group_placement`, `set_active_environment`, `delete_requests_for_collection`, `raw_content_type`.
-- [ ] L2.4 Put the app package on `[workspace.lints]`, fix all warnings, and make CI fail on them. Also fix the unused `repository` and `homepage` fields in `[workspace.package]`, which Cargo warns about. Formatting already passes and is required by CI.
-- [ ] L2.5 Replace production `unwrap`/`expect` that input or the environment can reach with typed errors. For the rest, restructure so no panic is needed. Return `thiserror` types where the store and HTTP APIs still return `Result<_, String>`.
-- [ ] L2.6 Split the large files by responsibility, moving tests beside them. Behaviour stays the same. UI components follow one folder per component where files are touched.
-- [ ] L2.7 Check dependencies with `cargo machete` or an equivalent. A manual search found none clearly unused. Replace the 5 yanked versions that `cargo deny` reports (`serde`, `serde_core`, `serde_derive`, `pin-project-lite`, `owned_ttf_parser`).
+- [x] L2.1 Replace the 19 migrations with a baseline SQL file. The existing golden schema test proves the columns, indexes and foreign keys match.
+- [x] L2.2 Remove readers for old saved formats (session split, legacy goldens) and the saved setting `auto_check_updates`, which nothing uses. Keep "legacy" handling that belongs to Postman compatibility, such as old `postman.*` script globals and form-data imports.
+- [x] L2.3 Delete unused store functions after confirming no caller, including tests: `update_collection`, `update_group`, `update_group_placement`, `set_active_environment`, `delete_requests_for_collection`, `raw_content_type`.
+- [x] L2.4 Put the app package on `[workspace.lints]`, fix all warnings, and make CI fail on them. Also fix the unused `repository` and `homepage` fields in `[workspace.package]`, which Cargo warns about. Formatting already passes and is required by CI.
+- [x] L2.5 Replace production `unwrap`/`expect` that input or the environment can reach with typed errors. For the rest, restructure so no panic is needed. Return `thiserror` types where the store and HTTP APIs still return `Result<_, String>`.
+- [x] L2.6 Split the large files by responsibility, moving tests beside them. Behaviour stays the same. UI components follow one folder per component where files are touched.
+- [x] L2.7 Check dependencies with `cargo machete` or an equivalent. A manual search found none clearly unused. Replace the 5 yanked versions that `cargo deny` reports (`serde`, `serde_core`, `serde_derive`, `pin-project-lite`, `owned_ttf_parser`).
 
 ## 1. Backend Architecture
 UI depends on state, state on services, services on crates; `loom-core` does no I/O.
@@ -170,9 +170,34 @@ UI depends on state, state on services, services on crates; `loom-core` does no 
 None visible.
 
 **Exit criteria**
-- [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings` and `cargo fmt --all --check` pass.
-- [ ] All tests pass with default features and with `--no-default-features`.
-- [ ] No reachable panic remains in production code.
+- [x] `cargo clippy --workspace --all-targets --all-features -- -D warnings` and `cargo fmt --all --check` pass.
+- [x] All tests pass with default features and with `--no-default-features`.
+- [x] No reachable panic remains in production code.
+
+### What L2 changed
+
+| Task | Result |
+|---|---|
+| L2.1 | `migrations/1__baseline.sql`. Compared with a real version 19 database, all 22 schema objects are identical. `adopt_pre_baseline_database` in `schema.rs` marks an existing version 19 database as baselined, so data written before L2 opens as before |
+| L2.4 | About 1,300 findings fixed after the app joined `[workspace.lints]`. CI has one failing clippy step for the whole workspace. A lint is switched off only with `#[expect(..., reason = "...")]` |
+| L2.5 | The store returns `DbError`. HTTP returns `ClientError`, `ConnectError`, `CookieError`, `WebSocketError`, `SocketIoError`, `MqttError`, `GrpcError` and `SendError`. Messages kept their wording. The script `fetch` port keeps a text error, because scripts only see text |
+| L2.6 | `message`, `update/request`, `update/runner`, `state/tabs` and the Postman importer are folders. No production file from the audit is over 1,000 lines |
+| L2.7 | `serde_json` removed from `loom-serve`, the only unused dependency. The 5 yanked versions are replaced |
+
+The panic audit covered `unwrap`, `expect`, `panic!`, `unreachable!`, every string slice, every index, and calls that panic on their arguments. It found one panic a user could reach: a load test above 1,000,000,000 requests a second gave the timer a zero period. A test in `crates/loom-load/tests/engine.rs` covers the fix.
+
+### L2 verification
+
+Run on 2026-12-23 on Windows 11 with debug builds. macOS and Linux have not been built.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace --all-targets` | 1,702 passed, 0 failed, 18 ignored. Tests for removed code are gone, so the total is lower than after L4 |
+| `cargo test --no-default-features -p loom -p loom-cli` | 690 passed, 0 failed, 17 ignored |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Passes |
+| `cargo fmt --all --check` and `cargo deny check` | Pass, with no yanked versions |
+| Saved formats | `session_full.json` and `db_rows.json` changed on purpose in L2.2; no other golden file changed |
+| 172 screenshots against L4 | 164 identical. The other 8 differ only in a relative time and in the position of the moving shuttle |
 
 # Phase L3: Performance
 Status: NOT STARTED · Blocks: L6 · Depends on: L2 · Est: medium
@@ -322,13 +347,13 @@ Run after every phase and report failures as they are. Build tests once, then ru
 
 | Claim | How | Status |
 |---|---|---|
-| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1 and L4 |
-| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1 and L4 |
-| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | IN PROGRESS: formatting passes, 34 clippy warnings in the app and 3 manifest warnings left (L2.4) |
-| Dependencies and licences | `cargo deny check` | DONE for L1 and L4 |
-| No old name | G1 search | DONE for L1 |
+| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1, L2 and L4 |
+| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1, L2 and L4 |
+| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | DONE for L2: no warnings in any package |
+| Dependencies and licences | `cargo deny check` | DONE for L1, L2 and L4 |
+| No old name | G1 search | DONE for L1 and L2 (source) |
 | Company links open only on click; licences view shows the MIT notice | app tests and smoke check | DONE for L1: app tests and rendered screens pass, both links clicked by hand on 2026-12-23 |
-| No hidden traffic | `tests/offline_guard.rs` | DONE for L1 and L4 (source and dependency check only) |
+| No hidden traffic | `tests/offline_guard.rs` | DONE for L1, L2 and L4 (source and dependency check only) |
 
 **Manual smoke checklist** (release build, empty data directory)
 - [ ] First launch creates `com.softcafesolution.loom/loom.db`; a second window opens read-only.
@@ -343,4 +368,4 @@ Run after every phase and report failures as they are. Build tests once, then ru
 
 ## Critical files
 
-Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request.rs`, `src/state/tabs.rs`, `src/ui/theme.rs`, `src/ui/fonts.rs`, `src/ui/start/`, `src/ui/sidebar/nav/`, `src/ui/components/shuttle/`, `src/ui/widgets/key_target.rs`, `src/gallery.rs`, `assets/brand/`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,response,transport}.rs`, `crates/loom-formats/src/import/{registry,swagger,postman}.rs`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`.
+Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request/`, `src/state/tabs/`, `src/ui/theme.rs`, `src/ui/fonts.rs`, `src/ui/start/`, `src/ui/sidebar/nav/`, `src/ui/components/shuttle/`, `src/ui/widgets/key_target.rs`, `src/gallery.rs`, `assets/brand/`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/migrations/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,response,transport}.rs`, `crates/loom-formats/src/import/{registry,swagger}.rs`, `crates/loom-formats/src/import/postman/`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`.

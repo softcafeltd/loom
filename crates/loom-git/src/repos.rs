@@ -89,9 +89,12 @@ fn read_registry(path: &Path) -> Option<Vec<GitRepo>> {
 /// previous registry in place.
 pub fn save(data_dir: &Path, repos: &[GitRepo]) {
     let path = data_dir.join(REGISTRY_FILE);
-    let json = serde_json::to_vec_pretty(&RegistryRef { repos })
-        .expect("the registry is plain data and always serializes");
-    let saved = keep_backup(data_dir).and_then(|()| crate::atomic::write(&path, &json));
+    let saved = serde_json::to_vec_pretty(&RegistryRef { repos })
+        .map_err(std::io::Error::from)
+        .and_then(|json| {
+            keep_backup(data_dir)?;
+            crate::atomic::write(&path, &json)
+        });
     if let Err(e) = saved {
         eprintln!("loom: cannot write {}: {e}", path.display());
     }
@@ -136,8 +139,10 @@ pub fn save_local_only(data_dir: &Path, collection_ids: &[String]) {
     let file = LocalOnly {
         collection_ids: collection_ids.to_vec(),
     };
-    let json = serde_json::to_vec_pretty(&file).expect("plain data always serializes");
-    if let Err(e) = crate::atomic::write(&path, &json) {
+    let saved = serde_json::to_vec_pretty(&file)
+        .map_err(std::io::Error::from)
+        .and_then(|json| crate::atomic::write(&path, &json));
+    if let Err(e) = saved {
         eprintln!("loom: cannot write {}: {e}", path.display());
     }
 }
@@ -156,13 +161,13 @@ pub fn same_remote(a: &str, b: &str) -> bool {
 /// nor is `taken` by a registered repository: `api`, then `api-2`, `api-3`…
 pub fn unique_dir(parent: &Path, name: &str, taken: &[PathBuf]) -> PathBuf {
     let base = slug(name);
-    (1..)
-        .map(|n| match n {
-            1 => parent.join(&base),
-            n => parent.join(format!("{base}-{n}")),
-        })
-        .find(|dir| !dir.exists() && !taken.contains(dir))
-        .expect("an unbounded search finds a free name")
+    let mut dir = parent.join(&base);
+    let mut number = 2_u32;
+    while dir.exists() || taken.contains(&dir) {
+        dir = parent.join(format!("{base}-{number}"));
+        number += 1;
+    }
+    dir
 }
 
 /// A directory-safe name: lowercase alphanumerics, other runs as `-`, and

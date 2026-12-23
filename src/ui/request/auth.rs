@@ -110,7 +110,7 @@ fn choice(list: &'static [Choice], id: &str) -> Option<Choice> {
     list.iter().copied().find(|c| c.id == id)
 }
 
-pub fn view<'a>(tab: &'a RequestTabState, vars: Vars<'a>) -> Element<'a, Message> {
+pub(crate) fn view<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {
     let type_picker = row![
         field_label("Type"),
         pick_list(
@@ -128,7 +128,7 @@ pub fn view<'a>(tab: &'a RequestTabState, vars: Vars<'a>) -> Element<'a, Message
 
     let fields: Element<Message> = match &tab.auth_type {
         AuthType::Bearer => column![
-            labeled_input(&vars, "Token", "Paste a token", &tab.bearer_token, |s| {
+            labeled_input(vars, "Token", "Paste a token", &tab.bearer_token, |s| {
                 Message::Request(RequestMsg::BearerTokenChanged(s))
             }),
             hint("Sent as  Authorization: Bearer <token>"),
@@ -136,76 +136,13 @@ pub fn view<'a>(tab: &'a RequestTabState, vars: Vars<'a>) -> Element<'a, Message
         .spacing(6)
         .into(),
 
-        AuthType::Basic => {
-            let (eye_icon, eye_tip) = if tab.show_basic_pass {
-                (eye_closed(), "Hide password")
-            } else {
-                (eye(), "Show password")
-            };
+        AuthType::Basic => basic_fields(tab, vars),
 
-            column![
-                labeled_input(&vars, "Username", "Username", &tab.basic_user, |s| {
-                    Message::Request(RequestMsg::BasicUserChanged(s))
-                }),
-                row![
-                    labeled_input_secure(
-                        &vars,
-                        "Password",
-                        "Password",
-                        &tab.basic_pass,
-                        !tab.show_basic_pass,
-                        |s| { Message::Request(RequestMsg::BasicPassChanged(s)) }
-                    ),
-                    tip(
-                        button(eye_icon.size(ICON_SM).color(Palette::text_muted()))
-                            .on_press_maybe(
-                                (!tab.basic_pass.is_empty()).then_some(Message::Request(
-                                    RequestMsg::ToggleBasicPassVisibility
-                                ))
-                            )
-                            .style(styles::ghost_button)
-                            .padding(6),
-                        eye_tip,
-                    ),
-                ]
-                .spacing(6)
-                .align_y(Alignment::Center),
-                hint("Sent as  Authorization: Basic base64(username:password)"),
-            ]
-            .spacing(6)
-            .into()
-        }
-
-        AuthType::ApiKey => column![
-            labeled_input(&vars, "Key", "e.g. X-API-Key", &tab.api_key_name, |s| {
-                Message::Request(RequestMsg::ApiKeyNameChanged(s))
-            }),
-            labeled_input(&vars, "Value", "Paste the key", &tab.api_key_value, |s| {
-                Message::Request(RequestMsg::ApiKeyValueChanged(s))
-            }),
-            row![
-                field_label("Add to"),
-                pick_list(
-                    KEY_LOCATIONS,
-                    choice(KEY_LOCATIONS, tab.api_key_location.as_str()),
-                    |c: Choice| Message::Request(RequestMsg::ApiKeyLocationChanged(
-                        c.id.to_owned()
-                    ))
-                )
-                .text_size(TEXT_SM)
-                .padding([5, 10])
-                .style(styles::pick_list)
-                .width(180),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        ]
-        .spacing(6)
-        .into(),
+        AuthType::ApiKey => api_key_fields(tab, vars),
 
         AuthType::Cookie => column![
             labeled_input(
-                &vars,
+                vars,
                 "Cookie",
                 "name=value; other=value",
                 &tab.cookie_string,
@@ -216,73 +153,13 @@ pub fn view<'a>(tab: &'a RequestTabState, vars: Vars<'a>) -> Element<'a, Message
         .spacing(6)
         .into(),
 
-        AuthType::JwtUser => column![
-            labeled_input(
-                &vars,
-                "Subject",
-                "sub claim, e.g. user-42",
-                &tab.jwt_subject,
-                |s| { Message::Request(RequestMsg::JwtSubjectChanged(s)) }
-            ),
-            labeled_input(
-                &vars,
-                "Secret",
-                "HMAC signing secret",
-                &tab.jwt_secret,
-                |s| { Message::Request(RequestMsg::JwtSecretChanged(s)) }
-            ),
-            row![
-                field_label("Algorithm"),
-                pick_list(&["HS256"][..], Some(tab.jwt_algo.as_str()), |s| {
-                    Message::Request(RequestMsg::JwtAlgoChanged(s.to_owned()))
-                })
-                .text_size(TEXT_SM)
-                .padding([5, 10])
-                .style(styles::pick_list)
-                .width(120),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-            hint("A fresh token is signed for every request (exp = now + 1h)"),
-        ]
-        .spacing(6)
-        .into(),
+        AuthType::JwtUser => jwt_fields(tab, vars),
 
-        AuthType::OAuth2 => oauth2_fields(tab, &vars),
+        AuthType::OAuth2 => oauth2_fields(tab, vars),
 
-        AuthType::Digest => {
-            let input = |label, placeholder, field, value| {
-                labeled_input(&vars, label, placeholder, value, move |s| {
-                    Message::Request(RequestMsg::AuthEdited(field, s))
-                })
-            };
-            column![
-                input("Username", "Username", AuthField::DigestUser, &tab.digest.user),
-                input("Password", "Password", AuthField::DigestPass, &tab.digest.pass),
-                hint("The request is sent once, and again with a Digest header when the server answers 401 with a Digest challenge"),
-            ]
-            .spacing(6)
-            .into()
-        }
+        AuthType::Digest => digest_fields(tab, vars),
 
-        AuthType::AwsSigV4 => {
-            let aws = &tab.aws_sigv4;
-            let input = |label, placeholder, field, value| {
-                labeled_input(&vars, label, placeholder, value, move |s| {
-                    Message::Request(RequestMsg::AuthEdited(field, s))
-                })
-            };
-            column![
-                input("Access key", "AKIA…", AuthField::AwsAccessKey, &aws.access_key),
-                input("Secret key", "Secret access key", AuthField::AwsSecretKey, &aws.secret_key),
-                input("Session token", "Only for temporary credentials", AuthField::AwsSessionToken, &aws.session_token),
-                input("Region", "e.g. us-east-1", AuthField::AwsRegion, &aws.region),
-                input("Service", "e.g. execute-api, s3", AuthField::AwsService, &aws.service),
-                hint("Signed when sent, with the time of sending. A file upload is signed only for s3 (UNSIGNED-PAYLOAD)"),
-            ]
-            .spacing(6)
-            .into()
-        }
+        AuthType::AwsSigV4 => aws_fields(tab, vars),
 
         AuthType::Inherit => inherit_notice(),
 
@@ -292,6 +169,140 @@ pub fn view<'a>(tab: &'a RequestTabState, vars: Vars<'a>) -> Element<'a, Message
     let col = column![type_picker, fields].spacing(10);
 
     container(col).padding([12, 14]).width(Length::Fill).into()
+}
+
+fn basic_fields<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {
+    let (eye_icon, eye_tip) = if tab.show_basic_pass {
+        (eye_closed(), "Hide password")
+    } else {
+        (eye(), "Show password")
+    };
+
+    column![
+        labeled_input(vars, "Username", "Username", &tab.basic_user, |s| {
+            Message::Request(RequestMsg::BasicUserChanged(s))
+        }),
+        row![
+            labeled_input_secure(
+                vars,
+                "Password",
+                "Password",
+                &tab.basic_pass,
+                !tab.show_basic_pass,
+                |s| { Message::Request(RequestMsg::BasicPassChanged(s)) }
+            ),
+            tip(
+                button(eye_icon.size(ICON_SM).color(Palette::text_muted()))
+                    .on_press_maybe(
+                        (!tab.basic_pass.is_empty())
+                            .then_some(Message::Request(RequestMsg::ToggleBasicPassVisibility))
+                    )
+                    .style(styles::ghost_button)
+                    .padding(6),
+                eye_tip,
+            ),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+        hint("Sent as  Authorization: Basic base64(username:password)"),
+    ]
+    .spacing(6)
+    .into()
+}
+
+fn api_key_fields<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {
+    column![
+        labeled_input(vars, "Key", "e.g. X-API-Key", &tab.api_key_name, |s| {
+            Message::Request(RequestMsg::ApiKeyNameChanged(s))
+        }),
+        labeled_input(vars, "Value", "Paste the key", &tab.api_key_value, |s| {
+            Message::Request(RequestMsg::ApiKeyValueChanged(s))
+        }),
+        row![
+            field_label("Add to"),
+            pick_list(
+                KEY_LOCATIONS,
+                choice(KEY_LOCATIONS, tab.api_key_location.as_str()),
+                |c: Choice| Message::Request(RequestMsg::ApiKeyLocationChanged(c.id.to_owned()))
+            )
+            .text_size(TEXT_SM)
+            .padding([5, 10])
+            .style(styles::pick_list)
+            .width(180),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    ]
+    .spacing(6)
+    .into()
+}
+
+fn jwt_fields<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {
+    column![
+        labeled_input(
+            vars,
+            "Subject",
+            "sub claim, e.g. user-42",
+            &tab.jwt_subject,
+            |s| { Message::Request(RequestMsg::JwtSubjectChanged(s)) }
+        ),
+        labeled_input(
+            vars,
+            "Secret",
+            "HMAC signing secret",
+            &tab.jwt_secret,
+            |s| { Message::Request(RequestMsg::JwtSecretChanged(s)) }
+        ),
+        row![
+            field_label("Algorithm"),
+            pick_list(&["HS256"][..], Some(tab.jwt_algo.as_str()), |s| {
+                Message::Request(RequestMsg::JwtAlgoChanged(s.to_owned()))
+            })
+            .text_size(TEXT_SM)
+            .padding([5, 10])
+            .style(styles::pick_list)
+            .width(120),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+        hint("A fresh token is signed for every request (exp = now + 1h)"),
+    ]
+    .spacing(6)
+    .into()
+}
+
+fn digest_fields<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {
+    let input = |label, placeholder, field, value| {
+        labeled_input(vars, label, placeholder, value, move |s| {
+            Message::Request(RequestMsg::AuthEdited(field, s))
+        })
+    };
+    column![
+                input("Username", "Username", AuthField::DigestUser, &tab.digest.user),
+                input("Password", "Password", AuthField::DigestPass, &tab.digest.pass),
+                hint("The request is sent once, and again with a Digest header when the server answers 401 with a Digest challenge"),
+            ]
+            .spacing(6)
+            .into()
+}
+
+fn aws_fields<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {
+    let aws = &tab.aws_sigv4;
+    let input = |label, placeholder, field, value| {
+        labeled_input(vars, label, placeholder, value, move |s| {
+            Message::Request(RequestMsg::AuthEdited(field, s))
+        })
+    };
+    column![
+                input("Access key", "AKIA…", AuthField::AwsAccessKey, &aws.access_key),
+                input("Secret key", "Secret access key", AuthField::AwsSecretKey, &aws.secret_key),
+                input("Session token", "Only for temporary credentials", AuthField::AwsSessionToken, &aws.session_token),
+                input("Region", "e.g. us-east-1", AuthField::AwsRegion, &aws.region),
+                input("Service", "e.g. execute-api, s3", AuthField::AwsService, &aws.service),
+                hint("Signed when sent, with the time of sending. A file upload is signed only for s3 (UNSIGNED-PAYLOAD)"),
+            ]
+            .spacing(6)
+            .into()
 }
 
 fn oauth2_fields<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {

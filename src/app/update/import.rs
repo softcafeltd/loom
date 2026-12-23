@@ -14,143 +14,84 @@ use crate::message::{AppMsg, ImportMsg, Message};
 use crate::services::import::{ImportOutcome, ImportedSpec};
 use crate::state::export::HarExport;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one exhaustive match, a line or two for each message"
+)]
 pub(super) fn handle(state: &mut AppState, msg: ImportMsg) -> Task<Message> {
     match msg {
         ImportMsg::ImportCollectionFile => {
             state.import_dialog_open = false;
             pick_collection_file(state.har_options, state.keeps_imported_spec)
         }
-
         ImportMsg::OpenExportDialog(col_id) => {
             state.export_dialog_collection = Some(col_id);
             state.sidebar.export_include_secrets = false;
             state.sidebar.context_menu = None;
             Task::none()
         }
-
         ImportMsg::ExportIncludeSecretsToggled => {
             state.sidebar.export_include_secrets = !state.sidebar.export_include_secrets;
             Task::none()
         }
-
         ImportMsg::CloseExportDialog => {
             state.export_dialog_collection = None;
             Task::none()
         }
-
         ImportMsg::ExportCollectionJson(col_id) => export_collection(state, &col_id, Format::Loom),
         ImportMsg::ExportCollection(col_id) => export_collection(state, &col_id, Format::Postman),
-
-        ImportMsg::ExportAllCollections => {
-            let all: Vec<crate::domain::group::ImportedCollection> = state
-                .collections
-                .iter()
-                .map(|c| crate::app::tree::collection_from_state(state, c))
-                .collect();
-            if all.is_empty() {
-                state.status_message =
-                    Some("Nothing to export yet. Create or import a collection first.".to_owned());
-                return Task::none();
-            }
-            let json = crate::services::import::native_export_all(
-                &all,
-                crate::services::import::ExportOptions::default(),
-            );
-            let file_name = "loom-collections.json".to_owned();
-            save_without_secrets(state, &all, file_name, "Export All Collections", json)
-        }
-
+        ImportMsg::ExportAllCollections => export_all_collections(state),
         ImportMsg::AttachSpec(collection_id) => {
             state.sidebar.context_menu = None;
             pick_spec_file(collection_id)
         }
-
         ImportMsg::SpecPicked {
             collection_id,
             name,
             source,
-        } => {
-            state.status_message = Some(
-                match state.attach_spec(&collection_id, name.clone(), source) {
-                    Ok(_) => format!("Responses of this collection are now checked against {name}"),
-                    Err(e) => format!("Couldn't use {name} as an API spec: {e}"),
-                },
-            );
-            Task::none()
-        }
-
-        ImportMsg::DetachSpec(collection_id) => {
-            state.sidebar.context_menu = None;
-            if state.detach_spec(&collection_id) {
-                state.status_message = Some(
-                    "API spec detached: responses are no longer checked against it".to_owned(),
-                );
-            }
-            Task::none()
-        }
-
+        } => spec_picked(state, &collection_id, &name, source),
+        ImportMsg::DetachSpec(collection_id) => detach_spec(state, &collection_id),
         ImportMsg::CollectionsImported(outcome) => {
             clash::add(state, outcome, 0);
             Task::none()
         }
-
         ImportMsg::EnvironmentImported(imported) => {
             import_environment(state, imported);
             Task::none()
         }
-
         ImportMsg::GlobalsImported(imported) => {
             import_globals(state, imported);
             Task::none()
         }
-
         ImportMsg::ExportEnvironment(id, include_secrets) => {
-            state.sidebar.context_menu = None;
-            let Some(environment) = state.environments.iter().find(|e| e.id == id) else {
-                return Task::none();
-            };
-            let json =
-                crate::services::import::postman_environment::export(environment, include_secrets);
-            let file_name = format!("{}.postman_environment.json", environment.name);
-            let title = "Export Postman Environment";
-            if include_secrets {
-                return save_text(file_name, title, json);
-            }
-            save_without_secrets(state, &[], file_name, title, json)
+            export_environment(state, &id, include_secrets)
         }
-
         ImportMsg::HarRepeatsToggled => {
             state.har_options.skip_repeats = !state.har_options.skip_repeats;
             Task::none()
         }
-
         ImportMsg::HarStaticFilesToggled => {
             state.har_options.skip_static = !state.har_options.skip_static;
             Task::none()
         }
-
         ImportMsg::KeepSpecToggled => {
             state.keeps_imported_spec = !state.keeps_imported_spec;
             Task::none()
         }
-
         ImportMsg::HarExportOpened => {
             state.har_export = Some(HarExport::default());
             Task::none()
         }
-
         ImportMsg::HarExportSecretsToggled => {
             if let Some(export) = &mut state.har_export {
                 export.include_secrets = !export.include_secrets;
             }
             Task::none()
         }
-
         ImportMsg::HarExportClosed => {
             state.har_export = None;
             Task::none()
         }
-
         ImportMsg::HarExportConfirmed => match state.har_export.take() {
             Some(HarExport {
                 include_secrets,
@@ -159,47 +100,99 @@ pub(super) fn handle(state: &mut AppState, msg: ImportMsg) -> Task<Message> {
             Some(export) => history::read(state, export.include_secrets),
             None => Task::none(),
         },
-
         ImportMsg::CapturesExported {
             text,
             include_secrets,
         } => captures::save(state, text, include_secrets),
-
         ImportMsg::HistoryExportRead {
             entries,
             include_secrets,
         } => history::save(state, entries, include_secrets),
-
         ImportMsg::HeldExportConfirmed => match state.pending_export.take() {
             Some(held) => save_text(held.file_name, held.title, held.json),
             None => Task::none(),
         },
-
         ImportMsg::HeldExportCancelled => {
             state.pending_export = None;
             Task::none()
         }
-
         ImportMsg::ClashResolved(choice) => {
             clash::resolve(state, choice);
             Task::none()
         }
-
         ImportMsg::ExportDone(path) => {
             state.status_message = Some(format!("Exported to {path}"));
             Task::none()
         }
-
         ImportMsg::ExportFailed(e) => {
             state.status_message = Some(format!("Export failed: {e}"));
             Task::none()
         }
-
         ImportMsg::Error(e) => {
             state.status_message = Some(format!("Import error: {e}"));
             Task::none()
         }
     }
+}
+
+fn export_all_collections(state: &mut AppState) -> Task<Message> {
+    let all: Vec<crate::domain::group::ImportedCollection> = state
+        .collections
+        .iter()
+        .map(|c| crate::app::tree::collection_from_state(state, c))
+        .collect();
+    if all.is_empty() {
+        state.status_message =
+            Some("Nothing to export yet. Create or import a collection first.".to_owned());
+        return Task::none();
+    }
+    let json = match crate::services::import::native_export_all(
+        &all,
+        crate::services::import::ExportOptions::default(),
+    ) {
+        Ok(json) => json,
+        Err(e) => return export_failed(state, &e),
+    };
+    let file_name = "loom-collections.json".to_owned();
+    save_without_secrets(state, &all, file_name, "Export All Collections", json)
+}
+
+fn spec_picked(
+    state: &mut AppState,
+    collection_id: &str,
+    name: &str,
+    source: String,
+) -> Task<Message> {
+    state.status_message = Some(
+        match state.attach_spec(collection_id, name.to_owned(), source) {
+            Ok(_) => format!("Responses of this collection are now checked against {name}"),
+            Err(e) => format!("Couldn't use {name} as an API spec: {e}"),
+        },
+    );
+    Task::none()
+}
+
+fn detach_spec(state: &mut AppState, collection_id: &str) -> Task<Message> {
+    state.sidebar.context_menu = None;
+    if state.detach_spec(collection_id) {
+        state.status_message =
+            Some("API spec detached: responses are no longer checked against it".to_owned());
+    }
+    Task::none()
+}
+
+fn export_environment(state: &mut AppState, id: &str, include_secrets: bool) -> Task<Message> {
+    state.sidebar.context_menu = None;
+    let Some(environment) = state.environments.iter().find(|e| e.id == id) else {
+        return Task::none();
+    };
+    let json = crate::services::import::postman_environment::export(environment, include_secrets);
+    let file_name = format!("{}.postman_environment.json", environment.name);
+    let title = "Export Postman Environment";
+    if include_secrets {
+        return save_text(file_name, title, json);
+    }
+    save_without_secrets(state, &[], file_name, title, json)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -236,8 +229,10 @@ fn lost_in_postman(flows: usize, sockets: usize) -> Option<String> {
 /// secrets only when the dialog's switch was on.
 fn export_collection(state: &mut AppState, col_id: &str, format: Format) -> Task<Message> {
     state.export_dialog_collection = None;
-    let Some((collection, json)) = exported(state, col_id, format) else {
-        return Task::none();
+    let (collection, json) = match exported(state, col_id, format) {
+        Some(Ok(exported)) => exported,
+        Some(Err(e)) => return export_failed(state, &e),
+        None => return Task::none(),
     };
     if matches!(format, Format::Postman)
         && let Some(lost) = lost_in_postman(
@@ -261,6 +256,11 @@ fn export_collection(state: &mut AppState, col_id: &str, format: Format) -> Task
         return save_text(file_name, title, json);
     }
     save_without_secrets(state, &[collection], file_name, title, json)
+}
+
+fn export_failed(state: &mut AppState, error: &serde_json::Error) -> Task<Message> {
+    state.status_message = Some(format!("Export failed: {error}"));
+    Task::none()
 }
 
 /// Saves an export meant to hold no secrets. One that still has the value of
@@ -382,10 +382,13 @@ pub(in crate::app::update) fn export_requests(
         groups: Vec::new(),
         flows: Vec::new(),
     };
-    let json = crate::services::import::native_export(
+    let json = match crate::services::import::native_export(
         &imported,
         crate::services::import::ExportOptions::default(),
-    );
+    ) {
+        Ok(json) => json,
+        Err(e) => return export_failed(state, &e),
+    };
     save_without_secrets(
         state,
         &[imported],
@@ -429,17 +432,17 @@ fn exported(
     state: &AppState,
     col_id: &str,
     format: Format,
-) -> Option<(crate::domain::group::ImportedCollection, String)> {
+) -> Option<serde_json::Result<(crate::domain::group::ImportedCollection, String)>> {
     let collection = state.collections.iter().find(|c| c.id == col_id)?;
     let imported = crate::app::tree::collection_from_state(state, collection);
     let options = crate::services::import::ExportOptions {
         include_secrets: state.sidebar.export_include_secrets,
     };
     let json = match format {
-        Format::Postman => crate::services::import::postman::export(&imported, options),
+        Format::Postman => Ok(crate::services::import::postman::export(&imported, options)),
         Format::Loom => crate::services::import::native_export(&imported, options),
     };
-    Some((imported, json))
+    Some(json.map(|json| (imported, json)))
 }
 
 fn pick_spec_file(collection_id: String) -> Task<Message> {
@@ -649,7 +652,7 @@ mod tests {
         collection.requests[0].auth_type = crate::domain::request::AuthType::Bearer;
         collection.requests[0].bearer_token = "s3cret-token".into();
         let id = collection.collection.id.clone();
-        crate::app::tree::insert_collection(&mut state, collection);
+        crate::app::tree::insert_collection(&mut state, &collection);
         let send = |state: &mut crate::app::AppState, msg| {
             let _ = crate::app::update::update(state, crate::message::Message::Import(msg));
         };
@@ -657,6 +660,7 @@ mod tests {
         for format in [super::Format::Postman, super::Format::Loom] {
             assert!(
                 !super::exported(&state, &id, format)
+                    .unwrap()
                     .unwrap()
                     .1
                     .contains("s3cret-token"),
@@ -667,6 +671,7 @@ mod tests {
         for format in [super::Format::Postman, super::Format::Loom] {
             assert!(
                 super::exported(&state, &id, format)
+                    .unwrap()
                     .unwrap()
                     .1
                     .contains("s3cret-token"),

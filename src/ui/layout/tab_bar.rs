@@ -28,7 +28,7 @@ use crate::ui::tree_label::{Face, Measured};
 use crate::ui::widgets::key_target::key_target;
 
 /// Widget id of the strip's scrollable, so the active tab can be revealed.
-pub const TAB_STRIP_ID: &str = "tab-strip";
+pub(super) const TAB_STRIP_ID: &str = "tab-strip";
 
 const TAB_MIN: f32 = 100.0;
 const TAB_MAX: f32 = 180.0;
@@ -238,7 +238,12 @@ fn fade(t: &Tokens, rightward: bool) -> Element<'_, Message> {
 
 /// The scroll offset that brings tab `index` fully into a `viewport` wide
 /// strip scrolled to `offset`, or `None` when it is already visible.
-pub fn reveal_offset(widths: &[f32], index: usize, viewport: f32, offset: f32) -> Option<f32> {
+pub(super) fn reveal_offset(
+    widths: &[f32],
+    index: usize,
+    viewport: f32,
+    offset: f32,
+) -> Option<f32> {
     let start: f32 = widths.iter().take(index).sum();
     let end = start + widths.get(index)?;
     if start < offset {

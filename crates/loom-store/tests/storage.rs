@@ -60,6 +60,21 @@ fn full_session() -> Session {
     }
 }
 
+fn applied(conn: Connection, change: Change) -> SqliteStore {
+    let mut store = SqliteStore::from_connection(conn);
+    store.apply(&[change]).unwrap();
+    store
+}
+
+fn place_group(id: &str, parent_id: &str, parent_is_collection: bool, sort_order: i64) -> Change {
+    Change::PlaceGroup {
+        id: id.into(),
+        parent_id: parent_id.into(),
+        parent_is_collection,
+        sort_order,
+    }
+}
+
 #[test]
 fn collections_round_trip_in_creation_order() {
     let (_dir, conn) = db();
@@ -87,9 +102,18 @@ fn collections_round_trip_in_creation_order() {
     let got = get_collections(&conn).unwrap();
     assert_eq!(as_written(&got), as_written(&vec![older, newer]));
 
-    update_collection(&conn, "a", "Renamed").unwrap();
-    assert_eq!(get_collections(&conn).unwrap()[0].name, "Renamed");
     assert!(create_collection(&conn, &got[0]).is_err(), "ids are unique");
+    let store = applied(
+        conn,
+        Change::RenameCollection {
+            id: "a".into(),
+            name: "Renamed".into(),
+        },
+    );
+    assert_eq!(
+        get_collections(store.connection()).unwrap()[0].name,
+        "Renamed"
+    );
 }
 
 #[test]
@@ -160,39 +184,6 @@ fn baseline_rules_are_saved_with_the_collection() {
 }
 
 #[test]
-fn a_database_from_before_collection_variables_still_opens_with_none() {
-    let dir = TempDir::new("pre-variables");
-    {
-        let conn = open(dir.path()).expect("open db");
-        create_collection(&conn, &Collection::new("Old".into())).unwrap();
-        conn.execute_batch("ALTER TABLE collections DROP COLUMN variables_json; ALTER TABLE collections DROP COLUMN passthrough_json; PRAGMA user_version = 3;")
-            .unwrap();
-    }
-    let conn = open(dir.path()).expect("reopen migrates");
-    let collections = get_collections(&conn).unwrap();
-    assert_eq!(collections.len(), 1);
-    assert!(collections[0].variables.is_empty());
-}
-
-#[test]
-fn a_database_from_before_variable_flags_opens_with_every_variable_enabled_and_none_secret() {
-    let dir = TempDir::new("pre-flags");
-    {
-        let conn = open(dir.path()).expect("open db");
-        conn.execute_batch(
-            "ALTER TABLE environments DROP COLUMN variable_flags; PRAGMA user_version = 7;
-             INSERT INTO environments (id, name, variables, is_active)
-             VALUES ('e', 'Old', '{\"base\":\"https://a.test\",\"token\":\"t\"}', 1);",
-        )
-        .unwrap();
-    }
-    let conn = open(dir.path()).expect("reopen migrates");
-    let env = get_environments(&conn).unwrap().remove(0);
-    assert_eq!(env.variables.len(), 2);
-    assert!(env.disabled.is_empty() && env.secret.is_empty());
-}
-
-#[test]
 fn disabled_and_secret_variables_round_trip_and_keep_their_values_in_variables() {
     let (_dir, conn) = db();
     let mut env = environments().remove(1);
@@ -216,7 +207,7 @@ fn disabled_and_secret_variables_round_trip_and_keep_their_values_in_variables()
         .unwrap();
     assert!(
         stored.contains("vault_token"),
-        "a disabled value stays where older builds read it: {stored}"
+        "a disabled value stays in the variables column: {stored}"
     );
 }
 
@@ -275,9 +266,9 @@ fn group_order_round_trips() {
     let b = Group::new("col-1".into(), true, "b".into(), 0);
     create_group(&conn, &a).unwrap();
     create_group(&conn, &b).unwrap();
-    update_group_placement(&conn, &a.id, "col-1", true, 5).unwrap();
+    let store = applied(conn, place_group(&a.id, "col-1", true, 5));
 
-    let groups = get_groups(&conn).unwrap();
+    let groups = get_groups(store.connection()).unwrap();
     assert_eq!(groups.len(), 2);
     assert_eq!(groups.iter().find(|g| g.id == a.id).unwrap().sort_order, 5);
     assert_eq!(groups.iter().find(|g| g.id == b.id).unwrap().sort_order, 0);
@@ -298,13 +289,15 @@ fn group_placement_moves_a_folder_under_another_parent() {
             .unwrap()
     };
 
-    update_group_placement(&conn, &b.id, &a.id, false, 0).unwrap();
-    let moved = find_b(&conn);
+    let mut store = applied(conn, place_group(&b.id, &a.id, false, 0));
+    let moved = find_b(store.connection());
     assert_eq!(moved.parent_id, a.id);
     assert!(!moved.parent_is_collection);
 
-    update_group_placement(&conn, &b.id, "col-2", true, 3).unwrap();
-    let moved = find_b(&conn);
+    store
+        .apply(&[place_group(&b.id, "col-2", true, 3)])
+        .unwrap();
+    let moved = find_b(store.connection());
     assert_eq!(moved.parent_id, "col-2");
     assert!(moved.parent_is_collection);
     assert_eq!(moved.sort_order, 3);
@@ -373,8 +366,17 @@ fn saving_a_request_again_replaces_it_and_delete_removes_one() {
         [other.id.as_str()]
     );
 
-    delete_requests_for_collection(&conn, COLLECTION_ID).unwrap();
-    assert!(get_requests(&conn, COLLECTION_ID).unwrap().is_empty());
+    let store = applied(
+        conn,
+        Change::DeleteRequestsIn {
+            collection_id: COLLECTION_ID.into(),
+        },
+    );
+    assert!(
+        get_requests(store.connection(), COLLECTION_ID)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -413,8 +415,14 @@ fn groups_round_trip() {
         assert_eq!(as_written(back), as_written(g));
     }
 
-    update_group(&conn, "grp-empty", "Archive").unwrap();
-    let renamed = get_groups(&conn)
+    let store = applied(
+        conn,
+        Change::RenameGroup {
+            id: "grp-empty".into(),
+            name: "Archive".into(),
+        },
+    );
+    let renamed = get_groups(store.connection())
         .unwrap()
         .into_iter()
         .find(|g| g.id == "grp-empty")
@@ -503,10 +511,17 @@ fn activating_an_environment_deactivates_the_rest_in_one_write() {
             .collect()
     };
 
-    set_active_environment(&conn, Some("env-dev")).unwrap();
-    assert_eq!(active(&conn), ["env-dev"]);
-    set_active_environment(&conn, None).unwrap();
-    assert!(active(&conn).is_empty());
+    let mut store = applied(
+        conn,
+        Change::ActivateEnvironment {
+            id: Some("env-dev".into()),
+        },
+    );
+    assert_eq!(active(store.connection()), ["env-dev"]);
+    store
+        .apply(&[Change::ActivateEnvironment { id: None }])
+        .unwrap();
+    assert!(active(store.connection()).is_empty());
 }
 
 #[test]

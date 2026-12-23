@@ -6,8 +6,8 @@ use calamine::{Data, DataRef, Reader, Sheets, open_workbook_auto_from_rs};
 
 /// The preview shows at most this many rows and columns; the rest is for
 /// the saved file. Bounded so the preview stays one cheap paragraph.
-pub const MAX_ROWS: usize = 200;
-pub const MAX_COLUMNS: usize = 26;
+pub(crate) const MAX_ROWS: usize = 200;
+pub(crate) const MAX_COLUMNS: usize = 26;
 /// Characters of a cell shown before it is cut with "…".
 const CELL_CHARS: usize = 16;
 /// Spaces between preview columns.
@@ -15,7 +15,7 @@ const COLUMN_GAP: usize = 2;
 
 /// A spreadsheet's first sheet, laid out for a plain-text preview.
 #[derive(Debug, Clone)]
-pub struct ParsedSheet {
+pub(crate) struct ParsedSheet {
     /// "Sheet1 · 12 rows", noting what the preview leaves out.
     pub summary: String,
     /// The first row, then the others, in fixed-width columns.
@@ -68,7 +68,7 @@ fn index(n: u32) -> usize {
 /// preview is full, so a sheet claiming a range like A1:XFD1048576 costs no
 /// more than a small one. Returns `Err` with a short message if the bytes
 /// aren't a recognisable spreadsheet, or it has no sheets.
-pub fn parse_first_sheet(bytes: &[u8]) -> Result<ParsedSheet, String> {
+pub(crate) fn parse_first_sheet(bytes: &[u8]) -> Result<ParsedSheet, String> {
     let mut workbook = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let name = workbook
         .sheet_names()

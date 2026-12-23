@@ -251,7 +251,8 @@ mod tests {
         let native = native_export_all(
             &[sample_collection(), second_collection()],
             ExportOptions::default(),
-        );
+        )
+        .unwrap();
         let httpie = r#"{"name": "API", "requests": [{"name": "Ping", "url": "https://x.io"}]}"#;
         let cases = [
             (fixture("postman-v2.0-users.json"), "Postman collection"),

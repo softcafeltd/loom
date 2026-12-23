@@ -180,11 +180,11 @@ pub(super) fn read_collections(
     conn: &Connection,
     ids: &[String],
 ) -> Result<Vec<ImportedCollection>, StoreError> {
-    let collections = storage::get_collections(conn).map_err(StoreError::new)?;
-    let groups = storage::get_groups(conn).map_err(StoreError::new)?;
+    let collections = storage::get_collections(conn).map_err(StoreError::from)?;
+    let groups = storage::get_groups(conn).map_err(StoreError::from)?;
     let mut out = Vec::with_capacity(ids.len());
     for collection in collections.into_iter().filter(|c| ids.contains(&c.id)) {
-        let requests = storage::get_requests(conn, &collection.id).map_err(StoreError::new)?;
+        let requests = storage::get_requests(conn, &collection.id).map_err(StoreError::from)?;
         out.push(ImportedCollection::from_parts(
             collection, &groups, &requests,
         ));

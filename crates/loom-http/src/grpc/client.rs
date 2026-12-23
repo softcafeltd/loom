@@ -30,7 +30,7 @@ use super::stream::{self, Call};
 use super::{GrpcMethod, details, reflection};
 use crate::client::ClientOptions;
 use crate::connect::{self, Address, Schemes};
-use crate::error::SendError;
+use crate::error::{GrpcError, SendError};
 use crate::events::EventSink;
 use crate::request::header_rows;
 use crate::transport::{SENT_BODY_PREVIEW, is_credential, micros};
@@ -88,13 +88,10 @@ impl GrpcClient {
         &self,
         request: &ResolvedRequest<'_>,
         options: &SendOptions,
-    ) -> Result<Vec<GrpcMethod>, String> {
-        let grpc = settings(request).map_err(|e| e.to_string())?;
+    ) -> Result<Vec<GrpcMethod>, SendError> {
+        let grpc = settings(request)?;
         if grpc.source == GrpcSource::Files {
-            let schema = self.schema_of_files(grpc).await;
-            return schema
-                .map(|schema| schema.methods())
-                .map_err(|e| e.to_string());
+            return Ok(self.schema_of_files(grpc).await?.methods());
         }
         let described = async {
             let address = address(request)?;
@@ -104,10 +101,7 @@ impl GrpcClient {
             self.schema_of_server(&address, &channel, &metadata(request)?)
                 .await
         };
-        within(options.timeout, described)
-            .await
-            .map(|schema| schema.methods())
-            .map_err(|e| e.to_string())
+        Ok(within(options.timeout, described).await?.methods())
     }
 
     pub(crate) async fn call(
@@ -136,7 +130,7 @@ impl GrpcClient {
                 Some(schema) => schema,
                 None => self.schema_of_server(&address, &channel, &metadata).await?,
             };
-            let method = schema.method(&grpc.method).map_err(SendError::Grpc)?;
+            let method = schema.method(&grpc.method)?;
             Ok((channel, connected, method, schema))
         })
         .await?;
@@ -230,7 +224,7 @@ impl GrpcClient {
             }
         });
         let channel = Endpoint::from_shared(origin.clone())
-            .map_err(|e| SendError::Grpc(e.to_string()))?
+            .map_err(|e| GrpcError::Internal(e.to_string()))?
             .connect_with_connector(connector)
             .await
             .map_err(|e| SendError::GrpcConnection(root(&e)))?;
@@ -249,9 +243,7 @@ impl GrpcClient {
         if let Some(schema) = known {
             return Ok(schema);
         }
-        let schema = reflection::describe(channel, metadata)
-            .await
-            .map_err(SendError::Grpc)?;
+        let schema = reflection::describe(channel, metadata).await?;
         lock(&self.shared.schemas).insert(key, schema.clone());
         Ok(schema)
     }
@@ -265,8 +257,7 @@ impl GrpcClient {
             _ => Schema::read(&files, &import_paths),
         })
         .await
-        .map_err(|e| SendError::Grpc(e.to_string()))?
-        .map_err(SendError::Grpc)?;
+        .map_err(|e| GrpcError::Internal(e.to_string()))??;
         lock(&self.shared.schemas).insert(key, schema.clone());
         Ok(schema)
     }
@@ -277,12 +268,11 @@ fn lock<T>(shared: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 fn settings<'a>(request: &'a ResolvedRequest<'_>) -> Result<&'a GrpcOptions, SendError> {
-    let missing = || SendError::Grpc("This isn't a gRPC request.".to_owned());
-    request.grpc.as_ref().ok_or_else(missing)
+    Ok(request.grpc.as_ref().ok_or(GrpcError::NotGrpc)?)
 }
 
 fn address(request: &ResolvedRequest<'_>) -> Result<Address, SendError> {
-    SCHEMES.read(&request.url).map_err(SendError::Grpc)
+    Ok(SCHEMES.read(&request.url).map_err(GrpcError::from)?)
 }
 
 fn origin(address: &Address) -> String {
@@ -315,7 +305,7 @@ fn metadata(request: &ResolvedRequest<'_>) -> Result<MetadataMap, SendError> {
         _ => None,
     };
     if let Some(auth) = unusable {
-        return Err(SendError::Grpc(format!("{auth} can't be used with gRPC.")));
+        return Err(GrpcError::UnusableAuth(auth).into());
     }
     let mut rows = header_rows(request.headers.clone(), request.auth.clone())?;
     rows.remove(CONTENT_TYPE);
@@ -339,15 +329,22 @@ pub(super) fn encode(input: MessageDescriptor, typed: &str) -> Result<Bytes, Sen
     let name = input.full_name().to_owned();
     DynamicMessage::deserialize(input, &mut json)
         .and_then(|message| json.end().map(|()| message.encode_to_vec()))
-        .map_err(|e| SendError::Grpc(format!("The message isn't a valid {name}: {e}")))
+        .map_err(|e| {
+            SendError::Grpc(GrpcError::InvalidMessage {
+                name,
+                reason: e.to_string(),
+            })
+        })
 }
 
 pub(super) fn decode(output: MessageDescriptor, message: &[u8]) -> Result<Value, SendError> {
     let name = output.full_name().to_owned();
-    let unreadable =
-        |e: &dyn std::fmt::Display| SendError::Grpc(format!("The reply isn't a valid {name}: {e}"));
+    let unreadable = |e: &dyn std::fmt::Display| GrpcError::InvalidReply {
+        name: name.clone(),
+        reason: e.to_string(),
+    };
     let message = DynamicMessage::decode(output, message).map_err(|e| unreadable(&e))?;
-    details::to_json(&message).map_err(|e| unreadable(&e))
+    Ok(details::to_json(&message).map_err(|e| unreadable(&e))?)
 }
 
 fn pretty(json: &Value) -> Vec<u8> {

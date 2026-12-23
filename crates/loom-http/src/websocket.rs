@@ -31,11 +31,18 @@ impl WsHandle {
     }
 }
 
+/// Why a socket couldn't be opened.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct WebSocketError(Box<tokio_tungstenite::tungstenite::Error>);
+
 /// Opens a socket to `url`, returning its sender and its event stream.
-pub async fn connect(url: String) -> Result<(WsHandle, mpsc::Receiver<WsEvent>), String> {
+pub async fn connect(url: String) -> Result<(WsHandle, mpsc::Receiver<WsEvent>), WebSocketError> {
     ensure_crypto_provider();
 
-    let (stream, _) = connect_async(url).await.map_err(|e| e.to_string())?;
+    let (stream, _) = connect_async(url)
+        .await
+        .map_err(|e| WebSocketError(Box::new(e)))?;
     let (write, read) = stream.split();
     let (events, event_rx) = mpsc::channel(EVENT_BUFFER);
     let (sender, outgoing) = mpsc::channel::<String>(OUTGOING_BUFFER);

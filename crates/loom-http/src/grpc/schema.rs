@@ -10,6 +10,7 @@ use prost_reflect::{DescriptorPool, MethodDescriptor};
 use protox::Compiler;
 
 use super::{GrpcMethod, template};
+use crate::error::GrpcError;
 
 const REFLECTION: &str = "grpc.reflection.";
 
@@ -22,41 +23,42 @@ pub(super) struct Schema {
 
 impl Schema {
     /// Puts together the files a server described itself with.
-    pub(super) fn of_server(files: Vec<FileDescriptorProto>) -> Result<Self, String> {
+    pub(super) fn of_server(files: Vec<FileDescriptorProto>) -> Result<Self, GrpcError> {
         // `prost-reflect` panics on a syntax it doesn't know.
         let unknown = files
             .iter()
             .find(|file| !matches!(file.syntax.as_deref(), None | Some("proto2" | "proto3")));
         if let Some(file) = unknown {
-            return Err(format!(
-                "{} is written in {}. Only proto2 and proto3 are supported.",
-                file.name(),
-                match file.syntax() {
-                    "editions" => "a protobuf edition",
-                    syntax => syntax,
-                }
-            ));
+            return Err(GrpcError::UnsupportedSyntax {
+                file: file.name().to_owned(),
+                syntax: match file.syntax() {
+                    "editions" => "a protobuf edition".to_owned(),
+                    syntax => syntax.to_owned(),
+                },
+            });
         }
         let mut pool = DescriptorPool::new();
         pool.add_file_descriptor_protos(files)
-            .map_err(|e| format!("The server's description is invalid: {e}"))?;
+            .map_err(|e| GrpcError::InvalidDescription(e.to_string()))?;
         Ok(Self {
             pool,
             read_from: Vec::new(),
         })
     }
 
-    pub(super) fn read(files: &[String], import_paths: &[String]) -> Result<Self, String> {
+    pub(super) fn read(files: &[String], import_paths: &[String]) -> Result<Self, GrpcError> {
         if files.is_empty() {
-            return Err("Add the .proto file that describes the service.".to_owned());
+            return Err(GrpcError::NoProtoFile);
         }
         let own_folders = files.iter().filter_map(|file| Path::new(file).parent());
         let folders = import_paths.iter().map(Path::new).chain(own_folders);
-        let mut compiler = Compiler::new(folders).map_err(|e| e.to_string())?;
+        let mut compiler =
+            Compiler::new(folders).map_err(|e| GrpcError::Internal(e.to_string()))?;
         for file in files {
-            compiler
-                .open_file(file)
-                .map_err(|e| format!("Can't read {file}: {e}"))?;
+            compiler.open_file(file).map_err(|e| GrpcError::ProtoFile {
+                file: file.clone(),
+                reason: e.to_string(),
+            })?;
         }
         let read_from = compiler
             .files()
@@ -94,14 +96,14 @@ impl Schema {
             .collect()
     }
 
-    pub(super) fn method(&self, path: &str) -> Result<MethodDescriptor, String> {
+    pub(super) fn method(&self, path: &str) -> Result<MethodDescriptor, GrpcError> {
         let path = path.trim().trim_start_matches('/');
         if path.is_empty() {
-            return Err("Choose the method to call.".to_owned());
+            return Err(GrpcError::NoMethod);
         }
         self.all()
             .find(|method| path_of(method) == path)
-            .ok_or_else(|| format!("{path} isn't a method the service description knows."))
+            .ok_or_else(|| GrpcError::UnknownMethod(path.to_owned()))
     }
 }
 
@@ -202,7 +204,7 @@ mod tests {
             syntax: Some("editions".to_owned()),
             ..FileDescriptorProto::default()
         };
-        let error = Schema::of_server(vec![file]).unwrap_err();
+        let error = Schema::of_server(vec![file]).unwrap_err().to_string();
         assert!(error.starts_with("new.proto is written in a protobuf edition"));
     }
 

@@ -29,7 +29,7 @@ fn send(msg: RulesMsg) -> Message {
     Message::Capture(CaptureMsg::Rules(msg))
 }
 
-pub fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let content = match &state.capture.rule_form {
         Some(form) => editor(state, t, form),
         None => list(state, t),

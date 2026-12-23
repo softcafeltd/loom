@@ -28,7 +28,7 @@ pub(crate) mod update;
 
 /// Transient state of the main window's chrome. Never persisted.
 #[derive(Debug, Default)]
-pub struct Chrome {
+pub(crate) struct Chrome {
     pub open_menu: Option<crate::message::MenuId>,
     pub maximized: bool,
     /// The window's logical size, once known.
@@ -43,7 +43,7 @@ pub struct Chrome {
 
 /// Where the tab strip is scrolled to, as last reported by the strip.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct StripScroll {
+pub(crate) struct StripScroll {
     pub offset: f32,
     pub viewport: f32,
     pub content: f32,
@@ -51,7 +51,7 @@ pub struct StripScroll {
 
 /// Window and layout preferences kept in the session.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct WindowPrefs {
+pub(crate) struct WindowPrefs {
     /// Native decorations instead of the custom title row.
     pub system_title_bar: bool,
     /// Request pane width side by side, in px.
@@ -62,8 +62,8 @@ pub struct WindowPrefs {
 
 impl WindowPrefs {
     /// A fresh install: the default geometry, set explicitly so every saved
-    /// session carries the sizes and a missing one means a legacy session.
-    pub fn fresh() -> Self {
+    /// session carries the sizes.
+    pub(crate) fn fresh() -> Self {
         WindowPrefs {
             system_title_bar: false,
             request_width: Some(crate::ui::theme::REQUEST_PANE.width),
@@ -75,7 +75,7 @@ impl WindowPrefs {
 /// Request timeouts below this are taken as a mistake.
 const MIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 
-pub struct AppState {
+pub(crate) struct AppState {
     pub tabs: TabManager,
     pub chrome: Chrome,
     pub window_prefs: WindowPrefs,
@@ -172,15 +172,13 @@ pub struct AppState {
     pub git_history_search: String,
     pub theme_idx: usize,
     pub appearance_auto: bool,
-    /// Split ratio: request panel FillPortion (1-99). Response = 100 - panel_split.
-    pub panel_split: u16,
     /// Sidebar content width in px (the sidebar used to be a fixed
     /// 264px and could not be adjusted). Excludes the 48px icon rail.
     pub sidebar_width: f32,
     pub reduce_motion: bool,
     /// Layout direction: false = top/bottom, true = left/right.
     pub horizontal_layout: bool,
-    /// UI zoom level (0.7 – 2.0). Applied via iced scale_factor.
+    /// UI zoom level (0.7 – 2.0). Applied via iced `scale_factor`.
     pub ui_scale: f64,
     /// Default request timeout in ms, applied to every request (used to be
     /// configurable per-tab; moved to a single global setting).
@@ -438,14 +436,16 @@ impl AppState {
                 cookies: Some(self.cookie_jar.clone()),
                 ..ClientOptions::default()
             };
-            return try_build_client_with(&options(self.tls_options)).or_else(|err| {
-                eprintln!("HTTP client: {err}; falling back to default TLS settings");
-                try_build_client_with(&options(TlsOptions::default()))
-            });
+            return try_build_client_with(&options(self.tls_options))
+                .or_else(|err| {
+                    eprintln!("HTTP client: {err}; falling back to default TLS settings");
+                    try_build_client_with(&options(TlsOptions::default()))
+                })
+                .map_err(|e| e.to_string());
         }
         let mut options = network.client_options(self.tls_options)?;
         options.cookies = Some(self.cookie_jar.clone());
-        try_build_client_with(&options)
+        try_build_client_with(&options).map_err(|e| e.to_string())
     }
 
     /// Drops the cached HTTP client so the next request picks up new
@@ -533,9 +533,9 @@ impl AppState {
 const APP_ID: &str = loom_store::APP_ID;
 
 /// The window's size on first open.
-pub const WINDOW_SIZE: Size = Size::new(1280.0, 800.0);
+pub(crate) const WINDOW_SIZE: Size = Size::new(1280.0, 800.0);
 
-pub fn run() -> iced::Result {
+pub(crate) fn run() -> iced::Result {
     // The app draws its own title row. macOS keeps native decorations so
     // the traffic lights stay, with the title bar hidden behind the content.
     let window = iced::window::Settings {
@@ -558,14 +558,22 @@ pub fn run() -> iced::Result {
     let application = iced::application(boot::init, update::update, view).title("Loom");
     crate::ui::fonts::ALL
         .into_iter()
-        .fold(application, |application, font| application.font(font))
+        .fold(application, iced::Application::font)
         .default_font(crate::ui::theme::UI_FONT)
         .window(window)
         .subscription(subscription::subscription)
         .theme(app_theme)
-        .scale_factor(|state: &AppState| state.ui_scale as f32)
+        .scale_factor(scale_factor)
         .exit_on_close_request(false)
         .run()
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the zoom is between 0.5 and 2"
+)]
+fn scale_factor(state: &AppState) -> f32 {
+    state.ui_scale as f32
 }
 
 fn app_theme(_state: &AppState) -> iced::Theme {

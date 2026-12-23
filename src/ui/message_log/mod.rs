@@ -15,7 +15,7 @@ use crate::ui::theme::{
     MONO, ROW_HEIGHT, SPACE_LG, SPACE_MD, SPACE_XS, TEXT_CAPTION, TEXT_SM, Tokens, UI_FONT,
 };
 
-pub const LIST_ID: &str = "message-log";
+pub(crate) const LIST_ID: &str = "message-log";
 
 const TIME: Length = Length::Fixed(88.0);
 const WAY: Length = Length::Fixed(56.0);
@@ -33,7 +33,7 @@ const PADDING: Padding = Padding {
 };
 
 /// What the log says about the messages it is for.
-pub struct Words {
+pub(crate) struct Words {
     /// "event", "message".
     pub one: &'static str,
     pub empty: &'static str,
@@ -41,7 +41,7 @@ pub struct Words {
     pub is_two_way: bool,
 }
 
-pub fn view<'a>(log: &'a MessageLog, words: &Words, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(log: &'a MessageLog, words: &Words, t: &'a Tokens) -> Element<'a, Message> {
     let list = column![toolbar(log, words, t), hairline(t), rows(log, words, t)]
         .height(Length::FillPortion(LIST_SHARE));
     match &log.open {

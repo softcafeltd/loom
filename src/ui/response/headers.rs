@@ -12,7 +12,7 @@ use crate::{
     },
 };
 
-pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
+pub(crate) fn view(tab: &RequestTabState) -> Element<'_, Message> {
     let Some(resp) = &tab.response else {
         return kv_table::empty_state("No response yet. Send the request to see its headers.");
     };

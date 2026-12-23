@@ -50,7 +50,7 @@ static KEYS: LazyLock<Vec<String>> = LazyLock::new(|| {
         .collect()
 });
 
-pub fn view<'a>(t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn view<'a>(t: &'static Tokens) -> Element<'a, Message> {
     let mut list = column![];
     for (i, ((action, ..), keys)) in SHORTCUTS.iter().zip(KEYS.iter()).enumerate() {
         if i > 0 {

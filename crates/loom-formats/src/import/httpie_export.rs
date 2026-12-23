@@ -77,13 +77,14 @@ pub fn import(json: &str) -> Result<Vec<ImportedCollection>, String> {
             }
         };
 
-        requests.push(SavedRequest::new_in(String::new(), name));
-        let req = requests.last_mut().unwrap();
-        req.method = method;
-        req.url = url;
-        req.headers = headers;
-        req.body = body;
-        req.body_type = body_type;
+        requests.push(SavedRequest {
+            method,
+            url,
+            headers,
+            body,
+            body_type,
+            ..SavedRequest::new_in(String::new(), name)
+        });
     }
 
     if requests.is_empty() {

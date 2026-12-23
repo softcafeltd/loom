@@ -15,13 +15,13 @@ use crate::ui::fonts;
 use crate::ui::theme::{MONO, Tokens, UI_FONT, UI_FONT_MEDIUM, UI_FONT_SEMIBOLD};
 
 const ELLIPSIS: char = '…';
-/// JetBrains Mono advances every glyph by exactly this many em.
+/// `JetBrains` Mono advances every glyph by exactly this many em.
 const MONO_ADVANCE_EM: f32 = 0.6;
 /// Advance used for glyphs the font lacks, about the Noto Sans mean.
 const FALLBACK_ADVANCE_EM: f32 = 0.55;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Face {
+pub(crate) enum Face {
     Regular,
     Medium,
     SemiBold,
@@ -31,7 +31,7 @@ pub enum Face {
 type ParsedFace = Option<ttf_parser::Face<'static>>;
 
 impl Face {
-    pub fn font(self) -> Font {
+    pub(crate) fn font(self) -> Font {
         match self {
             Face::Regular => UI_FONT,
             Face::Medium => UI_FONT_MEDIUM,
@@ -55,7 +55,7 @@ impl Face {
     }
 
     /// Advance of `c` at `size` px.
-    pub fn advance(self, c: char, size: f32) -> f32 {
+    pub(crate) fn advance(self, c: char, size: f32) -> f32 {
         if self == Face::Mono {
             return size * MONO_ADVANCE_EM;
         }
@@ -72,7 +72,7 @@ impl Face {
 /// A label with its glyph edges measured once, so fitting it to a width
 /// is a binary search with no font lookups.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Measured {
+pub(crate) struct Measured {
     text: String,
     size: f32,
     face: Face,
@@ -82,7 +82,7 @@ pub struct Measured {
 }
 
 impl Measured {
-    pub fn new(text: impl Into<String>, size: f32, face: Face) -> Self {
+    pub(crate) fn new(text: impl Into<String>, size: f32, face: Face) -> Self {
         let text = text.into();
         let mut x = 0.0;
         let edges = text
@@ -101,11 +101,11 @@ impl Measured {
         }
     }
 
-    pub fn into_text(self) -> String {
+    pub(crate) fn into_text(self) -> String {
         self.text
     }
 
-    pub fn width(&self) -> f32 {
+    pub(crate) fn width(&self) -> f32 {
         self.edges.last().map_or(0.0, |&(_, x)| x)
     }
 
@@ -116,7 +116,7 @@ impl Measured {
 
     /// `None` when the whole text fits `budget`, else the longest prefix
     /// that fits together with a trailing "…".
-    pub fn fitted(&self, budget: f32) -> Option<String> {
+    pub(crate) fn fitted(&self, budget: f32) -> Option<String> {
         if self.fits(budget) {
             return None;
         }
@@ -132,7 +132,7 @@ impl Measured {
     /// The label as a single line filling its row. `fitted` is what
     /// [`Measured::fitted`] returned; a cut label shows the full text in a
     /// tooltip.
-    pub fn view<'a, M: 'a>(
+    pub(crate) fn view<'a, M: 'a>(
         &self,
         fitted: Option<&str>,
         color: Color,

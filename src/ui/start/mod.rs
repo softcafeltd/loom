@@ -25,7 +25,7 @@ const OPTICAL_LIFT: f32 = 48.0;
 
 static KEYS: LazyLock<[String; 2]> = LazyLock::new(|| [shortcut("I"), shortcut("K")]);
 
-pub fn view<'a>(t: &'a Tokens, url_field: Element<'a, Message>) -> Element<'a, Message> {
+pub(crate) fn view<'a>(t: &'a Tokens, url_field: Element<'a, Message>) -> Element<'a, Message> {
     let head = column![
         brand::logo(LOGO),
         column![

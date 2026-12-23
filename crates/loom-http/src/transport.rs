@@ -9,7 +9,7 @@ use loom_core::secrets::CREDENTIAL_HEADERS;
 use reqwest::header::{AUTHORIZATION, HeaderValue, WWW_AUTHENTICATE};
 use reqwest::{Client, Request, StatusCode};
 
-use crate::error::SendError;
+use crate::error::{GrpcError, SendError};
 use crate::events::{self, EventSink};
 use crate::grpc::GrpcClient;
 use crate::request::Built;
@@ -67,7 +67,7 @@ impl ReqwestTransport {
                 grpc.call(&request, options, self.events.as_ref(), sent)
                     .await
             }
-            None => Err(SendError::Grpc("gRPC can't be used here.".to_owned())),
+            None => Err(GrpcError::Unavailable.into()),
         }
     }
 }

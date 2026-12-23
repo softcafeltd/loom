@@ -6,7 +6,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, timeout};
 
-use super::{MqttCommand, MqttEvent, MqttHandle, check_filter, check_topic, v3, v5};
+use super::{MqttCommand, MqttError, MqttEvent, MqttHandle, check_filter, check_topic, v3, v5};
 use crate::client::ClientOptions;
 use crate::connect::{self, Schemes, Stream};
 
@@ -37,18 +37,18 @@ pub(super) trait Dialect: Send {
         options: &MqttOptions,
         will: Option<Will>,
         out: &mut BytesMut,
-    ) -> Result<(), String>;
-    fn send(&mut self, command: MqttCommand, out: &mut BytesMut) -> Result<(), String>;
+    ) -> Result<(), MqttError>;
+    fn send(&mut self, command: MqttCommand, out: &mut BytesMut) -> Result<(), MqttError>;
     /// Whether nothing more may be sent until the broker acknowledges some.
     fn is_full(&self) -> bool;
-    fn ping(&mut self, out: &mut BytesMut) -> Result<(), String>;
+    fn ping(&mut self, out: &mut BytesMut) -> Result<(), MqttError>;
     fn disconnect(&mut self, out: &mut BytesMut);
     /// Takes the next whole packet off `input`; `None` until there is one.
     fn read(
         &mut self,
         input: &mut BytesMut,
         out: &mut BytesMut,
-    ) -> Result<Option<Incoming>, String>;
+    ) -> Result<Option<Incoming>, MqttError>;
 }
 
 pub(super) struct Will {
@@ -59,16 +59,18 @@ pub(super) struct Will {
 }
 
 impl TryFrom<&MqttMessage> for Will {
-    type Error = String;
+    type Error = MqttError;
 
-    fn try_from(message: &MqttMessage) -> Result<Self, String> {
-        check_topic(&message.topic).map_err(|e| format!("Last will: {e}"))?;
+    fn try_from(message: &MqttMessage) -> Result<Self, MqttError> {
+        check_topic(&message.topic).map_err(|e| MqttError::LastWill(e.to_string()))?;
         let payload = message
             .format
             .encode(&message.payload)
-            .map_err(|e| format!("Last will: {e}"))?;
+            .map_err(MqttError::LastWill)?;
         if payload.len() > usize::from(u16::MAX) {
-            return Err("Last will: the payload is at most 65,535 bytes long.".to_owned());
+            return Err(MqttError::LastWill(
+                "the payload is at most 65,535 bytes long.".to_owned(),
+            ));
         }
         Ok(Self {
             topic: message.topic.clone(),
@@ -91,7 +93,7 @@ pub(super) async fn connect(
     typed: &str,
     mut options: MqttOptions,
     client: &ClientOptions,
-) -> Result<(MqttHandle, mpsc::Receiver<MqttEvent>), String> {
+) -> Result<(MqttHandle, mpsc::Receiver<MqttEvent>), MqttError> {
     let address = SCHEMES.read(typed)?;
     let will = options.will.as_ref().map(Will::try_from).transpose()?;
     options.subscriptions.retain(|s| s.enabled);
@@ -118,7 +120,7 @@ pub(super) async fn connect(
                 match incoming {
                     Incoming::Accepted { keep_alive } => return Ok((stream, keep_alive)),
                     Incoming::Event(_) | Incoming::Quiet => {
-                        return Err("The server didn't answer as an MQTT broker".to_owned());
+                        return Err(MqttError::NotABroker);
                     }
                 }
             }
@@ -126,7 +128,7 @@ pub(super) async fn connect(
         }
     })
     .await
-    .map_err(|_| "The broker didn't answer in time".to_owned())??;
+    .map_err(|_| MqttError::TimedOut)??;
     for subscription in options.subscriptions {
         let command = MqttCommand::Subscribe {
             filter: subscription.filter,
@@ -149,7 +151,9 @@ pub(super) async fn connect(
         .run()
         .await
         .err();
-        let _ = events.send(MqttEvent::Closed(reason)).await;
+        let _ = events
+            .send(MqttEvent::Closed(reason.map(|e| e.to_string())))
+            .await;
     });
     Ok((MqttHandle { commands }, received))
 }
@@ -160,26 +164,25 @@ struct Link {
 }
 
 impl Link {
-    async fn flush(&mut self, stream: &mut (impl AsyncWrite + Unpin)) -> Result<(), String> {
+    async fn flush(&mut self, stream: &mut (impl AsyncWrite + Unpin)) -> Result<(), MqttError> {
         if !self.out.is_empty() {
-            stream.write_all(&self.out).await.map_err(lost)?;
-            stream.flush().await.map_err(lost)?;
+            stream.write_all(&self.out).await.map_err(MqttError::Lost)?;
+            stream.flush().await.map_err(MqttError::Lost)?;
             self.out.clear();
         }
         Ok(())
     }
 
-    async fn fill(&mut self, stream: &mut (impl AsyncRead + Unpin)) -> Result<(), String> {
-        match stream.read_buf(&mut self.input).await.map_err(lost)? {
-            0 => Err("The broker closed the connection".to_owned()),
+    async fn fill(&mut self, stream: &mut (impl AsyncRead + Unpin)) -> Result<(), MqttError> {
+        match stream
+            .read_buf(&mut self.input)
+            .await
+            .map_err(MqttError::Lost)?
+        {
+            0 => Err(MqttError::Closed),
             _ => Ok(()),
         }
     }
-}
-
-#[expect(clippy::needless_pass_by_value, reason = "it is handed to map_err")]
-fn lost(e: std::io::Error) -> String {
-    format!("The connection broke: {e}")
 }
 
 struct Session {
@@ -192,7 +195,7 @@ struct Session {
 }
 
 impl Session {
-    async fn run(mut self) -> Result<(), String> {
+    async fn run(mut self) -> Result<(), MqttError> {
         let is_pinging = !self.ping_every.is_zero();
         let period = self.ping_every.max(Duration::from_secs(1));
         let mut ping = tokio::time::interval_at(Instant::now() + period, period);
@@ -220,7 +223,7 @@ impl Session {
         }
     }
 
-    async fn leave(mut self) -> Result<(), String> {
+    async fn leave(mut self) -> Result<(), MqttError> {
         self.dialect.disconnect(&mut self.link.out);
         let _ = self.link.flush(&mut self.stream).await;
         let _ = self.stream.shutdown().await;

@@ -12,7 +12,7 @@ use crate::domain::collection::SavedRequest;
 use crate::domain::group::Group;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RowKind {
+pub(crate) enum RowKind {
     Collection {
         expanded: bool,
         has_spec: bool,
@@ -33,7 +33,7 @@ pub enum RowKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Row {
+pub(crate) struct Row {
     /// The node's id; for [`RowKind::Empty`], the open parent's.
     pub id: String,
     pub name: String,
@@ -42,7 +42,7 @@ pub struct Row {
 }
 
 impl Row {
-    pub fn node_kind(&self) -> Option<NodeKind> {
+    pub(crate) fn node_kind(&self) -> Option<NodeKind> {
         match self.kind {
             RowKind::Collection { .. } => Some(NodeKind::Collection),
             RowKind::Folder { .. } => Some(NodeKind::Group),
@@ -51,7 +51,7 @@ impl Row {
         }
     }
 
-    pub fn is_open(&self) -> bool {
+    pub(crate) fn is_open(&self) -> bool {
         matches!(
             self.kind,
             RowKind::Collection { expanded: true, .. } | RowKind::Folder { expanded: true }
@@ -63,7 +63,7 @@ impl Row {
 /// folders, requests and flows in their saved order. While the panel's
 /// filter holds text, only the requests whose name or URL contains it and
 /// the flows whose name does show, under their collections and folders, all open.
-pub fn rows(state: &AppState) -> Vec<Row> {
+pub(crate) fn rows(state: &AppState) -> Vec<Row> {
     let mut index = Index::new(state);
     index.matches = Matches::find(state, &state.sidebar.tree_filter);
     let mut out = Vec::new();
@@ -257,7 +257,7 @@ impl<'a> Index<'a> {
 
 /// A hash of every input to [`rows`]. Comparing it is how the view knows
 /// the tree is unchanged, whichever code path mutated the workspace.
-pub fn fingerprint(state: &AppState) -> u64 {
+pub(crate) fn fingerprint(state: &AppState) -> u64 {
     let mut h = FxHasher::default();
     for c in &state.collections {
         (&c.id, &c.name).hash(&mut h);
@@ -302,7 +302,7 @@ pub fn fingerprint(state: &AppState) -> u64 {
     h.finish()
 }
 
-/// The multiply-rotate hash rustc uses internally: much faster than SipHash
+/// The multiply-rotate hash rustc uses internally: much faster than `SipHash`
 /// on the short strings hashed here, and collision resistance against
 /// adversarial input is irrelevant for a cache key.
 #[derive(Default)]
@@ -318,11 +318,10 @@ impl FxHasher {
 
 impl Hasher for FxHasher {
     fn write(&mut self, bytes: &[u8]) {
-        let mut chunks = bytes.chunks_exact(8);
-        for chunk in &mut chunks {
-            self.add(u64::from_le_bytes(chunk.try_into().expect("8-byte chunk")));
+        let (chunks, rest) = bytes.as_chunks::<8>();
+        for chunk in chunks {
+            self.add(u64::from_le_bytes(*chunk));
         }
-        let rest = chunks.remainder();
         if !rest.is_empty() {
             let mut word = [0; 8];
             word[..rest.len()].copy_from_slice(rest);

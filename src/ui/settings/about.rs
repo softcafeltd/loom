@@ -14,7 +14,7 @@ use crate::ui::theme::{
 const LOGO_SIZE: f32 = 48.0;
 const THIRD_PARTY_NOTICES: &str = include_str!("../../../THIRD_PARTY_NOTICES.md");
 
-pub fn view<'a>(about: &AboutPanel, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn view<'a>(about: &AboutPanel, t: &'static Tokens) -> Element<'a, Message> {
     if about.licences_shown {
         licences(t)
     } else {

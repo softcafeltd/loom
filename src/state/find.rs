@@ -1,10 +1,10 @@
 use loom_core::search::{Hit, Query, Slot};
 use loom_core::store::Change;
 
-pub const MAX_HITS: usize = 1_000;
+pub(crate) const MAX_HITS: usize = 1_000;
 
 #[derive(Debug, Clone, Default)]
-pub struct FindState {
+pub(crate) struct FindState {
     pub query: Query,
     pub replacement: String,
     pub hits: Vec<Hit>,
@@ -15,14 +15,14 @@ pub struct FindState {
 }
 
 impl FindState {
-    pub fn set_hits(&mut self, mut hits: Vec<Hit>) {
+    pub(crate) fn set_hits(&mut self, mut hits: Vec<Hit>) {
         self.truncated = hits.len() > MAX_HITS;
         hits.truncate(MAX_HITS);
         self.checked = vec![true; hits.len()];
         self.hits = hits;
     }
 
-    pub fn selected_slots(&self) -> Vec<Slot> {
+    pub(crate) fn selected_slots(&self) -> Vec<Slot> {
         self.hits
             .iter()
             .zip(&self.checked)
@@ -31,7 +31,7 @@ impl FindState {
             .collect()
     }
 
-    pub fn selected_count(&self) -> usize {
+    pub(crate) fn selected_count(&self) -> usize {
         self.checked.iter().filter(|checked| **checked).count()
     }
 }

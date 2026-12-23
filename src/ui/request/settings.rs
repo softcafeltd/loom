@@ -15,7 +15,11 @@ use crate::ui::theme::{SPACE_LG, SPACE_MD, SPACE_XS, TEXT_MD, TEXT_SM, Tokens, U
 const TIMEOUT_WIDTH: f32 = 140.0;
 const RETRY_FIELD_WIDTH: f32 = 90.0;
 
-pub fn view<'a>(tab: &'a RequestTabState, global_ms: u64, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(
+    tab: &'a RequestTabState,
+    global_ms: u64,
+    t: &'a Tokens,
+) -> Element<'a, Message> {
     let input = text_input(&global_ms.to_string(), &tab.timeout_text)
         .on_input(|text| Message::Request(RequestMsg::TimeoutChanged(text)))
         .size(TEXT_SM)
@@ -83,11 +87,11 @@ fn toggle<'a>(
 
 fn number_field<'a>(
     label: &'static str,
-    value: String,
+    value: &str,
     edit: fn(String) -> RetryEdit,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
-    let input = text_input("0", &value)
+    let input = text_input("0", value)
         .on_input(move |text| Message::Request(RequestMsg::RetryEdited(edit(text))))
         .size(TEXT_SM)
         .padding([SPACE_XS + 1.0, SPACE_MD])
@@ -114,13 +118,13 @@ fn retry_section<'a>(retry: Option<Retry>, t: &'a Tokens) -> Element<'a, Message
         section = section
             .push(number_field(
                 "Retries (at most 10)",
-                retry.count.to_string(),
+                &retry.count.to_string(),
                 RetryEdit::Count,
                 t,
             ))
             .push(number_field(
                 "Delay (ms, at most 60000)",
-                retry.delay_ms.to_string(),
+                &retry.delay_ms.to_string(),
                 RetryEdit::DelayMs,
                 t,
             ))

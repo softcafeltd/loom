@@ -8,7 +8,7 @@ use crate::ui::components::tooltip::shortcut;
 use crate::ui::icons;
 
 /// One action the palette can run.
-pub struct Command {
+pub(crate) struct Command {
     pub label: &'static str,
     /// The key that goes with the platform modifier ("T" for Ctrl T).
     pub key: Option<&'static str>,
@@ -19,7 +19,7 @@ pub struct Command {
 }
 
 impl Command {
-    pub fn shortcut(&self) -> Option<String> {
+    pub(crate) fn shortcut(&self) -> Option<String> {
         self.key.map(shortcut)
     }
 }
@@ -39,14 +39,12 @@ const fn command(
     }
 }
 
-const fn suggested(command: Command) -> Command {
-    Command {
-        suggested: true,
-        ..command
-    }
+const fn suggested(mut command: Command) -> Command {
+    command.suggested = true;
+    command
 }
 
-pub static COMMANDS: [Command; 34] = [
+pub(crate) static COMMANDS: [Command; 34] = [
     suggested(command("New Tab", Some("T"), icons::plus, || {
         Message::Request(RequestMsg::NewTab)
     })),

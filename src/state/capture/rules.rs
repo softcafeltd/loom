@@ -9,7 +9,7 @@ use loom_core::capture::{
 const EDITED_BODY: usize = 256 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ActionKind {
+pub(crate) enum ActionKind {
     Breakpoint,
     MapRemote,
     MapFile,
@@ -20,7 +20,7 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Breakpoint,
         Self::MapRemote,
         Self::MapFile,
@@ -46,7 +46,7 @@ impl std::fmt::Display for ActionKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RuleField {
+pub(crate) enum RuleField {
     Method,
     Hosts,
     Path,
@@ -60,7 +60,7 @@ pub enum RuleField {
 
 /// A rule as typed. Fields of the actions not chosen keep their text.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RuleForm {
+pub(crate) struct RuleForm {
     /// `None` for a new rule.
     pub id: Option<String>,
     pub kind: ActionKind,
@@ -79,7 +79,7 @@ pub struct RuleForm {
 }
 
 impl RuleForm {
-    pub fn new(calls: CallMatch) -> Self {
+    pub(crate) fn new(calls: CallMatch) -> Self {
         Self {
             id: None,
             kind: ActionKind::Breakpoint,
@@ -98,7 +98,7 @@ impl RuleForm {
         }
     }
 
-    pub fn of(rule: &ProxyRule) -> Self {
+    pub(crate) fn of(rule: &ProxyRule) -> Self {
         let mut form = Self {
             id: Some(rule.id.clone()),
             ..Self::new(rule.calls.clone())
@@ -141,7 +141,7 @@ impl RuleForm {
         form
     }
 
-    pub fn field_mut(&mut self, field: RuleField) -> &mut String {
+    pub(crate) fn field_mut(&mut self, field: RuleField) -> &mut String {
         match field {
             RuleField::Method => &mut self.calls.method,
             RuleField::Hosts => &mut self.calls.hosts,
@@ -156,7 +156,7 @@ impl RuleForm {
     }
 
     /// What the rule does, or what is missing from it.
-    pub fn action(&self) -> Result<RuleAction, String> {
+    pub(crate) fn action(&self) -> Result<RuleAction, String> {
         Ok(match self.kind {
             ActionKind::Breakpoint => {
                 if !self.pauses_request && !self.pauses_response {
@@ -243,7 +243,7 @@ fn address(text: &str) -> Result<String, String> {
 }
 
 /// What a rule is for, in one line.
-pub fn matched_calls(calls: &CallMatch) -> String {
+pub(crate) fn matched_calls(calls: &CallMatch) -> String {
     let part = |text: &str| Some(text.trim().to_owned()).filter(|text| !text.is_empty());
     let method = part(&calls.method).map(|method| method.to_uppercase());
     let place = match (part(&calls.hosts), part(&calls.path)) {
@@ -264,7 +264,7 @@ pub fn matched_calls(calls: &CallMatch) -> String {
 
 /// A call held by a breakpoint, as it is being edited.
 #[derive(Debug)]
-pub struct PausedForm {
+pub(crate) struct PausedForm {
     pub call: PausedCall,
     pub method: String,
     pub url: String,
@@ -277,7 +277,7 @@ pub struct PausedForm {
 }
 
 impl PausedForm {
-    pub fn new(call: PausedCall) -> Self {
+    pub(crate) fn new(call: PausedCall) -> Self {
         let message = &call.message;
         let headers: Vec<String> = message
             .headers
@@ -306,7 +306,7 @@ impl PausedForm {
     }
 
     /// The message with its edits, or what is wrong with them.
-    pub fn edited(&self) -> Result<PausedMessage, String> {
+    pub(crate) fn edited(&self) -> Result<PausedMessage, String> {
         let before = &self.call.message;
         let status = before.status.map(|_| status(&self.status)).transpose()?;
         if before.status.is_none() {

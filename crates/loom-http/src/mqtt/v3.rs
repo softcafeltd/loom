@@ -11,7 +11,7 @@ use rumqttc::{
 };
 
 use super::session::{Dialect, Incoming, MAX_PACKET, MAX_UNANSWERED, Will};
-use super::{MqttCommand, MqttEvent};
+use super::{MqttCommand, MqttError, MqttEvent};
 
 pub(super) struct V3 {
     state: MqttState,
@@ -27,11 +27,11 @@ impl V3 {
         }
     }
 
-    fn put(&mut self, request: Request, out: &mut BytesMut) -> Result<(), String> {
+    fn put(&mut self, request: Request, out: &mut BytesMut) -> Result<(), MqttError> {
         let packet = self
             .state
             .handle_outgoing_packet(request)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| MqttError::Protocol(e.to_string()))?;
         self.state.events.clear();
         write(packet, out)
     }
@@ -43,7 +43,7 @@ impl Dialect for V3 {
         options: &MqttOptions,
         will: Option<Will>,
         out: &mut BytesMut,
-    ) -> Result<(), String> {
+    ) -> Result<(), MqttError> {
         let mut connect = Connect::new(options.client_id.as_str());
         connect.keep_alive = options.keep_alive;
         connect.clean_session = options.clean_session;
@@ -58,7 +58,7 @@ impl Dialect for V3 {
         write(Some(Packet::Connect(connect)), out)
     }
 
-    fn send(&mut self, command: MqttCommand, out: &mut BytesMut) -> Result<(), String> {
+    fn send(&mut self, command: MqttCommand, out: &mut BytesMut) -> Result<(), MqttError> {
         let request = match command {
             MqttCommand::Publish {
                 topic,
@@ -75,7 +75,7 @@ impl Dialect for V3 {
                 let packet = self
                     .state
                     .handle_outgoing_packet(Request::Subscribe(subscribe))
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| MqttError::Protocol(e.to_string()))?;
                 self.state.events.clear();
                 if let Some(Packet::Subscribe(subscribe)) = &packet {
                     self.asked.insert(subscribe.pkid, filter);
@@ -91,9 +91,9 @@ impl Dialect for V3 {
         self.state.collision.is_some() || self.state.inflight() + 1 >= MAX_UNANSWERED
     }
 
-    fn ping(&mut self, out: &mut BytesMut) -> Result<(), String> {
+    fn ping(&mut self, out: &mut BytesMut) -> Result<(), MqttError> {
         if self.state.await_pingresp {
-            return Err("The broker stopped answering".to_owned());
+            return Err(MqttError::Silent);
         }
         self.put(Request::PingReq(PingReq), out)
     }
@@ -106,16 +106,16 @@ impl Dialect for V3 {
         &mut self,
         input: &mut BytesMut,
         out: &mut BytesMut,
-    ) -> Result<Option<Incoming>, String> {
+    ) -> Result<Option<Incoming>, MqttError> {
         let packet = match Packet::read(input, MAX_PACKET as usize) {
             Ok(packet) => packet,
             Err(Error::InsufficientBytes(_)) => return Ok(None),
-            Err(e) => return Err(format!("The broker sent something unreadable: {e}")),
+            Err(e) => return Err(MqttError::Unreadable(e.to_string())),
         };
         if let Packet::ConnAck(answer) = &packet {
             return match refusal(answer.code) {
                 None => Ok(Some(Incoming::Accepted { keep_alive: None })),
-                Some(reason) => Err(format!("The broker refused the connection: {reason}")),
+                Some(reason) => Err(MqttError::Refused(reason.to_owned())),
             };
         }
         let event = match &packet {
@@ -141,19 +141,19 @@ impl Dialect for V3 {
         let answer = self
             .state
             .handle_incoming_packet(packet)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| MqttError::Protocol(e.to_string()))?;
         self.state.events.clear();
         write(answer, out)?;
         Ok(Some(event.map_or(Incoming::Quiet, Incoming::Event)))
     }
 }
 
-fn write(packet: Option<Packet>, out: &mut BytesMut) -> Result<(), String> {
+fn write(packet: Option<Packet>, out: &mut BytesMut) -> Result<(), MqttError> {
     match packet {
         Some(packet) => packet
             .write(out, usize::MAX)
             .map(|_| ())
-            .map_err(|e| e.to_string()),
+            .map_err(|e| MqttError::Protocol(e.to_string())),
         None => Ok(()),
     }
 }

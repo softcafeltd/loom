@@ -50,7 +50,7 @@ const fn kind_hint(kind: ProfileKind) -> &'static str {
     }
 }
 
-pub fn panel_fill(t: &Tokens) -> Color {
+pub(super) fn panel_fill(t: &Tokens) -> Color {
     if t.sidebar == t.canvas {
         t.raised
     } else {
@@ -247,7 +247,7 @@ fn shape<'a>(form: &'a LoadForm, t: &'static Tokens, editable: bool) -> Element<
     }
 }
 
-pub fn fields<'a>(
+pub(super) fn fields<'a>(
     state: &'a AppState,
     load: &'a LoadState,
     t: &'static Tokens,
@@ -328,14 +328,14 @@ fn is_allowed(state: &AppState, load: &LoadState) -> bool {
         .is_some_and(|env| is_unacknowledged(env, load.form.acknowledged_env.as_deref()))
 }
 
-pub fn problem(form: &LoadForm) -> Option<String> {
+pub(super) fn problem(form: &LoadForm) -> Option<String> {
     form.profile()
         .err()
         .or_else(|| form.threshold_list().err())
         .or_else(|| form.think_time().err())
 }
 
-pub fn action<'a>(
+pub(super) fn action<'a>(
     state: &'a AppState,
     load: &'a LoadState,
     t: &'static Tokens,

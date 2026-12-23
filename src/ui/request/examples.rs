@@ -21,7 +21,7 @@ const PATH_WIDTH: f32 = 160.0;
 const VALUE_WIDTH: f32 = 120.0;
 const STATUS_WIDTH: f32 = 60.0;
 
-pub fn view<'a>(tab: &'a RequestTabState, state: &'a AppState) -> Element<'a, Message> {
+pub(crate) fn view<'a>(tab: &'a RequestTabState, state: &'a AppState) -> Element<'a, Message> {
     if tab.examples.is_empty() {
         return kv_table::empty_state(
             "No examples yet. Send the request, then use Save as example on the response.",

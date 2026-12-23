@@ -12,7 +12,7 @@ use crate::state::tabs::RequestTabState;
 
 use super::message_log::follow_end;
 
-pub fn handle(state: &mut AppState, msg: GrpcMsg) -> Task<Message> {
+pub(super) fn handle(state: &mut AppState, msg: GrpcMsg) -> Task<Message> {
     let tab = state.tabs.active_tab_mut();
     let options = &mut tab.protocol_options.grpc;
     match msg {
@@ -130,7 +130,7 @@ fn send_message(state: &mut AppState) -> Task<Message> {
             follow_end(&stream.log)
         }
         Err(problem) => {
-            state.status_message = Some(problem);
+            state.status_message = Some(problem.to_string());
             Task::none()
         }
     }
@@ -188,7 +188,7 @@ fn load(state: &mut AppState) -> Task<Message> {
             tokio::select! {
                 biased;
                 () = cancel.cancelled() => None,
-                methods = client.methods(&resolved, &options) => Some(methods),
+                methods = client.methods(&resolved, &options) => Some(methods.map_err(|e| e.to_string())),
             }
         },
         move |methods| match methods {

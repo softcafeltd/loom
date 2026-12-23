@@ -53,18 +53,40 @@ impl SocketIoHandle {
     }
 }
 
+/// Why a session couldn't be opened.
+#[derive(Debug, thiserror::Error)]
+pub enum SocketIoError {
+    #[error("Invalid address {address}: {reason}")]
+    InvalidAddress { address: String, reason: String },
+    #[error("Socket.IO can't use {0}:// addresses")]
+    UnknownScheme(String),
+    #[error(transparent)]
+    WebSocket(#[from] websocket::WebSocketError),
+    #[error("The server didn't answer as a Socket.IO server")]
+    TimedOut,
+    #[error("Unexpected answer from the server")]
+    UnexpectedAnswer,
+    #[error("The server refused the connection: {0}")]
+    Refused(String),
+    #[error("The server closed the connection")]
+    Closed,
+}
+
 /// `address` as the WebSocket address of a Socket.IO server. A path of its
 /// own replaces the usual `/socket.io/`.
-pub fn endpoint(address: &str) -> Result<String, String> {
-    let mut url =
-        reqwest::Url::parse(address).map_err(|e| format!("Invalid address {address}: {e}"))?;
+pub fn endpoint(address: &str) -> Result<String, SocketIoError> {
+    let invalid = |reason: String| SocketIoError::InvalidAddress {
+        address: address.to_owned(),
+        reason,
+    };
+    let mut url = reqwest::Url::parse(address).map_err(|e| invalid(e.to_string()))?;
     let scheme = match url.scheme() {
         "http" | "ws" => "ws",
         "https" | "wss" => "wss",
-        other => return Err(format!("Socket.IO can't use {other}:// addresses")),
+        other => return Err(SocketIoError::UnknownScheme(other.to_owned())),
     };
     url.set_scheme(scheme)
-        .map_err(|()| format!("Invalid address {address}"))?;
+        .map_err(|()| invalid(format!("it can't use {scheme}://")))?;
     if url.path() == "/" {
         url.set_path("/socket.io/");
     }
@@ -85,17 +107,17 @@ pub async fn connect(
     address: &str,
     namespace: &str,
     auth: Option<&Value>,
-) -> Result<(SocketIoHandle, mpsc::Receiver<SocketIoEvent>), String> {
+) -> Result<(SocketIoHandle, mpsc::Receiver<SocketIoEvent>), SocketIoError> {
     let url = endpoint(address)?;
     let namespace = full_namespace(namespace);
     let handshake = async {
         let (socket, mut frames) = websocket::connect(url).await?;
         let silence = shake_hands(&socket, &mut frames, &namespace, auth).await?;
-        Ok::<_, String>((socket, frames, silence))
+        Ok::<_, SocketIoError>((socket, frames, silence))
     };
     let (socket, frames, silence) = timeout(HANDSHAKE_PATIENCE, handshake)
         .await
-        .map_err(|_| "The server didn't answer as a Socket.IO server".to_owned())??;
+        .map_err(|_| SocketIoError::TimedOut)??;
     let (events, received) = mpsc::channel(EVENT_BUFFER);
     let (outgoing, to_send) = mpsc::channel(OUTGOING_BUFFER);
     tokio::spawn(run(Session {
@@ -115,7 +137,7 @@ async fn shake_hands(
     frames: &mut mpsc::Receiver<WsEvent>,
     namespace: &str,
     auth: Option<&Value>,
-) -> Result<Duration, String> {
+) -> Result<Duration, SocketIoError> {
     let mut silence = None;
     while let Some(event) = frames.recv().await {
         let WsEvent::Text(text) = event else {
@@ -131,16 +153,16 @@ async fn shake_hands(
             }
             Frame::Ping => socket.send_text(packet::PONG.to_owned()).await,
             Frame::Packet(Packet::Connected { .. }) => {
-                return silence.ok_or_else(|| "Unexpected answer from the server".to_owned());
+                return silence.ok_or(SocketIoError::UnexpectedAnswer);
             }
             Frame::Packet(Packet::Refused { reason }) => {
-                return Err(format!("The server refused the connection: {reason}"));
+                return Err(SocketIoError::Refused(reason));
             }
             Frame::Close => break,
             Frame::Packet(_) | Frame::Other => {}
         }
     }
-    Err("The server closed the connection".to_owned())
+    Err(SocketIoError::Closed)
 }
 
 struct Session {

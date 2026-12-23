@@ -9,7 +9,7 @@ use loom_http::grpc::Outbox;
 use tokio_util::sync::CancellationToken;
 
 /// Messages kept; older ones make room for new ones.
-pub const MAX_MESSAGES: usize = 10_000;
+pub(crate) const MAX_MESSAGES: usize = 10_000;
 /// Text kept of all messages together.
 const MAX_BYTES: usize = 10_000_000;
 /// How much of a message its row shows.
@@ -18,7 +18,7 @@ const PREVIEW_BYTES: usize = 256;
 const DETAIL_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LogEntry {
+pub(crate) struct LogEntry {
     pub at_ms: i64,
     pub is_sent: bool,
     /// What names the message: an event name, a topic.
@@ -35,7 +35,7 @@ impl LogEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LogRow {
+pub(crate) struct LogRow {
     pub seq: u64,
     pub time: String,
     pub preview: String,
@@ -71,7 +71,7 @@ impl LogRow {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum LogPhase {
+pub(crate) enum LogPhase {
     Connecting,
     /// It never opened.
     Failed(String),
@@ -83,7 +83,7 @@ pub enum LogPhase {
     Broken(String),
 }
 
-pub struct OpenMessage {
+pub(crate) struct OpenMessage {
     pub seq: u64,
     pub label: String,
     pub detail: text_editor::Content,
@@ -91,7 +91,7 @@ pub struct OpenMessage {
 }
 
 #[derive(Default)]
-pub struct MessageLog {
+pub(crate) struct MessageLog {
     pub phase: LogPhase,
     pub filter: String,
     pub is_paused: bool,
@@ -106,14 +106,14 @@ pub struct MessageLog {
 }
 
 impl MessageLog {
-    pub fn in_phase(phase: LogPhase) -> Self {
+    pub(crate) fn in_phase(phase: LogPhase) -> Self {
         Self {
             phase,
             ..Self::default()
         }
     }
 
-    pub fn push(&mut self, entry: LogEntry) {
+    pub(crate) fn push(&mut self, entry: LogEntry) {
         self.size += entry.size();
         let row = LogRow::new(self.received, entry);
         self.received += 1;
@@ -132,15 +132,15 @@ impl MessageLog {
         }
     }
 
-    pub fn received(&self) -> u64 {
+    pub(crate) fn received(&self) -> u64 {
         self.received
     }
 
-    pub fn listed_len(&self) -> usize {
+    pub(crate) fn listed_len(&self) -> usize {
         self.listed.len()
     }
 
-    pub fn listed(&self, range: std::ops::Range<usize>) -> impl Iterator<Item = &LogRow> {
+    pub(crate) fn listed(&self, range: std::ops::Range<usize>) -> impl Iterator<Item = &LogRow> {
         self.listed.range(range).filter_map(|seq| self.row(*seq))
     }
 
@@ -150,13 +150,13 @@ impl MessageLog {
             .get(usize::try_from(seq.checked_sub(first)?).ok()?)
     }
 
-    pub fn set_filter(&mut self, filter: String) {
+    pub(crate) fn set_filter(&mut self, filter: String) {
         self.filter = filter;
         self.list_again();
     }
 
     /// While paused the list stands still; what arrives is still kept.
-    pub fn set_paused(&mut self, is_paused: bool) {
+    pub(crate) fn set_paused(&mut self, is_paused: bool) {
         self.is_paused = is_paused;
         if !is_paused {
             self.list_again();
@@ -173,7 +173,7 @@ impl MessageLog {
             .collect();
     }
 
-    pub fn open(&mut self, seq: u64) {
+    pub(crate) fn open(&mut self, seq: u64) {
         self.open = self.row(seq).map(|row| {
             let pretty = serde_json::from_str::<serde_json::Value>(&row.entry.text)
                 .ok()
@@ -190,7 +190,7 @@ impl MessageLog {
     }
 
     /// The list follows new rows until it is scrolled up by hand.
-    pub fn scrolled(&mut self, offset: f32, is_at_end: bool) {
+    pub(crate) fn scrolled(&mut self, offset: f32, is_at_end: bool) {
         if is_at_end {
             self.is_scrolled_back = false;
         } else if offset < self.scroll_offset {
@@ -202,7 +202,7 @@ impl MessageLog {
 
 /// A response that arrives as a stream of events, or as the messages of a
 /// gRPC call.
-pub struct LiveStream {
+pub(crate) struct LiveStream {
     /// The send it belongs to.
     pub generation: u64,
     pub status: u16,

@@ -10,11 +10,11 @@ use crate::ui::theme::{FOCUS_RING, Tokens};
 
 static ID: LazyLock<Id> = LazyLock::new(|| Id::new("key-target"));
 
-pub fn is_key_target(id: Option<&Id>) -> bool {
+pub(crate) fn is_key_target(id: Option<&Id>) -> bool {
     id == Some(&*ID)
 }
 
-pub fn key_target<'a, M: Clone + 'a>(
+pub(crate) fn key_target<'a, M: Clone + 'a>(
     t: &Tokens,
     content: impl Into<Element<'a, M>>,
     on_press: Option<M>,

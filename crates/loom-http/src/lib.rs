@@ -27,10 +27,11 @@ pub mod websocket;
 
 pub use capture::{captured_response, decoded_capture};
 pub use client::{
-    ClientCert, ClientOptions, ProxyOptions, TlsOptions, TlsPin, build_client_with,
+    ClientCert, ClientError, ClientOptions, ProxyOptions, TlsOptions, TlsPin, build_client_with,
     try_build_client, try_build_client_with, try_build_forwarding_client,
 };
-pub use cookies::{CookieJar, StoredCookie};
+pub use cookies::{CookieError, CookieJar, StoredCookie};
+pub use error::{ConnectError, GrpcError, SendError};
 pub use events::{EventSink, MAX_EVENTS, ReceivedEvent, StreamUpdate};
 pub use fetch::TransportFetch;
 pub use loom_core::jwt::{make_jwt, make_jwt_at};

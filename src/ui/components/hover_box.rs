@@ -8,7 +8,7 @@ use iced::widget::container;
 use iced::{Element, Event, Length, Rectangle, Size, Vector};
 
 /// Wraps `content`; `style(hovered)` gives the box drawn behind it.
-pub fn hover_box<'a, M: 'a>(
+pub(crate) fn hover_box<'a, M: 'a>(
     content: impl Into<Element<'a, M>>,
     style: impl Fn(bool) -> container::Style + 'a,
 ) -> Element<'a, M> {
@@ -19,7 +19,7 @@ pub fn hover_box<'a, M: 'a>(
     })
 }
 
-pub fn focus_box<'a, M: 'a>(
+pub(crate) fn focus_box<'a, M: 'a>(
     content: impl Into<Element<'a, M>>,
     style: impl Fn(bool, bool) -> container::Style + 'a,
 ) -> Element<'a, M> {

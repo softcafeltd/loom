@@ -4,14 +4,14 @@
 //! widget, which handles its own Tab for indentation), so it's built here
 //! from the low-level `Operation` primitives iced does expose.
 
-pub fn focus_next<Message: Send + 'static>() -> iced::Task<Message> {
+pub(crate) fn focus_next<Message: Send + 'static>() -> iced::Task<Message> {
     iced::advanced::widget::operate(
         iced::advanced::widget::operation::focusable::focus_next::<()>(),
     )
     .discard()
 }
 
-pub fn focus_previous<Message: Send + 'static>() -> iced::Task<Message> {
+pub(crate) fn focus_previous<Message: Send + 'static>() -> iced::Task<Message> {
     iced::advanced::widget::operate(
         iced::advanced::widget::operation::focusable::focus_previous::<()>(),
     )
@@ -21,12 +21,14 @@ pub fn focus_previous<Message: Send + 'static>() -> iced::Task<Message> {
 /// Tab traversal kept inside the widget with id `scope`: under a modal, the
 /// focus cycles through the modal's fields and never reaches the window
 /// behind it.
-pub fn focus_next_in<Message: Send + 'static>(scope: &'static str) -> iced::Task<Message> {
+pub(crate) fn focus_next_in<Message: Send + 'static>(scope: &'static str) -> iced::Task<Message> {
     use iced::advanced::widget::operation::{focusable, scope as within};
     iced::advanced::widget::operate(within(scope.into(), focusable::focus_next::<()>())).discard()
 }
 
-pub fn focus_previous_in<Message: Send + 'static>(scope: &'static str) -> iced::Task<Message> {
+pub(crate) fn focus_previous_in<Message: Send + 'static>(
+    scope: &'static str,
+) -> iced::Task<Message> {
     use iced::advanced::widget::operation::{focusable, scope as within};
     iced::advanced::widget::operate(within(scope.into(), focusable::focus_previous::<()>()))
         .discard()

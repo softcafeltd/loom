@@ -253,7 +253,7 @@ fn deleting_the_collection_ends_its_mock() {
 fn a_marked_param_is_toggled_on_and_off() {
     let mut mock = Mock::new("c".into());
     let toggle = |mock: &mut Mock| {
-        toggle_matcher(mock, "r".into(), MatcherKind::Param, "page".into());
+        toggle_matcher(mock, "r", MatcherKind::Param, "page".into());
     };
     toggle(&mut mock);
     assert_eq!(mock.options.matchers["r"].params, ["page"]);

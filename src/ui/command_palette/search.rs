@@ -9,10 +9,10 @@ use crate::ui::sidebar::history::split_url;
 use super::commands::COMMANDS;
 
 /// Query prefix that restricts the palette to commands, as in VS Code.
-pub const COMMAND_PREFIX: char = '>';
+pub(crate) const COMMAND_PREFIX: char = '>';
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Group {
+pub(crate) enum Group {
     Tabs,
     Requests,
     History,
@@ -20,7 +20,7 @@ pub enum Group {
 }
 
 impl Group {
-    pub fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
             Group::Tabs => "Tabs",
             Group::Requests => "Requests",
@@ -43,7 +43,7 @@ impl Group {
 
 /// What confirming a hit does. Messages are built only on confirm.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Target {
+pub(crate) enum Target {
     /// An open tab, by id: indices shift as tabs close.
     Tab(String),
     Request(String),
@@ -52,7 +52,7 @@ pub enum Target {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Hit {
+pub(crate) struct Hit {
     pub group: Group,
     pub target: Target,
     /// The method shown in the lead column; commands show an icon instead.
@@ -66,14 +66,14 @@ pub struct Hit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum End {
+pub(crate) enum End {
     None,
     Shortcut(String),
     Status { code: u16, ago: String },
 }
 
 /// One open tab, as the palette sees it.
-pub struct TabItem<'a> {
+pub(crate) struct TabItem<'a> {
     pub id: &'a str,
     /// Its place in the strip, for the Alt+N hint.
     pub index: usize,
@@ -84,7 +84,7 @@ pub struct TabItem<'a> {
 }
 
 /// One saved request.
-pub struct RequestItem<'a> {
+pub(crate) struct RequestItem<'a> {
     pub id: &'a str,
     pub method: &'a str,
     pub name: &'a str,
@@ -93,7 +93,7 @@ pub struct RequestItem<'a> {
     pub path: String,
 }
 
-pub struct Corpus<'a> {
+pub(crate) struct Corpus<'a> {
     /// Every tab but the active one.
     pub tabs: Vec<TabItem<'a>>,
     /// Saved requests open in any tab, the active one included; they are
@@ -105,7 +105,7 @@ pub struct Corpus<'a> {
 }
 
 /// The hits for `query`, grouped in display order.
-pub fn search(corpus: &Corpus<'_>, query: &str) -> Vec<Hit> {
+pub(crate) fn search(corpus: &Corpus<'_>, query: &str) -> Vec<Hit> {
     let raw = query.trim_start();
     if let Some(rest) = raw.strip_prefix(COMMAND_PREFIX) {
         return commands(&rest.trim().to_lowercase(), false);
@@ -252,7 +252,7 @@ fn commands(query: &str, browsing: bool) -> Vec<Hit> {
 }
 
 /// "just now", "50 min ago", "3 h ago", "2 d ago".
-pub fn ago(elapsed_ms: i64) -> String {
+pub(crate) fn ago(elapsed_ms: i64) -> String {
     let minutes = elapsed_ms.max(0) / 60_000;
     match minutes {
         0 => "just now".to_owned(),

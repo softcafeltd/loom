@@ -445,7 +445,7 @@ fn build_example_from_schema(schema: Option<&Value>) -> String {
             .cloned()
             .unwrap_or(serde_json::Value::Null),
     };
-    serde_json::to_string_pretty(&example).expect("a JSON value always serializes")
+    loom_core::text::pretty_value(&example, false)
 }
 
 fn schema_to_example(s: &Value) -> Value {

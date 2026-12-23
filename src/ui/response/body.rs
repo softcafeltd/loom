@@ -19,7 +19,7 @@ use crate::{
     },
 };
 
-pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
+pub(crate) fn view(tab: &RequestTabState) -> Element<'_, Message> {
     let Some(resp) = tab.response.as_ref() else {
         return Space::new().into();
     };
@@ -99,7 +99,7 @@ fn text_body<'a>(tab: &'a RequestTabState, resp: &'a HttpResponse) -> Element<'a
         .into()
 }
 
-pub const FILTER_INPUT_ID: &str = "response-body-filter";
+pub(crate) const FILTER_INPUT_ID: &str = "response-body-filter";
 
 fn filter_bar(filter: &ResponseFilter) -> Element<'_, Message> {
     let input = text_input(
@@ -217,7 +217,7 @@ fn paging_bar<'a>(tab: &RequestTabState, resp: &HttpResponse) -> Option<Element<
 }
 
 /// Widget id of the find field, for focus operations.
-pub const SEARCH_INPUT_ID: &str = "response-body-search";
+pub(crate) const SEARCH_INPUT_ID: &str = "response-body-search";
 
 /// The body find bar: query field, match-case toggle, "3 / 41" counter,
 /// previous/next and close. It searches the whole body, across pages (see
@@ -567,8 +567,7 @@ fn binary_view_with_note(resp: &HttpResponse, note: &str) -> Element<'static, Me
         .headers
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
-        .map(|(_, value)| value.clone())
-        .unwrap_or_else(|| "unknown type".to_owned());
+        .map_or_else(|| "unknown type".to_owned(), |(_, value)| value.clone());
 
     let size_str = if resp.body_size < 1024 {
         format!("{} B", resp.body_size)

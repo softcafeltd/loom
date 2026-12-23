@@ -116,10 +116,9 @@ fn evaluate(source: &str, input: &str) -> Result<Vec<Effect>, ScriptError> {
     limits.set_recursion_limit(RECURSION_LIMIT);
     native::register(&mut context).map_err(|e| ScriptError::new(format!("setup: {e}")))?;
 
-    let bootstrap = format!(
-        "globalThis.__input = {};",
-        serde_json::to_string(input).expect("a string is always JSON")
-    );
+    let quoted =
+        serde_json::to_string(input).map_err(|e| ScriptError::new(format!("setup: {e}")))?;
+    let bootstrap = format!("globalThis.__input = {quoted};");
     for (label, code) in [("setup", bootstrap.as_str()), ("setup", PRELUDE)] {
         context
             .eval(Source::from_bytes(code))

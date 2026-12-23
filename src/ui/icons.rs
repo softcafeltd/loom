@@ -4,7 +4,7 @@ use iced::{
 };
 
 /// The embedded icon font. The family name `lucide` is the one baked into the TTF.
-pub const ICON_FONT: iced::Font = iced::Font::with_name("lucide");
+pub(crate) const ICON_FONT: iced::Font = iced::Font::with_name("lucide");
 
 /// Default on-screen size for an icon glyph.
 const DEFAULT_SIZE: f32 = crate::ui::theme::ICON_LG;
@@ -14,197 +14,197 @@ fn glyph<'a>(c: char) -> Text<'a> {
 }
 
 // ── Sidebar rail ────────────────────────────────────────────────────────────────
-pub fn collections<'a>() -> Text<'a> {
+pub(crate) fn collections<'a>() -> Text<'a> {
     glyph('\u{e0d7}')
 } // folder
-pub fn history<'a>() -> Text<'a> {
+pub(crate) fn history<'a>() -> Text<'a> {
     glyph('\u{e1f5}')
 } // history
-pub fn environments<'a>() -> Text<'a> {
+pub(crate) fn environments<'a>() -> Text<'a> {
     glyph('\u{e529}')
 } // layers
-pub fn server<'a>() -> Text<'a> {
+pub(crate) fn server<'a>() -> Text<'a> {
     glyph('\u{e153}')
 }
-pub fn settings<'a>() -> Text<'a> {
+pub(crate) fn settings<'a>() -> Text<'a> {
     glyph('\u{e154}')
 } // settings
 
 // ── Actions ─────────────────────────────────────────────────────────────────────
-pub fn close<'a>() -> Text<'a> {
+pub(crate) fn close<'a>() -> Text<'a> {
     glyph('\u{e1b2}')
 } // x
-pub fn edit<'a>() -> Text<'a> {
+pub(crate) fn edit<'a>() -> Text<'a> {
     glyph('\u{e1f9}')
 } // pencil
-pub fn copy<'a>() -> Text<'a> {
+pub(crate) fn copy<'a>() -> Text<'a> {
     glyph('\u{e09e}')
 } // copy
-pub fn import<'a>() -> Text<'a> {
+pub(crate) fn import<'a>() -> Text<'a> {
     glyph('\u{e0b2}')
 } // download
-pub fn export<'a>() -> Text<'a> {
+pub(crate) fn export<'a>() -> Text<'a> {
     glyph('\u{e19e}')
 } // upload
-pub fn search<'a>() -> Text<'a> {
+pub(crate) fn search<'a>() -> Text<'a> {
     glyph('\u{e151}')
 } // search
-pub fn plus<'a>() -> Text<'a> {
+pub(crate) fn plus<'a>() -> Text<'a> {
     glyph('\u{e13d}')
 } // plus
-pub fn folder<'a>() -> Text<'a> {
+pub(crate) fn folder<'a>() -> Text<'a> {
     glyph('\u{e0d7}')
 } // folder
-pub fn folder_plus<'a>() -> Text<'a> {
+pub(crate) fn folder_plus<'a>() -> Text<'a> {
     glyph('\u{e0d9}')
 } // folder-plus
-pub fn send<'a>() -> Text<'a> {
+pub(crate) fn send<'a>() -> Text<'a> {
     glyph('\u{e152}')
 } // send
 /// cURL export. Was `settings-2` (a sliders glyph), which read as a settings
 /// toggle sitting next to Send; a terminal prompt says "command line".
-pub fn curl<'a>() -> Text<'a> {
+pub(crate) fn curl<'a>() -> Text<'a> {
     glyph('\u{e20a}')
 } // square-terminal
-pub fn clipboard_paste<'a>() -> Text<'a> {
+pub(crate) fn clipboard_paste<'a>() -> Text<'a> {
     glyph('\u{e3e8}')
 } // clipboard-paste
-pub fn eye<'a>() -> Text<'a> {
+pub(crate) fn eye<'a>() -> Text<'a> {
     glyph('\u{e0ba}')
 }
-pub fn eye_closed<'a>() -> Text<'a> {
+pub(crate) fn eye_closed<'a>() -> Text<'a> {
     glyph('\u{e0bb}')
 }
 
 // ── Meta / status ───────────────────────────────────────────────────────────────
-pub fn timer<'a>() -> Text<'a> {
+pub(crate) fn timer<'a>() -> Text<'a> {
     glyph('\u{e1e0}')
 } // timer
-pub fn globe<'a>() -> Text<'a> {
+pub(crate) fn globe<'a>() -> Text<'a> {
     glyph('\u{e0e8}')
 } // globe
-pub fn braces<'a>() -> Text<'a> {
+pub(crate) fn braces<'a>() -> Text<'a> {
     glyph('\u{e36a}')
 } // braces
-pub fn check<'a>() -> Text<'a> {
+pub(crate) fn check<'a>() -> Text<'a> {
     glyph('\u{e06c}')
 } // check
-pub fn alert<'a>() -> Text<'a> {
+pub(crate) fn alert<'a>() -> Text<'a> {
     glyph('\u{e077}')
 } // alert-circle
-pub fn lock<'a>() -> Text<'a> {
+pub(crate) fn lock<'a>() -> Text<'a> {
     glyph('\u{e10b}')
 } // lock
-pub fn refresh<'a>() -> Text<'a> {
+pub(crate) fn refresh<'a>() -> Text<'a> {
     glyph('\u{e145}')
 } // refresh-cw
 
-pub fn unplug<'a>() -> Text<'a> {
+pub(crate) fn unplug<'a>() -> Text<'a> {
     glyph('\u{e45d}')
 }
-pub fn wifi_off<'a>() -> Text<'a> {
+pub(crate) fn wifi_off<'a>() -> Text<'a> {
     glyph('\u{e1af}')
 }
-pub fn shield_alert<'a>() -> Text<'a> {
+pub(crate) fn shield_alert<'a>() -> Text<'a> {
     glyph('\u{e1fe}')
 }
-pub fn hourglass<'a>() -> Text<'a> {
+pub(crate) fn hourglass<'a>() -> Text<'a> {
     glyph('\u{e296}')
 }
-pub fn alert_triangle<'a>() -> Text<'a> {
+pub(crate) fn alert_triangle<'a>() -> Text<'a> {
     glyph('\u{e193}')
 }
-pub fn ellipsis<'a>() -> Text<'a> {
+pub(crate) fn ellipsis<'a>() -> Text<'a> {
     glyph('\u{e0b6}')
 }
-pub fn minimize<'a>() -> Text<'a> {
+pub(crate) fn minimize<'a>() -> Text<'a> {
     glyph('\u{e11c}')
 }
-pub fn maximize<'a>() -> Text<'a> {
+pub(crate) fn maximize<'a>() -> Text<'a> {
     glyph('\u{e167}')
 }
-pub fn restore<'a>() -> Text<'a> {
+pub(crate) fn restore<'a>() -> Text<'a> {
     glyph('\u{e09e}')
 }
-pub fn panel_left<'a>() -> Text<'a> {
+pub(crate) fn panel_left<'a>() -> Text<'a> {
     glyph('\u{e12a}')
 }
-pub fn columns<'a>() -> Text<'a> {
+pub(crate) fn columns<'a>() -> Text<'a> {
     glyph('\u{e098}')
 }
-pub fn rows<'a>() -> Text<'a> {
+pub(crate) fn rows<'a>() -> Text<'a> {
     glyph('\u{e439}')
 }
-pub fn chevron_up<'a>() -> Text<'a> {
+pub(crate) fn chevron_up<'a>() -> Text<'a> {
     glyph('\u{e070}')
 }
 
 // ── Tree / disclosure ─────────────────────────────────────────────────────────────
-pub fn chevron_down<'a>() -> Text<'a> {
+pub(crate) fn chevron_down<'a>() -> Text<'a> {
     glyph('\u{e06d}')
 }
-pub fn chevron_right<'a>() -> Text<'a> {
+pub(crate) fn chevron_right<'a>() -> Text<'a> {
     glyph('\u{e06f}')
 }
 
 // ── Direction / VCS / keys ────────────────────────────────────────────────────────
-pub fn arrow_right<'a>() -> Text<'a> {
+pub(crate) fn arrow_right<'a>() -> Text<'a> {
     glyph('\u{e049}')
 }
-pub fn arrow_left<'a>() -> Text<'a> {
+pub(crate) fn arrow_left<'a>() -> Text<'a> {
     glyph('\u{e048}')
 }
-pub fn git_branch<'a>() -> Text<'a> {
+pub(crate) fn git_branch<'a>() -> Text<'a> {
     glyph('\u{e0e2}')
 } // git-branch
-pub fn arrow_up<'a>() -> Text<'a> {
+pub(crate) fn arrow_up<'a>() -> Text<'a> {
     glyph('\u{e04a}')
 } // arrow-up
-pub fn arrow_down<'a>() -> Text<'a> {
+pub(crate) fn arrow_down<'a>() -> Text<'a> {
     glyph('\u{e042}')
 } // arrow-down
 /// The corner-down-left glyph, for the Enter keycap.
-pub const ENTER_KEY: char = '\u{e0a1}';
+pub(crate) const ENTER_KEY: char = '\u{e0a1}';
 
-pub fn more<'a>() -> Text<'a> {
+pub(crate) fn more<'a>() -> Text<'a> {
     glyph('\u{e0b6}')
 } // ellipsis
-pub fn file_plus<'a>() -> Text<'a> {
+pub(crate) fn file_plus<'a>() -> Text<'a> {
     glyph('\u{e0c9}')
 }
-pub fn trash<'a>() -> Text<'a> {
+pub(crate) fn trash<'a>() -> Text<'a> {
     glyph('\u{e18e}')
 } // trash-2
-pub fn file_input<'a>() -> Text<'a> {
+pub(crate) fn file_input<'a>() -> Text<'a> {
     glyph('\u{e0c5}')
 }
-pub fn folder_git<'a>() -> Text<'a> {
+pub(crate) fn folder_git<'a>() -> Text<'a> {
     glyph('\u{e409}')
 }
-pub fn rotate_ccw<'a>() -> Text<'a> {
+pub(crate) fn rotate_ccw<'a>() -> Text<'a> {
     glyph('\u{e148}')
 }
-pub fn pull<'a>() -> Text<'a> {
+pub(crate) fn pull<'a>() -> Text<'a> {
     glyph('\u{e455}')
 } // arrow-down-to-line
-pub fn push<'a>() -> Text<'a> {
+pub(crate) fn push<'a>() -> Text<'a> {
     glyph('\u{e45a}')
 } // arrow-up-from-line
 
-pub fn palette<'a>() -> Text<'a> {
+pub(crate) fn palette<'a>() -> Text<'a> {
     glyph('\u{e1dd}')
 }
-pub fn network<'a>() -> Text<'a> {
+pub(crate) fn network<'a>() -> Text<'a> {
     glyph('\u{e125}')
 }
-pub fn keyboard<'a>() -> Text<'a> {
+pub(crate) fn keyboard<'a>() -> Text<'a> {
     glyph('\u{e284}')
 }
-pub fn info<'a>() -> Text<'a> {
+pub(crate) fn info<'a>() -> Text<'a> {
     glyph('\u{e0f9}')
 }
 
-pub fn dot<'a, M: 'a>(color: Color) -> Element<'a, M> {
+pub(crate) fn dot<'a, M: 'a>(color: Color) -> Element<'a, M> {
     container(Space::new())
         .width(8)
         .height(8)

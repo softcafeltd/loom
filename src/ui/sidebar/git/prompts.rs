@@ -17,7 +17,7 @@ use super::changes::change_label;
 /// Changed files named in the switch prompt; the rest are counted.
 const CHANGES_NAMED: usize = 5;
 
-pub fn prompt<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn prompt<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let busy = state.git.jobs.is_busy();
     match &state.git.prompt {
         None => Space::new().into(),
@@ -138,7 +138,10 @@ fn switch_note(branch: &str, count: usize, names: &[String]) -> String {
 
 /// Open tabs whose unsaved edits git changed underneath: each picks which
 /// version wins.
-pub fn changed_upstream<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn changed_upstream<'a>(
+    state: &'a AppState,
+    t: &'static Tokens,
+) -> Element<'a, Message> {
     let tabs = state
         .git
         .changed_upstream
@@ -170,7 +173,7 @@ pub fn changed_upstream<'a>(state: &'a AppState, t: &'static Tokens) -> Element<
     card(t, "Changed in git", list, Space::new())
 }
 
-pub fn warnings<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(super) fn warnings<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     if state.git.warnings.is_empty() {
         return Space::new().into();
     }

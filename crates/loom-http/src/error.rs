@@ -1,9 +1,11 @@
 use std::error::Error;
 
+use crate::client::ClientError;
+
 /// Why a request couldn't be sent or its response read. The messages are
 /// what the user sees, so they never echo the (possibly secret-bearing) URL.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum SendError {
+pub enum SendError {
     #[error("Invalid header: {0}")]
     HeaderName(String),
     /// Holds the header's name: the value is often a credential.
@@ -39,11 +41,94 @@ pub(crate) enum SendError {
         "Refused a redirect from HTTPS to plain HTTP, which would expose the request's headers, auth or body"
     )]
     InsecureRedirect,
-    #[error("{0}")]
-    Grpc(String),
+    #[error(transparent)]
+    Grpc(#[from] GrpcError),
     #[error("Connection failed: {0}")]
-    #[cfg_attr(not(feature = "grpc"), expect(dead_code, reason = "gRPC only"))]
     GrpcConnection(String),
+}
+
+/// Why no connection to a server could be opened, for the protocols reqwest
+/// doesn't speak.
+#[derive(Debug, thiserror::Error)]
+pub enum ConnectError {
+    #[error("Invalid address {address}: {reason}")]
+    InvalidAddress { address: String, reason: String },
+    #[error("{protocol} can't use {scheme}:// addresses. Use {plain}:// or {encrypted}://.")]
+    UnknownScheme {
+        protocol: &'static str,
+        scheme: String,
+        plain: &'static str,
+        encrypted: &'static str,
+    },
+    #[error("Can't reach {address}: {reason}")]
+    Unreachable {
+        address: String,
+        reason: std::io::Error,
+    },
+    #[error("Invalid host {host}: {reason}")]
+    InvalidHost { host: String, reason: String },
+    #[error("TLS with {host} failed: {reason}")]
+    Handshake {
+        host: String,
+        reason: std::io::Error,
+    },
+    #[error(transparent)]
+    Client(#[from] ClientError),
+}
+
+/// Why a gRPC call couldn't be prepared or its messages understood.
+#[derive(Debug, thiserror::Error)]
+pub enum GrpcError {
+    #[error("This build has no gRPC support.")]
+    Unsupported,
+    #[error("gRPC can't be used here.")]
+    Unavailable,
+    #[error("This isn't a gRPC request.")]
+    NotGrpc,
+    #[error(transparent)]
+    Address(#[from] ConnectError),
+    #[error("{0} can't be used with gRPC.")]
+    UnusableAuth(&'static str),
+    #[error("Choose the method to call.")]
+    NoMethod,
+    #[error("{0} isn't a method the service description knows.")]
+    UnknownMethod(String),
+    #[error("Add the .proto file that describes the service.")]
+    NoProtoFile,
+    #[error("Can't read {file}: {reason}")]
+    ProtoFile { file: String, reason: String },
+    #[error("{file} is written in {syntax}. Only proto2 and proto3 are supported.")]
+    UnsupportedSyntax { file: String, syntax: String },
+    #[error("The server has no reflection. Use its .proto files instead.")]
+    NoReflection,
+    #[error("The server's description is invalid: {0}")]
+    InvalidDescription(String),
+    #[error("The server didn't describe its services: {0}")]
+    DescriptionRefused(String),
+    #[error("The server didn't list its services: {0}")]
+    ListRefused(String),
+    #[error("The server's description has more than {0} files.")]
+    LongDescription(usize),
+    #[error("The server doesn't describe {0}, which its services need.")]
+    MissingFile(String),
+    #[error("The server described nothing.")]
+    NothingDescribed,
+    #[error("The server stopped describing its services.")]
+    DescriptionEnded,
+    #[error("The server's reflection answer is unreadable.")]
+    UnreadableAnswer,
+    #[error("The server sent an unreadable file: {0}")]
+    UnreadableFile(String),
+    #[error("The message isn't a valid {name}: {reason}")]
+    InvalidMessage { name: String, reason: String },
+    #[error("The reply isn't a valid {name}: {reason}")]
+    InvalidReply { name: String, reason: String },
+    #[error("The server hasn't read the earlier messages yet.")]
+    Unread,
+    #[error("The call has ended.")]
+    Ended,
+    #[error("{0}")]
+    Internal(String),
 }
 
 impl SendError {

@@ -73,6 +73,10 @@ pub(crate) fn load(data_dir: PathBuf) -> AppState {
     )
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "the state starts with one line for each of its fields"
+)]
 pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState {
     // Another running Loom, or data from a newer one, opens read-only:
     // two writers would each overwrite the other's session.
@@ -120,15 +124,7 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         .as_ref()
         .and_then(|db| db.load_workspace().ok())
         .unwrap_or_default();
-    let mut requests: HashMap<String, Vec<SavedRequest>> = collections
-        .iter()
-        .map(|c| (c.id.clone(), Vec::new()))
-        .collect();
-    for request in saved_requests {
-        if let Some(bucket) = requests.get_mut(&request.collection_id) {
-            bucket.push(request);
-        }
-    }
+    let requests = by_collection(&collections, saved_requests);
 
     let history = db
         .as_ref()
@@ -137,24 +133,9 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         })
         .unwrap_or_default();
 
-    let mut session: Option<AppSession> = None;
-    let mut status_message = None;
-    if let Some(conn) = db.as_ref().map(SqliteStore::connection) {
-        match storage::load_session(conn) {
-            Ok(saved) => {
-                let stored = storage::session_array_len(conn, "$.tabs")
-                    .ok()
-                    .flatten()
-                    .unwrap_or(0);
-                let restored = saved.as_ref().map_or(0, |s| s.tabs.len());
-                if writable && stored > restored {
-                    status_message = Some(keep_session_with_dropped_tabs(conn, stored - restored));
-                }
-                session = saved;
-            }
-            Err(e) => status_message = Some(keep_unreadable_session(conn, &e)),
-        }
-    }
+    let (mut session, status_message) = db
+        .as_ref()
+        .map_or((None, None), |db| read_session(db.connection(), writable));
     let require_vault = session.as_ref().is_some_and(|s| s.require_vault);
     if require_vault && writable && matches!(vault_status, Some(VaultStatus::Plaintext { .. })) {
         storage_error = Some(
@@ -173,14 +154,7 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
     let proxy_ca = db
         .as_ref()
         .filter(|_| matches!(vault_status, Some(VaultStatus::Sealed { .. })))
-        .and_then(|db| {
-            loom_store::load_proxy_ca(db.connection())
-                .and_then(|ca| ca.as_ref().map(CaInfo::of).transpose())
-                .unwrap_or_else(|e| {
-                    eprintln!("loom: the capture certificate can't be read: {e}");
-                    None
-                })
-        });
+        .and_then(|db| capture_authority(db.connection()));
     let sealed = db
         .as_ref()
         .and_then(|db| storage::vault::sealed_count(db.connection()).ok());
@@ -189,7 +163,7 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
             .map_err(|e| {
                 storage_error = Some(format!(
                     "Couldn't start saving, so nothing is being saved: {e}"
-                ))
+                ));
             })
             .ok()
     });
@@ -199,24 +173,10 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
     if let Some(sess) = &session {
         crate::ui::theme::Palette::set_theme_idx(crate::app::session::boot_theme(sess));
     }
-    let mut tabs = None;
-    if let Some(sess) = session.as_mut() {
-        let restored: Vec<_> = std::mem::take(&mut sess.tabs)
-            .into_iter()
-            .map(RequestTabState::from_snapshot)
-            .collect();
-        if !restored.is_empty() {
-            let active = sess.active_tab.min(restored.len() - 1);
-            tabs = Some(TabManager {
-                times_shown: 0,
-                tabs: restored,
-                active,
-            });
-        }
-        if let Some(env_id) = &sess.active_env_id {
-            for env in &mut environments {
-                env.is_active = &env.id == env_id;
-            }
+    let tabs = session.as_mut().and_then(restored_tabs);
+    if let Some(env_id) = session.as_ref().and_then(|s| s.active_env_id.as_ref()) {
+        for env in &mut environments {
+            env.is_active = &env.id == env_id;
         }
     }
 
@@ -305,7 +265,6 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         // every one of them from a saved session.
         theme_idx: crate::ui::theme::DEFAULT_THEME,
         appearance_auto: true,
-        panel_split: crate::state::session::default_panel_split(),
         sidebar_width: crate::state::session::default_sidebar_width(),
         reduce_motion: false,
         horizontal_layout: crate::app::WINDOW_SIZE.width
@@ -330,6 +289,63 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         crate::app::session::restore_settings(&mut state, sess);
     }
     state
+}
+
+fn by_collection(
+    collections: &[crate::domain::collection::Collection],
+    saved_requests: Vec<SavedRequest>,
+) -> HashMap<String, Vec<SavedRequest>> {
+    let mut requests: HashMap<String, Vec<SavedRequest>> = collections
+        .iter()
+        .map(|c| (c.id.clone(), Vec::new()))
+        .collect();
+    for request in saved_requests {
+        if let Some(bucket) = requests.get_mut(&request.collection_id) {
+            bucket.push(request);
+        }
+    }
+    requests
+}
+
+fn read_session(
+    conn: &storage::Connection,
+    writable: bool,
+) -> (Option<AppSession>, Option<String>) {
+    let saved = match storage::load_session(conn) {
+        Ok(saved) => saved,
+        Err(e) => return (None, Some(keep_unreadable_session(conn, &e.to_string()))),
+    };
+    let stored = storage::session_array_len(conn, "$.tabs")
+        .ok()
+        .flatten()
+        .unwrap_or(0);
+    let restored = saved.as_ref().map_or(0, |s| s.tabs.len());
+    let note = (writable && stored > restored)
+        .then(|| keep_session_with_dropped_tabs(conn, stored - restored));
+    (saved, note)
+}
+
+fn capture_authority(conn: &storage::Connection) -> Option<CaInfo> {
+    loom_store::load_proxy_ca(conn)
+        .map_err(|e| e.to_string())
+        .and_then(|ca| ca.as_ref().map(CaInfo::of).transpose())
+        .unwrap_or_else(|e| {
+            eprintln!("loom: the capture certificate can't be read: {e}");
+            None
+        })
+}
+
+fn restored_tabs(session: &mut AppSession) -> Option<TabManager> {
+    let tabs: Vec<_> = std::mem::take(&mut session.tabs)
+        .into_iter()
+        .map(RequestTabState::from_snapshot)
+        .collect();
+    let last = tabs.len().checked_sub(1)?;
+    Some(TabManager {
+        times_shown: 0,
+        tabs,
+        active: session.active_tab.min(last),
+    })
 }
 
 /// Backs up a saved session some of whose tabs this version can't read,

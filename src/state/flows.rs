@@ -14,7 +14,7 @@ use tokio_util::sync::DropGuard;
 
 use crate::state::tabs::make_code_editor;
 
-pub const NODE_SIZE: Size = Size::new(200.0, 60.0);
+pub(crate) const NODE_SIZE: Size = Size::new(200.0, 60.0);
 
 const UNDO_KEPT: usize = 100;
 /// Steps of a run kept to look back at; older ones only leave their
@@ -24,13 +24,21 @@ const ZOOM_RANGE: (f32, f32) = (0.25, 2.0);
 /// Kept free around a node brought into view.
 const VIEW_MARGIN: f32 = 40.0;
 
-pub fn node_bounds(node: &Node) -> Rectangle {
-    Rectangle::new(Point::new(node.x as f32, node.y as f32), NODE_SIZE)
+pub(crate) fn node_bounds(node: &Node) -> Rectangle {
+    Rectangle::new(node_corner(node), NODE_SIZE)
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the canvas draws in single precision"
+)]
+pub(crate) fn node_corner(node: &Node) -> Point {
+    Point::new(node.x as f32, node.y as f32)
 }
 
 /// The part of the flow the canvas shows.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Viewport {
+pub(crate) struct Viewport {
     /// The point of the flow in the middle of the canvas.
     pub center: Point,
     pub zoom: f32,
@@ -46,14 +54,14 @@ impl Default for Viewport {
 }
 
 impl Viewport {
-    pub fn to_screen(self, at: Point, canvas: Size) -> Point {
+    pub(crate) fn to_screen(self, at: Point, canvas: Size) -> Point {
         Point::new(
             (at.x - self.center.x) * self.zoom + canvas.width / 2.0,
             (at.y - self.center.y) * self.zoom + canvas.height / 2.0,
         )
     }
 
-    pub fn to_flow(self, at: Point, canvas: Size) -> Point {
+    pub(crate) fn to_flow(self, at: Point, canvas: Size) -> Point {
         Point::new(
             (at.x - canvas.width / 2.0) / self.zoom + self.center.x,
             (at.y - canvas.height / 2.0) / self.zoom + self.center.y,
@@ -61,7 +69,7 @@ impl Viewport {
     }
 
     /// Moves what is shown by a distance on the screen.
-    pub fn panned(self, by: iced::Vector) -> Self {
+    pub(crate) fn panned(self, by: iced::Vector) -> Self {
         Self {
             center: Point::new(
                 self.center.x - by.x / self.zoom,
@@ -72,7 +80,7 @@ impl Viewport {
     }
 
     /// Zooms with the point under `at` staying where it is.
-    pub fn zoomed(self, factor: f32, at: Point, canvas: Size) -> Self {
+    pub(crate) fn zoomed(self, factor: f32, at: Point, canvas: Size) -> Self {
         let held = self.to_flow(at, canvas);
         let zoom = (self.zoom * factor).clamp(ZOOM_RANGE.0, ZOOM_RANGE.1);
         Self {
@@ -85,7 +93,7 @@ impl Viewport {
     }
 
     /// Shows all of `flow`, no larger than its real size.
-    pub fn fitting(flow: &Flow, canvas: Size) -> Self {
+    pub(crate) fn fitting(flow: &Flow, canvas: Size) -> Self {
         let Some(all) = flow
             .nodes
             .iter()
@@ -104,7 +112,7 @@ impl Viewport {
     }
 
     /// Moves just enough to show `bounds` whole.
-    pub fn revealing(self, bounds: Rectangle, canvas: Size) -> Self {
+    pub(crate) fn revealing(self, bounds: Rectangle, canvas: Size) -> Self {
         let half = Size::new(
             (canvas.width / 2.0 / self.zoom - VIEW_MARGIN).max(bounds.width / 2.0),
             (canvas.height / 2.0 / self.zoom - VIEW_MARGIN).max(bounds.height / 2.0),
@@ -127,7 +135,7 @@ impl Viewport {
 
 /// The kinds of node the editor adds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NodeChoice {
+pub(crate) enum NodeChoice {
     Request,
     Condition,
     Delay,
@@ -138,7 +146,7 @@ pub enum NodeChoice {
 }
 
 impl NodeChoice {
-    pub const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Request,
         Self::Condition,
         Self::Delay,
@@ -148,7 +156,7 @@ impl NodeChoice {
         Self::Stop,
     ];
 
-    pub fn of(kind: &NodeKind) -> Self {
+    pub(crate) fn of(kind: &NodeKind) -> Self {
         match kind {
             NodeKind::Request { .. } => Self::Request,
             NodeKind::Condition { .. } => Self::Condition,
@@ -162,7 +170,7 @@ impl NodeChoice {
 
     /// A new node's settings; `request_id` is the request it sends if it is
     /// one that does.
-    pub fn new_kind(self, request_id: String) -> NodeKind {
+    pub(crate) fn new_kind(self, request_id: String) -> NodeKind {
         match self {
             Self::Request => NodeKind::Request { request_id },
             Self::Condition => NodeKind::Condition {
@@ -199,7 +207,7 @@ impl std::fmt::Display for NodeChoice {
     }
 }
 
-pub fn blank_assignment() -> Assignment {
+pub(crate) fn blank_assignment() -> Assignment {
     Assignment {
         scope: VariableScope::Environment,
         name: String::new(),
@@ -207,7 +215,7 @@ pub fn blank_assignment() -> Assignment {
     }
 }
 
-pub fn port_label(port: Port) -> &'static str {
+pub(crate) fn port_label(port: Port) -> &'static str {
     match port {
         Port::Next => "next",
         Port::Ok => "ok",
@@ -221,14 +229,14 @@ pub fn port_label(port: Port) -> &'static str {
 
 /// What a run of edits changes, so typing a word is one step to undo.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EditKey {
+pub(crate) struct EditKey {
     pub node: NodeId,
     pub field: &'static str,
 }
 
 /// One node a run went through.
 #[derive(Debug, Clone)]
-pub struct Step {
+pub(crate) struct Step {
     pub node: NodeId,
     pub result: NodeResult,
     pub port: Option<Port>,
@@ -237,14 +245,14 @@ pub struct Step {
 }
 
 impl Step {
-    pub fn failed(&self) -> bool {
+    pub(crate) fn failed(&self) -> bool {
         self.port == Some(Port::Fail) || matches!(self.result, NodeResult::Failed(_))
     }
 }
 
 /// What the run in the background reports.
 #[derive(Debug, Clone)]
-pub enum RunEvent {
+pub(crate) enum RunEvent {
     Started(NodeId),
     Finished(Box<Step>),
     Ended(FlowSummary),
@@ -254,14 +262,14 @@ type VariableId = (usize, String);
 
 /// A variable as it was after a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ShownVariable<'a> {
+pub(crate) struct ShownVariable<'a> {
     pub change: &'a VariableChange,
     /// The step looked at is the one that set it.
     pub is_new: bool,
 }
 
 #[derive(Debug, Default)]
-pub struct FlowRun {
+pub(crate) struct FlowRun {
     /// Tells this run's events from those of one before it.
     pub generation: u64,
     /// Stops the run when it is dropped.
@@ -288,7 +296,7 @@ fn variable_id(change: &VariableChange) -> VariableId {
 }
 
 impl FlowRun {
-    pub fn started(generation: u64, cancel: DropGuard) -> Self {
+    pub(crate) fn started(generation: u64, cancel: DropGuard) -> Self {
         Self {
             generation,
             cancel: Some(cancel),
@@ -296,15 +304,15 @@ impl FlowRun {
         }
     }
 
-    pub fn is_running(&self) -> bool {
+    pub(crate) fn is_running(&self) -> bool {
         self.cancel.is_some()
     }
 
-    pub fn has_run(&self) -> bool {
+    pub(crate) fn has_run(&self) -> bool {
         self.is_running() || self.stopped || self.summary.is_some()
     }
 
-    pub fn apply(&mut self, event: RunEvent) {
+    pub(crate) fn apply(&mut self, event: RunEvent) {
         match event {
             RunEvent::Started(node) => self.current = Some(node),
             RunEvent::Finished(step) => {
@@ -331,12 +339,12 @@ impl FlowRun {
         }
     }
 
-    pub fn step(&self, number: usize) -> Option<&Step> {
+    pub(crate) fn step(&self, number: usize) -> Option<&Step> {
         self.steps.get(number.checked_sub(self.dropped)?)
     }
 
     /// The step looked at, or the last one of `node`.
-    pub fn step_of(&self, node: &str) -> Option<&Step> {
+    pub(crate) fn step_of(&self, node: &str) -> Option<&Step> {
         self.shown
             .and_then(|number| self.step(number))
             .filter(|step| step.node == node)
@@ -344,7 +352,7 @@ impl FlowRun {
     }
 
     /// The variables the run had changed after the step looked at, or by now.
-    pub fn variables(&self) -> Vec<ShownVariable<'_>> {
+    pub(crate) fn variables(&self) -> Vec<ShownVariable<'_>> {
         let last = (self.dropped + self.steps.len()).checked_sub(1);
         let shown = self.shown.or(last);
         let mut seen: BTreeMap<VariableId, ShownVariable<'_>> = self
@@ -370,14 +378,14 @@ impl FlowRun {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FlowRunOptions {
+pub(crate) struct FlowRunOptions {
     /// The environment the run uses; `None` runs without one.
     pub env_id: Option<String>,
     pub acknowledged_env: Option<String>,
     pub keep_changes: bool,
 }
 
-pub struct FlowEditor {
+pub(crate) struct FlowEditor {
     pub flow_id: String,
     /// Shown in place of the open request. Hidden, it keeps its run.
     pub is_open: bool,
@@ -399,7 +407,7 @@ pub struct FlowEditor {
 }
 
 impl FlowEditor {
-    pub fn new(flow_id: String, env_id: Option<String>) -> Self {
+    pub(crate) fn new(flow_id: String, env_id: Option<String>) -> Self {
         Self {
             flow_id,
             is_open: true,
@@ -422,7 +430,7 @@ impl FlowEditor {
         }
     }
 
-    pub fn has_errors(&self) -> bool {
+    pub(crate) fn has_errors(&self) -> bool {
         self.problems
             .iter()
             .any(|problem| problem.severity == Severity::Error)
@@ -430,7 +438,7 @@ impl FlowEditor {
 
     /// Notes the flow as it was before an edit. Edits with the same key in a
     /// row are undone together.
-    pub fn record(&mut self, before: Flow, key: Option<EditKey>) {
+    pub(crate) fn record(&mut self, before: Flow, key: Option<EditKey>) {
         self.redo.clear();
         if key.is_some() && key == self.last_edit {
             return;
@@ -442,14 +450,14 @@ impl FlowEditor {
         }
     }
 
-    pub fn undone(&mut self, now: &Flow) -> Option<Flow> {
+    pub(crate) fn undone(&mut self, now: &Flow) -> Option<Flow> {
         self.last_edit = None;
         let before = self.undo.pop()?;
         self.redo.push(now.clone());
         Some(before)
     }
 
-    pub fn redone(&mut self, now: &Flow) -> Option<Flow> {
+    pub(crate) fn redone(&mut self, now: &Flow) -> Option<Flow> {
         self.last_edit = None;
         let after = self.redo.pop()?;
         self.undo.push(now.clone());
@@ -457,7 +465,7 @@ impl FlowEditor {
     }
 
     /// The script the field holds, when it is not the one last read.
-    pub fn changed_script(&mut self) -> Option<String> {
+    pub(crate) fn changed_script(&mut self) -> Option<String> {
         let source = self.script.content();
         (source != self.script_source).then(|| {
             self.script_source.clone_from(&source);
@@ -466,7 +474,7 @@ impl FlowEditor {
     }
 
     /// Shows the selected node's script, unless the field already does.
-    pub fn follow_script(&mut self, flow: &Flow) {
+    pub(crate) fn follow_script(&mut self, flow: &Flow) {
         let node = self.selected.as_ref().and_then(|id| flow.node(id));
         let Some(NodeKind::Script { source }) = node.map(|node| &node.kind) else {
             return;
@@ -477,7 +485,7 @@ impl FlowEditor {
         }
     }
 
-    pub fn reveal(&mut self, node: &Node) {
+    pub(crate) fn reveal(&mut self, node: &Node) {
         if let Some(size) = self.canvas_size {
             self.viewport = self.viewport.revealing(node_bounds(node), size);
         }

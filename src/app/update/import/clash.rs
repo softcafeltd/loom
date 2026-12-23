@@ -24,7 +24,7 @@ pub(super) fn add(state: &mut AppState, outcome: ImportOutcome, mut imported: us
         match clash(state, &collection) {
             None => {
                 imported += collection.all_requests().len();
-                insert(state, collection, spec.take(), &mut warnings);
+                insert(state, &collection, spec.take(), &mut warnings);
             }
             Some(clash) => {
                 state.sidebar.import_clash = Some(ImportClash {
@@ -45,7 +45,7 @@ pub(super) fn add(state: &mut AppState, outcome: ImportOutcome, mut imported: us
 /// Adds `collection`, checked against the `spec` it was made from.
 fn insert(
     state: &mut AppState,
-    collection: ImportedCollection,
+    collection: &ImportedCollection,
     spec: Option<ImportedSpec>,
     warnings: &mut Vec<String>,
 ) {
@@ -66,13 +66,13 @@ pub(super) fn resolve(state: &mut AppState, choice: ClashChoice) {
     let added = match (choice, &pending.clash) {
         (ClashChoice::Replace, Clash::Replaces { .. }) => {
             let spec = pending.spec.take();
-            insert(state, pending.collection, spec, &mut pending.warnings);
+            insert(state, &pending.collection, spec, &mut pending.warnings);
             requests
         }
         (ClashChoice::Copy, _) => {
             let copy = as_copy(state, pending.collection);
             let spec = pending.spec.take();
-            insert(state, copy, spec, &mut pending.warnings);
+            insert(state, &copy, spec, &mut pending.warnings);
             requests
         }
         _ => 0,

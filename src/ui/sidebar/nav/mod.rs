@@ -21,7 +21,7 @@ const PANELS: [(SidebarPanel, &str); 3] = [
     (SidebarPanel::Environments, "Environments"),
 ];
 
-pub fn tabs<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(crate) fn tabs<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let tabs = PANELS
         .into_iter()
         .fold(row![].spacing(SPACE_XL), |tabs, (panel, label)| {
@@ -41,7 +41,7 @@ pub fn tabs<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message>
     .into()
 }
 
-pub fn tools<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+pub(crate) fn tools<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let panel = |panel| Message::Sidebar(SidebarMsg::PanelSelected(panel));
     let is_shown = |panel| state.sidebar.panel == panel;
     let rows = column![

@@ -4,7 +4,7 @@ mod about;
 mod appearance;
 mod general;
 mod git;
-pub mod network;
+pub(crate) mod network;
 mod security;
 mod shortcuts;
 
@@ -31,7 +31,7 @@ const NAV_WIDTH: f32 = 200.0;
 const TOGGLE_SIZE: f32 = 18.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Page {
+pub(crate) enum Page {
     General,
     Appearance,
     Network,
@@ -42,7 +42,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 7] = [
+    pub(crate) const ALL: [Page; 7] = [
         Page::General,
         Page::Appearance,
         Page::Network,
@@ -77,7 +77,7 @@ impl Page {
     }
 }
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     let page = state.settings_page.unwrap_or(Page::General);
     let card = container(row![nav(t, page), body(state, t, page)])

@@ -12,15 +12,15 @@ static LOGO_SMALL: LazyLock<Handle> =
 static SOFTCAFE: LazyLock<Handle> =
     LazyLock::new(|| Handle::from_bytes(include_bytes!("../../public/softcafe.png").as_slice()));
 
-pub fn logo(size: f32) -> Image<Handle> {
+pub(crate) fn logo(size: f32) -> Image<Handle> {
     square(&LOGO, size)
 }
 
-pub fn title_bar_logo() -> Image<Handle> {
+pub(crate) fn title_bar_logo() -> Image<Handle> {
     square(&LOGO_SMALL, TITLE_BAR_SIZE)
 }
 
-pub fn softcafe_logo(size: f32) -> Image<Handle> {
+pub(crate) fn softcafe_logo(size: f32) -> Image<Handle> {
     square(&SOFTCAFE, size)
 }
 

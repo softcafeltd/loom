@@ -16,7 +16,7 @@ use crate::ui::widgets::kv_table;
 
 const NAME_WIDTH: f32 = 200.0;
 
-pub fn view<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
     let Some(sent) = tab.response.as_ref().and_then(|r| r.sent.as_ref()) else {
         return kv_table::empty_state(
             "Nothing was sent yet. Send the request to see what went out.",

@@ -13,7 +13,7 @@ use crate::{
     ui::{icons, request::var_card::Vars, theme::Palette, widgets::var_hover::Overdraw},
 };
 
-pub fn view<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {
+pub(crate) fn view<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {
     match tab.body_type {
         BodyType::None => container(
             column![
@@ -302,57 +302,8 @@ fn form_data_view<'a>(
     let mut col = column![].spacing(0);
     for (i, field) in fields.iter().enumerate() {
         let is_file = field.field_type == FormFieldType::File;
-        let accent = Palette::accent();
-        let muted = Palette::text_muted();
-
-        let type_btn = button(
-            text(if is_file { "File" } else { "Text" })
-                .size(10)
-                .color(if is_file { accent } else { muted }),
-        )
-        .on_press(Message::Request(RequestMsg::FormFieldTypeToggled(i)))
-        .style(move |_, _| iced::widget::button::Style {
-            background: if is_file {
-                Some(Background::Color(Palette::accent_soft()))
-            } else {
-                None
-            },
-            text_color: if is_file { accent } else { muted },
-            border: iced::Border {
-                color: if is_file { accent } else { Color::TRANSPARENT },
-                width: 1.0,
-                radius: 6.0.into(),
-            },
-            ..Default::default()
-        })
-        .padding([2, 6]);
-
         let value_widget: Element<Message> = if is_file {
-            let label = field.file_name.as_deref().unwrap_or("Choose file…");
-            row![
-                button(text(label).size(11).color(Palette::text()))
-                    .on_press(Message::Request(RequestMsg::FormFieldPickFile(i)))
-                    .style(|_, s| iced::widget::button::Style {
-                        background: Some(Background::Color(
-                            if matches!(s, iced::widget::button::Status::Hovered) {
-                                Palette::surface_raised()
-                            } else {
-                                Palette::surface_high()
-                            }
-                        )),
-                        text_color: Palette::text(),
-                        border: iced::Border {
-                            color: Palette::border_subtle(),
-                            width: 1.0,
-                            radius: 6.0.into()
-                        },
-                        ..Default::default()
-                    })
-                    .padding([4, 10])
-                    .width(Length::Fill),
-            ]
-            .width(Length::Fill)
-            .into()
+            file_picker(field, i)
         } else {
             var_cell(
                 vars,
@@ -365,7 +316,7 @@ fn form_data_view<'a>(
         };
 
         let type_btn: Element<Message> = if files || is_file {
-            type_btn.into()
+            type_toggle(is_file, i)
         } else {
             Space::new().width(0).into()
         };
@@ -410,23 +361,82 @@ fn form_data_view<'a>(
             col = col.push(expanded);
         }
     }
-    col = col.push(
-        container(
-            button(
-                row![
-                    text("+").size(13).color(Palette::accent()),
-                    text(" Add field").size(11).color(Palette::text_muted()),
-                ]
-                .spacing(4)
-                .align_y(iced::Alignment::Center),
-            )
-            .on_press(Message::Request(RequestMsg::FormFieldAdded))
-            .style(iced::widget::button::text)
-            .padding([6, 14]),
-        )
-        .width(Length::Fill),
-    );
+    col = col.push(add_field_button());
     crate::ui::components::scroll::vertical(crate::ui::theme::Palette::tokens(), col)
         .height(Length::Fill)
         .into()
+}
+
+fn type_toggle(is_file: bool, index: usize) -> Element<'static, Message> {
+    let accent = Palette::accent();
+    let muted = Palette::text_muted();
+
+    button(
+        text(if is_file { "File" } else { "Text" })
+            .size(10)
+            .color(if is_file { accent } else { muted }),
+    )
+    .on_press(Message::Request(RequestMsg::FormFieldTypeToggled(index)))
+    .style(move |_, _| iced::widget::button::Style {
+        background: if is_file {
+            Some(Background::Color(Palette::accent_soft()))
+        } else {
+            None
+        },
+        text_color: if is_file { accent } else { muted },
+        border: iced::Border {
+            color: if is_file { accent } else { Color::TRANSPARENT },
+            width: 1.0,
+            radius: 6.0.into(),
+        },
+        ..Default::default()
+    })
+    .padding([2, 6])
+    .into()
+}
+
+fn file_picker(field: &FormField, index: usize) -> Element<'_, Message> {
+    let label = field.file_name.as_deref().unwrap_or("Choose file…");
+    row![
+        button(text(label).size(11).color(Palette::text()))
+            .on_press(Message::Request(RequestMsg::FormFieldPickFile(index)))
+            .style(|_, s| iced::widget::button::Style {
+                background: Some(Background::Color(
+                    if matches!(s, iced::widget::button::Status::Hovered) {
+                        Palette::surface_raised()
+                    } else {
+                        Palette::surface_high()
+                    }
+                )),
+                text_color: Palette::text(),
+                border: iced::Border {
+                    color: Palette::border_subtle(),
+                    width: 1.0,
+                    radius: 6.0.into()
+                },
+                ..Default::default()
+            })
+            .padding([4, 10])
+            .width(Length::Fill),
+    ]
+    .width(Length::Fill)
+    .into()
+}
+
+fn add_field_button() -> Element<'static, Message> {
+    container(
+        button(
+            row![
+                text("+").size(13).color(Palette::accent()),
+                text(" Add field").size(11).color(Palette::text_muted()),
+            ]
+            .spacing(4)
+            .align_y(iced::Alignment::Center),
+        )
+        .on_press(Message::Request(RequestMsg::FormFieldAdded))
+        .style(iced::widget::button::text)
+        .padding([6, 14]),
+    )
+    .width(Length::Fill)
+    .into()
 }

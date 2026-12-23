@@ -40,7 +40,7 @@ impl std::fmt::Display for Choice {
     }
 }
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
+pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     if state.env_matrix {
         return matrix_view(state, t);

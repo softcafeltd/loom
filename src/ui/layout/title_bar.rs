@@ -25,7 +25,7 @@ const SEARCH_WIDTH: f32 = 280.0;
 #[cfg(target_os = "macos")]
 const TRAFFIC_LIGHTS: f32 = 72.0;
 
-pub fn view<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
+pub(super) fn view<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
     let bar = row![
         container(brand(t)).width(Length::Fill),
         search(t),
@@ -88,7 +88,7 @@ const PALETTE_KEYS: &str = "Cmd K";
 #[cfg(not(target_os = "macos"))]
 const PALETTE_KEYS: &str = "Ctrl K";
 
-pub fn search_style(
+pub(super) fn search_style(
     t: &Tokens,
     status: iced::widget::button::Status,
 ) -> iced::widget::button::Style {

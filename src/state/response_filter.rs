@@ -3,7 +3,7 @@ use loom_core::json_path::{FilterError, Filtered};
 
 use crate::state::tabs::{RequestTabState, make_code_editor};
 
-pub enum FilterStatus {
+pub(crate) enum FilterStatus {
     Idle,
     Running,
     Matches { count: usize, truncated: bool },
@@ -12,7 +12,7 @@ pub enum FilterStatus {
     NotJson,
 }
 
-pub struct ResponseFilter {
+pub(crate) struct ResponseFilter {
     pub query: String,
     pub generation: u64,
     pub status: FilterStatus,
@@ -23,7 +23,7 @@ pub struct ResponseFilter {
 }
 
 impl ResponseFilter {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             query: String::new(),
             generation: 0,
@@ -35,19 +35,19 @@ impl ResponseFilter {
         }
     }
 
-    pub fn next_generation(&mut self) -> u64 {
+    pub(crate) fn next_generation(&mut self) -> u64 {
         self.generation += 1;
         self.generation
     }
 
-    pub fn clear_result(&mut self) {
+    pub(crate) fn clear_result(&mut self) {
         self.has_result = false;
         self.only_path = None;
         self.only_value = None;
         self.editor = make_code_editor("", "json");
     }
 
-    pub fn apply(&mut self, result: Result<Filtered, FilterError>) {
+    pub(crate) fn apply(&mut self, result: Result<Filtered, FilterError>) {
         match result {
             Ok(found) if found.count == 0 => {
                 self.clear_result();
@@ -73,7 +73,7 @@ impl ResponseFilter {
         }
     }
 
-    pub fn status_text(&self) -> String {
+    pub(crate) fn status_text(&self) -> String {
         match &self.status {
             FilterStatus::Idle => String::new(),
             FilterStatus::Running => "Filtering…".to_owned(),
@@ -91,7 +91,7 @@ impl ResponseFilter {
         }
     }
 
-    pub fn is_error(&self) -> bool {
+    pub(crate) fn is_error(&self) -> bool {
         matches!(
             self.status,
             FilterStatus::BadPath(_) | FilterStatus::NotJson
@@ -100,7 +100,7 @@ impl ResponseFilter {
 }
 
 impl RequestTabState {
-    pub fn filter_unavailable(&self) -> Option<&'static str> {
+    pub(crate) fn filter_unavailable(&self) -> Option<&'static str> {
         let response = self.response.as_ref()?;
         if response.is_binary || response.body_stored {
             return Some("Only a complete text response can be filtered.");
