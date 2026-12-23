@@ -3,6 +3,7 @@ mod capture;
 mod dialogs;
 mod flows;
 mod git;
+mod graphql;
 mod import;
 mod live;
 mod mocks;
@@ -19,6 +20,7 @@ pub(crate) use dialogs::{
 };
 pub(crate) use flows::{AssignmentEdit, FlowEdit, FlowMsg, FlowRunMsg, NodeEdit, ViewChange};
 pub(crate) use git::{GitMsg, GitView, RepoAddPayload, RepoHealth, RepoSummary, SyncPayload};
+pub(crate) use graphql::{GraphqlMsg, ReadSchema};
 pub(crate) use import::{ClashChoice, ImportMsg};
 pub(crate) use live::{
     GrpcMsg, LiveEvent, LiveMsg, LogMsg, MessageEdit, MqttEdit, SocketIoEdit, WsMsg,
@@ -44,6 +46,7 @@ pub(crate) enum Message {
     Log(LogMsg),
     Live(LiveMsg),
     Grpc(GrpcMsg),
+    Graphql(GraphqlMsg),
     Palette(PaletteMsg),
     SaveDialog(SaveDialogMsg),
     Git(GitMsg),

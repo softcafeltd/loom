@@ -7,7 +7,7 @@ pub(crate) enum ClashChoice {
 
 #[derive(Debug, Clone)]
 pub(crate) enum ImportMsg {
-    /// Pick a collection file (Postman, OpenAPI, HTTPie or Loom) to import.
+    /// Pick a collection file of any app Loom reads.
     ImportCollectionFile,
     OpenExportDialog(String),
     CloseExportDialog,
@@ -15,6 +15,7 @@ pub(crate) enum ImportMsg {
     ExportIncludeSecretsToggled,
     ExportCollection(String),
     ExportCollectionJson(String),
+    ExportOpenApi(String, loom_formats::import::swagger::Syntax),
     ExportAllCollections,
     /// Pick an OpenAPI or Swagger file to check a collection's responses against.
     AttachSpec(String),

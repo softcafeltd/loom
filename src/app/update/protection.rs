@@ -1,9 +1,10 @@
 use iced::Task;
 use loom_core::time::now_millis;
 
-use super::request;
+use super::{graphql, request};
 use crate::app::AppState;
 use crate::message::{Message, ProtectionMsg};
+use crate::state::protection::SendPurpose;
 
 pub(super) fn handle(state: &mut AppState, msg: ProtectionMsg) -> Task<Message> {
     match msg {
@@ -34,7 +35,10 @@ fn confirm(state: &mut AppState) -> Task<Message> {
     if index != state.tabs.active {
         state.tabs.switch_to(index);
     }
-    request::ask_or_send(state)
+    match confirmed.purpose {
+        SendPurpose::Request => request::ask_or_send(state),
+        SendPurpose::Schema => graphql::ask_or_fetch(state),
+    }
 }
 
 #[cfg(test)]

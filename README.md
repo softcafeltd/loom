@@ -4,7 +4,7 @@
 
 A fast, native desktop API client written in Rust. No account, no telemetry, no browser engine.
 
-Loom keeps your collections, environments and history on your own machine, and opens the Postman collections, cURL commands and OpenAPI files you already have.
+Loom keeps your collections, environments and history on your own machine, and opens the Postman, Insomnia and Bruno collections, cURL commands and OpenAPI files you already have.
 
 It comes as a desktop app and as `loom-cli`, which runs the same collections in a terminal or CI.
 
@@ -22,6 +22,8 @@ Made by [SoftCafe IT Solution Ltd.](https://softcafesolution.com/)
 
 **Keep secrets safe.** Saved credentials are encrypted with a key held by your operating system's keyring. Loom warns before a secret would leave in a URL or go to an unexpected host, and asks before changing data in an environment you marked as protected.
 
+**Explore GraphQL.** Fetch a schema, or open one from a file, then browse its types, add fields to the query, get names suggested and see mistakes marked while typing.
+
 **Test.** Write checks without code, or JavaScript with the `pm.*` API ([guide](docs/scripting.md)). Run whole collections, repeat them over a CSV or JSON file, compare with recorded responses, and check responses against an OpenAPI contract.
 
 **Go further.** Local mock servers, a capture proxy ([HTTPS guide](docs/https-capture.md)), visual request flows and load tests.
@@ -30,7 +32,7 @@ Made by [SoftCafe IT Solution Ltd.](https://softcafesolution.com/)
 
 **Share with Git.** Commit collections to any Git repository from the Source Control panel. Credentials are removed from the files first.
 
-**Move your work.** Import Postman, OpenAPI/Swagger, HAR, cURL and HTTPie. Export Postman, HAR, cURL and Loom's own format, or generate code in several languages.
+**Move your work.** Import Postman, Insomnia, Bruno, OpenAPI/Swagger, HAR, cURL and HTTPie. Export Postman, OpenAPI 3, HAR, cURL and Loom's own format, or generate code in several languages.
 
 ## Privacy
 

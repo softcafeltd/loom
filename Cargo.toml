@@ -32,6 +32,7 @@ publish = false
 loom-core = { path = "crates/loom-core" }
 loom-formats = { path = "crates/loom-formats" }
 loom-git = { path = "crates/loom-git" }
+loom-graphql = { path = "crates/loom-graphql" }
 loom-http = { path = "crates/loom-http" }
 loom-js = { path = "crates/loom-js" }
 loom-load = { path = "crates/loom-load" }
@@ -156,6 +157,7 @@ futures-util.workspace = true
 loom-core.workspace = true
 loom-formats.workspace = true
 loom-git.workspace = true
+loom-graphql.workspace = true
 loom-http.workspace = true
 loom-load.workspace = true
 loom-serve.workspace = true

@@ -91,6 +91,11 @@ pub(crate) struct AppState {
     pub globals: Vec<crate::domain::variable::Variable>,
     /// The API specs collections are checked against, one at most per collection.
     pub api_specs: Vec<crate::domain::api_spec::ApiSpec>,
+    /// GraphQL schemas in use, by the endpoint they were fetched for.
+    pub graphql_schemas: std::collections::HashMap<
+        crate::state::graphql::SchemaKey,
+        std::sync::Arc<crate::state::graphql::LoadedSchema>,
+    >,
     pub flows: Vec<loom_core::flow::Flow>,
     pub mocks: Vec<loom_core::mock::Mock>,
     /// Each collection's spec, read and ready to check responses with.

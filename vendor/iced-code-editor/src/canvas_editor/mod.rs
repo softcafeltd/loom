@@ -61,7 +61,7 @@ mod vim;
 mod wrapping;
 
 pub use context_menu::{ContextMenuEntry, ContextMenuItem};
-pub use decorations::{Decoration, Decorator};
+pub use decorations::{Decoration, Decorator, Mark};
 pub use vim::VimMode;
 
 /// Hidden re-exports for the benchmark harness in `benches/`.
@@ -456,6 +456,7 @@ pub struct CodeEditor {
     pub(crate) max_content_width_cache: RefCell<Option<MaxContentWidthCache>>,
     pub(crate) decorator: RefCell<Option<Decorator>>,
     pub(crate) decoration_revision: Cell<u64>,
+    pub(crate) marks: Vec<Mark>,
     /// Current viewport scroll position (Y offset)
     pub(crate) viewport_scroll: f32,
     /// Viewport height (visible area)
@@ -1045,6 +1046,7 @@ impl CodeEditor {
             max_content_width_cache: RefCell::new(None),
             decorator: RefCell::new(None),
             decoration_revision: Cell::new(0),
+            marks: Vec::new(),
             viewport_scroll: 0.0,
             viewport_height: 600.0, // Default, will be updated
             viewport_width: 800.0,  // Default, will be updated

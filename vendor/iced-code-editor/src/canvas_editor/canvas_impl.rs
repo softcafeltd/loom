@@ -2715,6 +2715,7 @@ impl canvas::Program<Message> for CodeEditor {
                             syntax_set,
                             syntax_theme,
                         );
+                        self.draw_marks(f, visual_line, y);
                         self.draw_fold_collapsed_marker(
                             f,
                             &ctx,

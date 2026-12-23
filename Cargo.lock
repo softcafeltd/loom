@@ -3706,6 +3706,7 @@ dependencies = [
  "loom-core",
  "loom-formats",
  "loom-git",
+ "loom-graphql",
  "loom-http",
  "loom-js",
  "loom-load",
@@ -3785,6 +3786,14 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "loom-graphql"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

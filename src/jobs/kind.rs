@@ -5,10 +5,11 @@ pub(crate) enum JobKind {
     Format,
     Token,
     Describe,
+    Schema,
 }
 
 impl JobKind {
-    pub(crate) const COUNT: usize = 5;
+    pub(crate) const COUNT: usize = 6;
 
     pub(crate) const fn index(self) -> usize {
         match self {
@@ -17,6 +18,7 @@ impl JobKind {
             JobKind::Format => 2,
             JobKind::Token => 3,
             JobKind::Describe => 4,
+            JobKind::Schema => 5,
         }
     }
 }

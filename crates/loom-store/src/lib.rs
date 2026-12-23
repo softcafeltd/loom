@@ -16,6 +16,7 @@ mod environments;
 mod error;
 mod flows;
 mod globals;
+mod graphql_schemas;
 mod groups;
 mod history;
 mod load_runs;
@@ -35,6 +36,7 @@ use std::borrow::Cow;
 
 use loom_core::domain::collection::{Collection, SavedRequest};
 use loom_core::domain::environment::AppEnvironment;
+use loom_core::domain::graphql_schema::GraphqlSchema;
 use loom_core::domain::group::Group;
 use loom_core::domain::history::{HISTORY_BODY_LIMIT, HistoryEntry, HistorySummary};
 use loom_core::store::StoreError;
@@ -53,6 +55,15 @@ impl From<DbError> for StoreError {
     fn from(e: DbError) -> Self {
         Self::new(e.to_string())
     }
+}
+
+/// The schema kept for `endpoint` in a collection, or outside of any.
+pub fn graphql_schema(
+    conn: &Connection,
+    collection_id: Option<&str>,
+    endpoint: &str,
+) -> Result<Option<GraphqlSchema>, DbError> {
+    graphql_schemas::of(conn, collection_id, endpoint)
 }
 
 /// Every collection, oldest first.

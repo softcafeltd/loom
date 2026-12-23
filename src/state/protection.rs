@@ -6,13 +6,29 @@ use crate::domain::request::HttpMethod;
 pub(crate) const SNOOZE_MINUTES: i64 = 10;
 const SNOOZE_MS: i64 = SNOOZE_MINUTES * 60 * 1000;
 
+/// What waits for the answer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum SendPurpose {
+    #[default]
+    Request,
+    /// The schema of a GraphQL endpoint.
+    Schema,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingSend {
+    pub purpose: SendPurpose,
     pub tab_id: String,
     pub env_id: String,
     pub env_name: String,
     pub method: HttpMethod,
     pub snooze: bool,
+}
+
+impl PendingSend {
+    pub(crate) fn asking_for(self, purpose: SendPurpose) -> Self {
+        Self { purpose, ..self }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -36,6 +52,7 @@ impl Protection {
             return None;
         }
         Some(PendingSend {
+            purpose: SendPurpose::default(),
             tab_id: tab_id.to_owned(),
             env_id: env.id.clone(),
             env_name: env.name.clone(),

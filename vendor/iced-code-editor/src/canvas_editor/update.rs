@@ -2014,6 +2014,26 @@ impl CodeEditor {
         }
     }
 
+    pub fn replace_range(
+        &mut self,
+        start: (usize, usize),
+        end: (usize, usize),
+        text: &str,
+    ) -> Task<Message> {
+        self.end_grouping_if_active();
+        self.pre_edit_line = start.0;
+        self.pre_edit_last_line = end.0;
+        self.cursors.remove_all_but_primary();
+        self.cursors.primary_mut().position = start;
+        self.cursors.primary_mut().set_anchor();
+        self.cursors.primary_mut().position = end;
+        self.history.begin_group("Replace");
+        self.paste_text(text);
+        self.history.end_group();
+        self.finish_edit_operation();
+        self.scroll_to_cursor()
+    }
+
     // =========================================================================
     // History (Undo/Redo) Handlers
     // =========================================================================

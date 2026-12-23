@@ -15,6 +15,7 @@ use crate::domain::{
 };
 use crate::jobs::{JobKind, JobManager};
 use crate::message::RequestTab;
+use crate::state::graphql::GraphqlPanel;
 use crate::state::grpc::GrpcPanel;
 use crate::state::live::LivePanel;
 use crate::state::message_log::{LiveStream, MessageLog};
@@ -216,6 +217,7 @@ pub(crate) struct RequestTabState {
     pub ws: WsState,
     pub live: LivePanel,
     pub grpc: GrpcPanel,
+    pub graphql: GraphqlPanel,
     pub stream: Option<LiveStream>,
     pub download: Option<crate::state::download::Download>,
     pub saved_as: Option<(String, String)>,
@@ -423,6 +425,7 @@ impl RequestTabState {
             ws: WsState::default(),
             live: LivePanel::default(),
             grpc: GrpcPanel::default(),
+            graphql: GraphqlPanel::default(),
             stream: None,
             download: None,
             response: None,
@@ -547,6 +550,7 @@ impl RequestTabState {
         for viewer in self.form_viewers.values_mut() {
             viewer.apply_theme(style);
         }
+        self.check_query();
     }
 
     /// The log the tab shows.
@@ -685,6 +689,7 @@ impl RequestTabState {
         self.live.wants_ack = old.live.wants_ack;
         self.live.session = old.live.session;
         self.grpc = old.grpc;
+        self.graphql = old.graphql;
         self.stream = old.stream;
         self.jobs = old.jobs;
         self.jobs.cancel(JobKind::Format);

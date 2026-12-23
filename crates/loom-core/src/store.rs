@@ -11,6 +11,7 @@ use crate::capture::ProxyRule;
 use crate::domain::api_spec::ApiSpec;
 use crate::domain::collection::{Collection, SavedRequest};
 use crate::domain::environment::AppEnvironment;
+use crate::domain::graphql_schema::GraphqlSchema;
 use crate::domain::group::Group;
 use crate::domain::history::HistoryEntry;
 use crate::domain::model::AuthSettings;
@@ -116,6 +117,12 @@ pub enum Change {
     PutApiSpec(ApiSpec),
     DeleteApiSpec {
         id: String,
+    },
+    /// Keeps a GraphQL schema, replacing the one its endpoint had.
+    PutGraphqlSchema(Box<GraphqlSchema>),
+    DeleteGraphqlSchema {
+        collection_id: Option<String>,
+        endpoint: String,
     },
     /// Records baselines, replacing the ones for the same request and
     /// environment.

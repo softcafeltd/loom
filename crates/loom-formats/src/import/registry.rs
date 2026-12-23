@@ -4,7 +4,7 @@ use loom_core::text::head_capped;
 
 use crate::har::{self, HarOptions};
 
-use super::{ImportOutcome, httpie_export, native_import, postman, swagger};
+use super::{ImportOutcome, bruno, httpie_export, insomnia, native_import, postman, swagger};
 
 /// Bytes of a file the importers look at to recognise it.
 const SNIFF_BYTES: usize = 4096;
@@ -32,7 +32,7 @@ pub struct FormatRegistry {
 }
 
 impl FormatRegistry {
-    /// Postman, Loom, HTTPie exports, OpenAPI/Swagger and HAR.
+    /// Postman, Loom, Insomnia, Bruno, HTTPie exports, OpenAPI/Swagger and HAR.
     pub fn standard() -> Self {
         Self::with_har_options(HarOptions::default())
     }
@@ -43,6 +43,8 @@ impl FormatRegistry {
             importers: vec![
                 Box::new(Postman),
                 Box::new(Native),
+                Box::new(Insomnia),
+                Box::new(Bruno),
                 Box::new(HttpieExport),
                 Box::new(OpenApi),
                 Box::new(Har(options)),
@@ -159,6 +161,52 @@ impl Importer for Native {
     }
 }
 
+struct Insomnia;
+
+impl Importer for Insomnia {
+    fn name(&self) -> &'static str {
+        "Insomnia export"
+    }
+
+    fn sniff(&self, head: &str) -> Confidence {
+        if head.contains("__export_format") || head.contains("insomnia.rest/") {
+            Confidence::Certain
+        } else {
+            Confidence::No
+        }
+    }
+
+    fn import(&self, text: &str) -> Result<ImportOutcome, String> {
+        insomnia::import(text)
+    }
+}
+
+struct Bruno;
+
+impl Importer for Bruno {
+    fn name(&self) -> &'static str {
+        "Bruno export"
+    }
+
+    fn sniff(&self, head: &str) -> Confidence {
+        let is_exported = head.contains("\"exportedUsing\": \"Bruno")
+            || head.contains("\"brunoConfig\"")
+            || head.contains("\"formUrlEncoded\"")
+            || head.contains("\"multipartForm\"");
+        if is_exported {
+            Confidence::Certain
+        } else if head.contains("\"items\"") {
+            Confidence::Possible
+        } else {
+            Confidence::No
+        }
+    }
+
+    fn import(&self, text: &str) -> Result<ImportOutcome, String> {
+        bruno::import(text)
+    }
+}
+
 struct HttpieExport;
 
 impl Importer for HttpieExport {
@@ -265,6 +313,9 @@ mod tests {
             (fixture("storefront-oas3.json"), "OpenAPI spec"),
             (fixture("chrome.har"), "HAR file"),
             (fixture("firefox.har"), "HAR file"),
+            (fixture("insomnia/v4-petstore.json"), "Insomnia export"),
+            (fixture("insomnia/v5-simple.yaml"), "Insomnia export"),
+            (fixture("bruno/export-testbench.json"), "Bruno export"),
             (native, "Loom collection"),
             (httpie.to_owned(), "HTTPie export"),
         ];
@@ -311,7 +362,7 @@ mod tests {
         let err = registry.import("hello").unwrap_err();
         assert_eq!(
             err,
-            "Not a Postman collection, Loom collection, HTTPie export, OpenAPI spec, HAR file or line list."
+            "Not a Postman collection, Loom collection, Insomnia export, Bruno export, HTTPie export, OpenAPI spec, HAR file or line list."
         );
     }
 }

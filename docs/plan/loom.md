@@ -2,13 +2,13 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-24 · **5 / 7 phases done** · L0 to L4 are done and committed on `loom-foundation`, not pushed
+Last updated: 2026-12-24 · **6 / 7 phases done** · L0 to L5 are done and committed on `loom-foundation`, not pushed
 
 ## Resume here
 
-L0 to L4 are done and committed on branch `loom-foundation`. The owner asked on 2026-12-23 for the remaining phases in order, with one commit for each. Any push waits until the owner asks.
+L0 to L5 are done and committed on branch `loom-foundation`. The owner asked on 2026-12-23 for the remaining phases in order, with one commit for each. Any push waits until the owner asks.
 
-L5 is the next unblocked phase, then L6.
+L6 is the next and last phase.
 
 ## Progress dashboard
 
@@ -19,7 +19,7 @@ L5 is the next unblocked phase, then L6.
 | L2 | Audit and cleanup | DONE | L3, L5 | L1 |
 | L3 | Performance | DONE | L6 | L2 |
 | L4 | "Dye house" signature look | DONE | L6 | L1, G2 |
-| L5 | GraphQL explorer, import and export | NOT STARTED | L6 | L2 |
+| L5 | GraphQL explorer, import and export | DONE | L6 | L2 |
 | L6 | Release readiness | NOT STARTED | release | L3, L4, L5 |
 
 | Gate | Condition | Status |
@@ -91,6 +91,9 @@ Measured on Windows 11 with Rust 1.100.1 and debug builds. macOS and Linux have 
 | 19 | Release builds use `opt-level = 3` | Actions are about a third faster than with `z` or more, and the build takes as long. The app grows by about 16 MB. Figures are in `docs/PERFORMANCE.md` | AGREED |
 | 20 | Connecting has its own limit of 15 seconds, which is not a setting. Idle connections keep the defaults of the HTTP library | A dead address fails early even when the request may take minutes. A limit for the whole request exists already, so a second setting would only confuse | AGREED |
 | 21 | Where a body is saved is a property of the transport, beside the event sink, not of `SendOptions` | `SendOptions` belongs to `loom-core`, which does no I/O. A run or a script can then never write a file by accident | AGREED |
+| 22 | GraphQL is read by a small parser of our own in `loom-graphql`, without a new dependency | Compared with `apollo-compiler`, `apollo-parser`, `graphql-parser` and `async-graphql-parser`. None accepts `{{variables}}` in a query or tells what fits at a cursor, so the harder half would have been ours anyway. G4 is not touched | AGREED |
+| 23 | The suggestion list is an overlay of the app, not the editor's language-server popup | The popup needs the language-server feature and a running server. The editor widget gained only the marks under mistakes and one call that replaces a range as a single undo step | AGREED |
+| 24 | Fixtures for Insomnia and Bruno come from the test files of those projects, with their MIT licences beside them | They are real files written by those apps, and hold no private data | AGREED |
 
 **Approaches considered.** *Import then transform* (chosen) keeps about 70k lines of tested behaviour. *Clean-room rewrite* would remove the MIT notice, but discards that work. *Import with git history* keeps the old name in every past commit.
 
@@ -311,16 +314,16 @@ Work through existing tokens in `src/ui/theme.rs` and `src/ui/components/`, not 
 - [x] Screenshots of every main screen reviewed in both themes, at 1280 px and at a narrow width.
 
 # Phase L5: GraphQL explorer, import and export
-Status: NOT STARTED · Blocks: L6 · Depends on: L2 · Est: large
+Status: DONE · Blocks: L6 · Depends on: L2 · Est: large
 
-- [ ] L5.1 New `loom-graphql` crate: schema from introspection JSON or SDL, type lookup, completion at cursor, validation. Queries containing `{{variables}}` must still work.
-- [ ] L5.2 Choose the parser: compare maintained crates with a small in-house parser. Ask before adding a dependency (G4).
-- [ ] L5.3 Fetch a schema only when asked, through the normal send path, so auth, proxy, protected-environment and secret-leak checks apply. Load from file for servers with introspection off.
-- [ ] L5.4 Explorer panel (search, types, fields, insert field), editor autocomplete and inline validation.
-- [ ] L5.5 Insomnia import (v4 JSON, v5 YAML) and Bruno import (exported JSON, `.bru` folder).
-- [ ] L5.6 Map OpenAPI security schemes to Bearer, Basic, API key and OAuth2 settings, using variables for secrets.
-- [ ] L5.7 Export a collection as OpenAPI 3 (JSON or YAML), listing anything that cannot be represented. Secrets are never written.
-- [ ] L5.8 `loom-cli` accepts Insomnia and Bruno sources wherever it accepts a collection file.
+- [x] L5.1 New `loom-graphql` crate: schema from introspection JSON or SDL, type lookup, completion at cursor, validation. Queries containing `{{variables}}` must still work.
+- [x] L5.2 Choose the parser: compare maintained crates with a small in-house parser. Ask before adding a dependency (G4).
+- [x] L5.3 Fetch a schema only when asked, through the normal send path, so auth, proxy, protected-environment and secret-leak checks apply. Load from file for servers with introspection off.
+- [x] L5.4 Explorer panel (search, types, fields, insert field), editor autocomplete and inline validation.
+- [x] L5.5 Insomnia import (v4 JSON, v5 YAML) and Bruno import (exported JSON, `.bru` folder).
+- [x] L5.6 Map OpenAPI security schemes to Bearer, Basic, API key and OAuth2 settings, using variables for secrets.
+- [x] L5.7 Export a collection as OpenAPI 3 (JSON or YAML), listing anything that cannot be represented. Secrets are never written.
+- [x] L5.8 `loom-cli` accepts Insomnia and Bruno sources wherever it accepts a collection file.
 
 ## 1. Backend Architecture
 Importers implement the existing `Importer` trait and join `FormatRegistry` (`import/registry.rs`); Bruno folders need one extra entry point that reads a directory. Security mapping extends `import/swagger.rs`. Unsupported items become warnings that name the item, as today.
@@ -330,10 +333,23 @@ Importers implement the existing `Importer` trait and join `FormatRegistry` (`im
 Schema states: none, loading, ready with fetch time, failed with reason. Stale results are dropped through the existing `JobManager`. The vendored editor's completion overlay is reused if it can work without its language-server feature.
 
 **Exit criteria**
-- [ ] Fixtures from real Insomnia and Bruno exports import with expected results.
-- [ ] Seeded fuzz tests show the new parsers never panic.
-- [ ] An exported OpenAPI file imports back with the same methods, paths, parameters and auth types.
-- [ ] Explorer, completion and validation work against a local test server.
+- [x] Fixtures from real Insomnia and Bruno exports import with expected results.
+- [x] Seeded fuzz tests show the new parsers never panic.
+- [x] An exported OpenAPI file imports back with the same methods, paths, parameters and auth types.
+- [x] Explorer, completion and validation work against a local test server.
+
+### Results of L5
+
+| Check | Result |
+|---|---|
+| Tests, default features | 1,782 passed, 0 failed, 20 ignored (benchmarks and screenshots) |
+| Tests, `--no-default-features`, app and `loom-cli` | 712 passed, 0 failed, 19 ignored |
+| Schema, explorer, completion and validation | app tests against a local GraphQL server; five new screens in both themes and two widths, looked at |
+| Insomnia, Bruno | a version 4 and a version 5 Insomnia export, a Bruno export and a Bruno folder import as expected, also through `loom-cli` |
+| OpenAPI | an exported file imports back with the same methods, paths, parameters and auth types |
+| Parsers | seeded fuzz tests found no panic |
+
+Checked by tests and rendered screens. Nobody has tried the explorer by hand yet; that is part of the smoke checklist.
 
 # Phase L6: Release readiness
 Status: NOT STARTED · Blocks: release · Depends on: L3, L4, L5 · Est: medium
@@ -362,13 +378,13 @@ Run after every phase and report failures as they are. Build tests once, then ru
 
 | Claim | How | Status |
 |---|---|---|
-| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1 to L4 |
-| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1 to L4 |
-| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | DONE for L2 to L4: no warnings in any package |
-| Dependencies and licences | `cargo deny check` | DONE for L1 to L4 |
-| No old name | G1 search | DONE for L1 to L4 (source) |
+| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1 to L5 |
+| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1 to L5 |
+| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | DONE for L2 to L5: no warnings in any package |
+| Dependencies and licences | `cargo deny check` | DONE for L1 to L5 |
+| No old name | G1 search | DONE for L1 to L5 (source) |
 | Company links open only on click; licences view shows the MIT notice | app tests and smoke check | DONE for L1: app tests and rendered screens pass, both links clicked by hand on 2026-12-23 |
-| No hidden traffic | `tests/offline_guard.rs` | DONE for L1 to L4 (source and dependency check only) |
+| No hidden traffic | `tests/offline_guard.rs` | DONE for L1 to L5 (source and dependency check only) |
 
 **Manual smoke checklist** (release build, empty data directory)
 - [ ] First launch creates `com.softcafesolution.loom/loom.db`; a second window opens read-only.
@@ -383,4 +399,4 @@ Run after every phase and report failures as they are. Build tests once, then ru
 
 ## Critical files
 
-Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request/`, `src/state/tabs/`, `src/ui/theme.rs`, `src/ui/fonts.rs`, `src/ui/start/`, `src/ui/sidebar/nav/`, `src/ui/components/shuttle/`, `src/ui/widgets/key_target.rs`, `src/gallery.rs`, `assets/brand/`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/migrations/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,download,response,transport}.rs`, `src/app/update/download.rs`, `src/app/boot/bench.rs`, `scripts/measure.ps1`, `docs/PERFORMANCE.md`, `crates/loom-formats/src/import/{registry,swagger}.rs`, `crates/loom-formats/src/import/postman/`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`.
+Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request/`, `src/state/tabs/`, `src/ui/theme.rs`, `src/ui/fonts.rs`, `src/ui/start/`, `src/ui/sidebar/nav/`, `src/ui/components/shuttle/`, `src/ui/widgets/key_target.rs`, `src/gallery.rs`, `assets/brand/`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/migrations/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,download,response,transport}.rs`, `src/app/update/download.rs`, `src/app/boot/bench.rs`, `scripts/measure.ps1`, `docs/PERFORMANCE.md`, `crates/loom-formats/src/import/{registry,swagger}.rs`, `crates/loom-formats/src/import/postman/`, `crates/loom-graphql/`, `crates/loom-formats/src/import/{insomnia,bruno}/`, `crates/loom-formats/src/import/swagger/export.rs`, `src/ui/request/graphql/`, `src/ui/widgets/suggestion_host.rs`, `src/app/update/graphql/`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`.

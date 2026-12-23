@@ -8,22 +8,27 @@ use crate::app::tree::{insert_collection, root_collection_of, with_fresh_ids};
 use crate::domain::group::ImportedCollection;
 use crate::message::ClashChoice;
 use crate::services::import::{ImportOutcome, ImportedSpec};
-use crate::state::sidebar::{Clash, ImportClash};
+use crate::state::sidebar::{Added, Clash, ImportClash};
 
 /// Adds `collections` in order until one clashes; that one waits for an
 /// answer with the rest queued behind it. Once all are in, the status line
 /// sums up the batch.
-pub(super) fn add(state: &mut AppState, outcome: ImportOutcome, mut imported: usize) {
+pub(super) fn add(state: &mut AppState, outcome: ImportOutcome, mut imported: Added) {
     let ImportOutcome {
         collections,
+        environments,
         mut warnings,
         mut spec,
     } = outcome;
+    imported.environments += environments.len();
+    for environment in environments {
+        super::add_environment(state, environment);
+    }
     let mut rest = collections.into_iter();
     while let Some(collection) = rest.next() {
         match clash(state, &collection) {
             None => {
-                imported += collection.all_requests().len();
+                imported.requests += collection.all_requests().len();
                 insert(state, &collection, spec.take(), &mut warnings);
             }
             Some(clash) => {
@@ -79,10 +84,12 @@ pub(super) fn resolve(state: &mut AppState, choice: ClashChoice) {
     };
     let rest = ImportOutcome {
         collections: pending.queued,
+        environments: Vec::new(),
         warnings: pending.warnings,
         spec: None,
     };
-    add(state, rest, pending.imported + added);
+    pending.imported.requests += added;
+    add(state, rest, pending.imported);
 }
 
 fn clash(state: &AppState, imported: &ImportedCollection) -> Option<Clash> {

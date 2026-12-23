@@ -7,9 +7,9 @@ use crate::domain::group::Group;
 use crate::domain::request::HttpMethod;
 use crate::domain::response::HttpResponse;
 use crate::message::{
-    AppMsg, CaptureMsg, CookiesMsg, EnvMsg, FindMsg, LoadMsg, MenuId, Message, PaletteMsg,
-    RequestMsg, RequestTab, ResponseMsg, ResponseTab, RunnerMsg, SettingsMsg, SidebarMsg,
-    SidebarPanel,
+    AppMsg, CaptureMsg, CookiesMsg, EnvMsg, FindMsg, GraphqlMsg, LoadMsg, MenuId, Message,
+    PaletteMsg, RequestMsg, RequestTab, ResponseMsg, ResponseTab, RunnerMsg, SettingsMsg,
+    SidebarMsg, SidebarPanel,
 };
 use crate::state::response_view::Sent;
 use crate::state::sidebar::AuthTarget;
@@ -259,6 +259,76 @@ fn shoot_workspace(theme: usize, size: Size) {
     gallery.state.tabs.active_tab_mut().download = None;
 }
 
+const YARN_SCHEMA: &str = r#"
+"Everything the shop offers"
+type Query {
+  "One product by its number"
+  product(id: ID!): Product
+  "Products in the order of the shelf"
+  products(first: Int = 20, colour: Colour): [Product!]!
+  orders(state: OrderState): [Order!]!
+}
+type Mutation { addProduct(name: String!, price: Float!): Product! }
+type Product {
+  id: ID!
+  "Shown on the label"
+  name: String!
+  price: Float!
+  colour: Colour
+  weight: Int @deprecated(reason: "Use grams")
+  grams: Int
+}
+type Order { id: ID! products: [Product!]! state: OrderState! }
+enum Colour { INDIGO LINEN MADDER }
+enum OrderState { OPEN SENT }
+"#;
+
+fn shoot_graphql(theme: usize, size: Size) {
+    let mut gallery = Gallery::stocked(theme, size);
+    gallery.send(Message::Sidebar(SidebarMsg::RequestOpened("add".into())));
+    let tab = gallery.state.tabs.active_tab_mut();
+    tab.body_type = crate::domain::request::BodyType::GraphQL;
+    tab.active_request_tab = RequestTab::Body;
+    let write = |gallery: &mut Gallery, query: &str| {
+        for msg in [
+            iced_code_editor::Message::SelectAll,
+            iced_code_editor::Message::Paste(query.to_owned()),
+        ] {
+            gallery.send(Message::Request(RequestMsg::BodyEdited(msg)));
+        }
+    };
+    write(
+        &mut gallery,
+        "query {\n  products(first: 5) {\n    id\n  }\n}",
+    );
+    gallery.shoot("graphql_no_schema");
+    let path = gallery._dir.path().join("shop.graphql");
+    std::fs::write(&path, YARN_SCHEMA).expect("the schema is written");
+    let tab_id = gallery.state.tabs.active_tab().id.clone();
+    gallery.send(Message::Graphql(GraphqlMsg::FilePicked { tab_id, path }));
+    gallery.shoot_after(
+        "graphql_explorer",
+        Message::Graphql(GraphqlMsg::ExplorerToggled),
+    );
+    gallery.shoot_after(
+        "graphql_type",
+        Message::Graphql(GraphqlMsg::TypeOpened("Product".into())),
+    );
+    gallery.send(Message::Graphql(GraphqlMsg::ExplorerToggled));
+    write(
+        &mut gallery,
+        "query {\n  products(first: 5) {\n    colr\n    pri\n  }\n}",
+    );
+    gallery.shoot("graphql_problems");
+    gallery.send(Message::Request(RequestMsg::BodyEdited(
+        iced_code_editor::Message::GotoPosition(3, 7),
+    )));
+    gallery.shoot_after(
+        "graphql_suggestions",
+        Message::Graphql(GraphqlMsg::SuggestionsAsked),
+    );
+}
+
 fn shoot_failure(theme: usize, size: Size) {
     let mut gallery = Gallery::stocked(theme, size);
     gallery.state.tabs.active_tab_mut().set_response(
@@ -317,6 +387,7 @@ fn shoot_all(theme: usize, size: Size) {
     shoot_empty(theme, size);
     shoot_workspace(theme, size);
     shoot_failure(theme, size);
+    shoot_graphql(theme, size);
     shoot_panels(theme, size);
     shoot_dialogs(theme, size);
 }

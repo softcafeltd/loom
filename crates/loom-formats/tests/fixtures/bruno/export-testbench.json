@@ -1,0 +1,853 @@
+{
+  "name": "bruno-testbench",
+  "version": "1",
+  "items": [
+    {
+      "type": "folder",
+      "name": "auth",
+      "root": {
+        "meta": {
+          "name": "auth"
+        }
+      },
+      "items": [
+        {
+          "type": "folder",
+          "name": "basic",
+          "root": {
+            "meta": {
+              "name": "basic"
+            }
+          },
+          "items": [
+            {
+              "type": "folder",
+              "name": "via auth",
+              "root": {
+                "meta": {
+                  "name": "via auth"
+                }
+              },
+              "items": [
+                {
+                  "type": "http",
+                  "name": "Basic Auth 200",
+                  "seq": 1,
+                  "request": {
+                    "url": "{{host}}/api/auth/basic/protected",
+                    "method": "POST",
+                    "headers": [],
+                    "params": [],
+                    "body": {
+                      "mode": "json",
+                      "json": "",
+                      "formUrlEncoded": [],
+                      "multipartForm": [],
+                      "file": []
+                    },
+                    "script": {},
+                    "vars": {},
+                    "assertions": [
+                      {
+                        "name": "res.status",
+                        "value": "200",
+                        "enabled": true,
+                        "uid": "YLpcflD1RLvdkSSvAYimh"
+                      },
+                      {
+                        "name": "res.body.message",
+                        "value": "Authentication successful",
+                        "enabled": true,
+                        "uid": "oqRPDS5d7CLIqBQ5OCEko"
+                      }
+                    ],
+                    "tests": "",
+                    "docs": "",
+                    "auth": {
+                      "mode": "basic",
+                      "basic": {
+                        "username": "bruno",
+                        "password": "{{basic_auth_password}}"
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "http",
+                  "name": "Basic Auth 400",
+                  "seq": 2,
+                  "request": {
+                    "url": "{{host}}/api/auth/basic/protected",
+                    "method": "POST",
+                    "headers": [],
+                    "params": [],
+                    "body": {
+                      "mode": "json",
+                      "json": "",
+                      "formUrlEncoded": [],
+                      "multipartForm": [],
+                      "file": []
+                    },
+                    "script": {},
+                    "vars": {},
+                    "assertions": [
+                      {
+                        "name": "res.status",
+                        "value": "401",
+                        "enabled": true,
+                        "uid": "WsBvjaJuowT05ri9A8Qc5"
+                      },
+                      {
+                        "name": "res.body",
+                        "value": "Unauthorized",
+                        "enabled": true,
+                        "uid": "VW1wyd6hu74Yyfzhn0RuQ"
+                      }
+                    ],
+                    "tests": "",
+                    "docs": "",
+                    "auth": {
+                      "mode": "none"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "folder",
+              "name": "via script",
+              "root": {
+                "meta": {
+                  "name": "via script"
+                }
+              },
+              "items": [
+                {
+                  "type": "http",
+                  "name": "Basic Auth 200",
+                  "seq": 1,
+                  "request": {
+                    "url": "{{host}}/api/auth/basic/protected",
+                    "method": "POST",
+                    "headers": [],
+                    "params": [],
+                    "body": {
+                      "mode": "json",
+                      "json": "",
+                      "formUrlEncoded": [],
+                      "multipartForm": [],
+                      "file": []
+                    },
+                    "script": {
+                      "req": "const username = \"bruno\";\nconst password = \"della\";\n\nconst authString = `${username}:${password}`;\nconst encodedAuthString = require('btoa')(authString);\n\nreq.setHeader(\"Authorization\", `Basic ${encodedAuthString}`);"
+                    },
+                    "vars": {},
+                    "assertions": [
+                      {
+                        "name": "res.status",
+                        "value": "eq 200",
+                        "enabled": true,
+                        "uid": "5p6vUUMuLxbA7KnYnXrkT"
+                      },
+                      {
+                        "name": "res.body.message",
+                        "value": "Authentication successful",
+                        "enabled": true,
+                        "uid": "Tk43KT6Hyf3h8Jfeyk2XD"
+                      }
+                    ],
+                    "tests": "",
+                    "docs": "",
+                    "auth": {
+                      "mode": "none"
+                    }
+                  }
+                },
+                {
+                  "type": "http",
+                  "name": "Basic Auth 401",
+                  "seq": 2,
+                  "request": {
+                    "url": "{{host}}/api/auth/basic/protected",
+                    "method": "POST",
+                    "headers": [],
+                    "params": [],
+                    "body": {
+                      "mode": "json",
+                      "json": "",
+                      "formUrlEncoded": [],
+                      "multipartForm": [],
+                      "file": []
+                    },
+                    "script": {
+                      "req": "const username = \"bruno\";\nconst password = \"invalid\";\n\nconst authString = `${username}:${password}`;\nconst encodedAuthString = require('btoa')(authString);\n\nreq.setHeader(\"Authorization\", `Basic ${encodedAuthString}`);"
+                    },
+                    "vars": {},
+                    "assertions": [
+                      {
+                        "name": "res.status",
+                        "value": "401",
+                        "enabled": true,
+                        "uid": "dLnctBQFSISlaooCYzp5C"
+                      },
+                      {
+                        "name": "res.body",
+                        "value": "Unauthorized",
+                        "enabled": true,
+                        "uid": "iWPqym01ksxrDV1gfuhWv"
+                      }
+                    ],
+                    "tests": "",
+                    "docs": "",
+                    "auth": {
+                      "mode": "none"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "name": "bearer",
+          "root": {
+            "meta": {
+              "name": "bearer"
+            }
+          },
+          "items": [
+            {
+              "type": "folder",
+              "name": "via auth",
+              "root": {
+                "meta": {
+                  "name": "via auth"
+                }
+              },
+              "items": [
+                {
+                  "type": "http",
+                  "name": "Bearer Auth 200",
+                  "seq": 1,
+                  "request": {
+                    "url": "{{host}}/api/auth/bearer/protected",
+                    "method": "GET",
+                    "headers": [],
+                    "params": [],
+                    "body": {
+                      "mode": "none",
+                      "formUrlEncoded": [],
+                      "multipartForm": [],
+                      "file": []
+                    },
+                    "script": {
+                      "res": "bru.setEnvVar(\"foo\", \"bar\");"
+                    },
+                    "vars": {},
+                    "assertions": [
+                      {
+                        "name": "res.status",
+                        "value": "200",
+                        "enabled": true,
+                        "uid": "F01gjRjDDQefuLn2Vcyed"
+                      },
+                      {
+                        "name": "res.body.message",
+                        "value": "Authentication successful",
+                        "enabled": true,
+                        "uid": "Hmw3BpVyz9tDBEcdA88O0"
+                      }
+                    ],
+                    "tests": "",
+                    "docs": "",
+                    "auth": {
+                      "mode": "bearer",
+                      "bearer": {
+                        "token": "{{bearer_auth_token}}"
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "folder",
+              "name": "via headers",
+              "root": {
+                "meta": {
+                  "name": "via headers"
+                }
+              },
+              "items": [
+                {
+                  "type": "http",
+                  "name": "Bearer Auth 200",
+                  "seq": 1,
+                  "request": {
+                    "url": "{{host}}/api/auth/bearer/protected",
+                    "method": "GET",
+                    "headers": [
+                      {
+                        "name": "Authorization",
+                        "value": "Bearer your_secret_token",
+                        "enabled": true
+                      }
+                    ],
+                    "params": [],
+                    "body": {
+                      "mode": "json",
+                      "json": "",
+                      "formUrlEncoded": [],
+                      "multipartForm": [],
+                      "file": []
+                    },
+                    "script": {
+                      "res": "bru.setEnvVar(\"foo\", \"bar\");"
+                    },
+                    "vars": {
+                      "req": [
+                        {
+                          "name": "a-c",
+                          "value": "foo",
+                          "enabled": true,
+                          "local": false
+                        }
+                      ]
+                    },
+                    "assertions": [
+                      {
+                        "name": "res.status",
+                        "value": "200",
+                        "enabled": true,
+                        "uid": "VDQ7l9zN9WfS3lEGsJ0aw"
+                      },
+                      {
+                        "name": "res.body.message",
+                        "value": "Authentication successful",
+                        "enabled": true,
+                        "uid": "0n8UMinkhzOuRJCCABVz9"
+                      }
+                    ],
+                    "tests": "",
+                    "docs": "",
+                    "auth": {
+                      "mode": "none"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "name": "cookie",
+          "root": {
+            "meta": {
+              "name": "cookie"
+            }
+          },
+          "items": [
+            {
+              "type": "http",
+              "name": "Check",
+              "seq": 2,
+              "request": {
+                "url": "{{host}}/api/auth/cookie/protected",
+                "method": "GET",
+                "headers": [],
+                "params": [],
+                "body": {
+                  "mode": "none",
+                  "formUrlEncoded": [],
+                  "multipartForm": [],
+                  "file": []
+                },
+                "script": {},
+                "vars": {},
+                "assertions": [],
+                "tests": "",
+                "docs": "",
+                "auth": {
+                  "mode": "none"
+                }
+              }
+            },
+            {
+              "type": "http",
+              "name": "Login",
+              "seq": 1,
+              "request": {
+                "url": "{{host}}/api/auth/cookie/login",
+                "method": "POST",
+                "headers": [],
+                "params": [],
+                "body": {
+                  "mode": "none",
+                  "formUrlEncoded": [],
+                  "multipartForm": [],
+                  "file": []
+                },
+                "script": {},
+                "vars": {},
+                "assertions": [],
+                "tests": "",
+                "docs": "",
+                "auth": {
+                  "mode": "none"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "folder",
+          "name": "inherit auth",
+          "root": {
+            "meta": {
+              "name": "inherit auth"
+            }
+          },
+          "items": [
+            {
+              "type": "http",
+              "name": "inherit Bearer Auth 200",
+              "seq": 2,
+              "request": {
+                "url": "{{host}}/api/auth/bearer/protected",
+                "method": "GET",
+                "headers": [],
+                "params": [],
+                "body": {
+                  "mode": "none",
+                  "formUrlEncoded": [],
+                  "multipartForm": [],
+                  "file": []
+                },
+                "script": {
+                  "res": "bru.setEnvVar(\"foo\", \"bar\");"
+                },
+                "vars": {},
+                "assertions": [
+                  {
+                    "name": "res.status",
+                    "value": "200",
+                    "enabled": true,
+                    "uid": "G6vVLMAqfvpa4aBtQ3WSG"
+                  },
+                  {
+                    "name": "res.body.message",
+                    "value": "Authentication successful",
+                    "enabled": true,
+                    "uid": "QItzfaevVVrycFox5jTlS"
+                  }
+                ],
+                "tests": "",
+                "docs": "",
+                "auth": {
+                  "mode": "inherit"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "folder",
+      "name": "graphql",
+      "root": {
+        "meta": {
+          "name": "graphql"
+        }
+      },
+      "items": [
+        {
+          "type": "graphql",
+          "name": "spacex",
+          "seq": 1,
+          "request": {
+            "url": "https://spacex-production.up.railway.app/",
+            "method": "POST",
+            "headers": [],
+            "params": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{\n  company {\n    ceo\n  }\n}\n"
+              },
+              "formUrlEncoded": [],
+              "multipartForm": [],
+              "file": []
+            },
+            "script": {},
+            "vars": {},
+            "assertions": [
+              {
+                "name": "res.status",
+                "value": "eq 200",
+                "enabled": true,
+                "uid": "P99wa88sX4L4Zat94bHzz"
+              }
+            ],
+            "tests": "",
+            "docs": "",
+            "auth": {
+              "mode": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "http",
+      "name": "ping",
+      "seq": 1,
+      "request": {
+        "url": "{{host}}/ping",
+        "method": "GET",
+        "headers": [],
+        "params": [],
+        "body": {
+          "mode": "none",
+          "formUrlEncoded": [],
+          "multipartForm": [],
+          "file": []
+        },
+        "script": {},
+        "vars": {},
+        "assertions": [],
+        "tests": "",
+        "docs": "",
+        "auth": {
+          "mode": "none"
+        }
+      }
+    }
+  ],
+  "activeEnvironmentUid": "s4jJkWbb9017JXdVqOxLR",
+  "environments": [
+    {
+      "variables": [
+        {
+          "name": "host",
+          "value": "http://localhost:8080",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "bearer_auth_token",
+          "value": "your_secret_token",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "basic_auth_password",
+          "value": "della",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "client_id",
+          "value": "client_id_1",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "client_secret",
+          "value": "client_secret_1",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "auth_url",
+          "value": "http://localhost:8080/api/auth/oauth2/authorization_code/authorize",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "callback_url",
+          "value": "http://localhost:8080/api/auth/oauth2/authorization_code/callback",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "access_token_url",
+          "value": "http://localhost:8080/api/auth/oauth2/authorization_code/token",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "passwordCredentials_username",
+          "value": "foo",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "passwordCredentials_password",
+          "value": "bar",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "github_authorize_url",
+          "value": "https://github.com/login/oauth/authorize",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "github_access_token_url",
+          "value": "https://github.com/login/oauth/access_token",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "google_auth_url",
+          "value": "https://accounts.google.com/o/oauth2/auth",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "google_access_token_url",
+          "value": "https://accounts.google.com/o/oauth2/token",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "google_scope",
+          "value": "https://www.googleapis.com/auth/userinfo.email",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "github_client_secret",
+          "value": "",
+          "enabled": true,
+          "secret": true,
+          "type": "text"
+        },
+        {
+          "name": "github_client_id",
+          "value": "",
+          "enabled": true,
+          "secret": true,
+          "type": "text"
+        },
+        {
+          "name": "google_client_id",
+          "value": "",
+          "enabled": true,
+          "secret": true,
+          "type": "text"
+        },
+        {
+          "name": "google_client_secret",
+          "value": "",
+          "enabled": true,
+          "secret": true,
+          "type": "text"
+        },
+        {
+          "name": "github_authorization_code",
+          "value": "",
+          "enabled": true,
+          "secret": true,
+          "type": "text"
+        },
+        {
+          "name": "passwordCredentials_access_token",
+          "value": "",
+          "enabled": true,
+          "secret": true,
+          "type": "text"
+        },
+        {
+          "name": "client_credentials_access_token",
+          "value": "",
+          "enabled": true,
+          "secret": true,
+          "type": "text"
+        },
+        {
+          "name": "authorization_code_access_token",
+          "value": "",
+          "enabled": true,
+          "secret": true,
+          "type": "text"
+        },
+        {
+          "name": "github_access_token",
+          "value": "",
+          "enabled": true,
+          "secret": true,
+          "type": "text"
+        }
+      ],
+      "name": "Local"
+    },
+    {
+      "variables": [
+        {
+          "name": "host",
+          "value": "https://testbench-sanity.usebruno.com",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "bearer_auth_token",
+          "value": "your_secret_token",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "basic_auth_password",
+          "value": "della",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "env.var1",
+          "value": "envVar1",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "env-var2",
+          "value": "envVar2",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "bark",
+          "value": "{{process.env.PROC_ENV_VAR}}",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "foo",
+          "value": "bar",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "testSetEnvVar",
+          "value": "bruno-29653",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        },
+        {
+          "name": "echo-host",
+          "value": "https://echo.usebruno.com",
+          "enabled": true,
+          "secret": false,
+          "type": "text"
+        }
+      ],
+      "name": "Prod"
+    }
+  ],
+  "root": {
+    "request": {
+      "auth": {
+        "mode": "bearer",
+        "bearer": {
+          "token": "{{bearer_auth_token}}"
+        }
+      },
+      "headers": [
+        {
+          "name": "check",
+          "value": "again",
+          "enabled": true,
+          "uid": "wbTRFykhPHZwnzVUTd1gr"
+        },
+        {
+          "name": "token",
+          "value": "{{collection_pre_var_token}}",
+          "enabled": true,
+          "uid": "YGZ16VXf9NusINngKeXqn"
+        }
+      ],
+      "vars": {
+        "req": [
+          {
+            "name": "collection_pre_var",
+            "value": "collection_pre_var_value",
+            "enabled": true,
+            "local": false,
+            "uid": "HI7DgTPA1gBLB6lIl1t3O"
+          },
+          {
+            "name": "collection_pre_var_token",
+            "value": "{{request_pre_var_token}}",
+            "enabled": true,
+            "local": false,
+            "uid": "FoDj77i1KoZ6Koq9oavPy"
+          }
+        ]
+      }
+    },
+    "docs": "# bruno-testbench 🐶\n\nThis is a test collection that I am using to test various functionalities around bruno"
+  },
+  "brunoConfig": {
+    "version": "1",
+    "name": "bruno-testbench",
+    "type": "collection",
+    "proxy": {
+      "enabled": false,
+      "protocol": "http",
+      "hostname": "{{proxyHostname}}",
+      "port": 4000,
+      "auth": {
+        "enabled": false,
+        "username": "anoop"
+      },
+      "bypassProxy": ""
+    },
+    "scripts": {
+      "moduleWhitelist": [
+        "crypto",
+        "buffer",
+        "form-data"
+      ]
+    },
+    "clientCertificates": {
+      "enabled": true,
+      "certs": []
+    },
+    "presets": {
+      "requestType": "http",
+      "requestUrl": "http://localhost:6000"
+    },
+    "ignore": [
+      "node_modules",
+      ".git"
+    ],
+    "size": 0.026633262634277344,
+    "filesCount": 96
+  }
+}

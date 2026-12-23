@@ -1,6 +1,8 @@
 use iced::Task;
 
-use crate::message::{CaptureMsg, GrpcMsg, LayoutMsg, LiveMsg, Message, MqttEdit, SocketIoEdit};
+use crate::message::{
+    CaptureMsg, GraphqlMsg, GrpcMsg, LayoutMsg, LiveMsg, Message, MqttEdit, SocketIoEdit,
+};
 
 use super::AppState;
 
@@ -15,6 +17,7 @@ mod examples;
 mod find;
 pub(crate) mod flows;
 mod git;
+pub(crate) mod graphql;
 mod grpc;
 mod import;
 use import::export_requests;
@@ -50,6 +53,7 @@ pub(crate) fn update(state: &mut AppState, message: Message) -> Task<Message> {
     let log_before = message_log::shown(state);
     let may_change_flow = !only_moves_or_runs(&message);
     let task = dispatch(state, message);
+    let task = Task::batch([task, graphql::follow(state, dirty)]);
     mocks::follow_collections(state);
     if may_change_flow {
         flows::follow(state);
@@ -131,6 +135,12 @@ pub(crate) fn marks_session_dirty(message: &Message) -> bool {
     }
     if let Message::Flows(_) = message {
         return false;
+    }
+    if let Message::Graphql(msg) = message {
+        return matches!(
+            msg,
+            GraphqlMsg::FieldInserted { .. } | GraphqlMsg::SuggestionChosen(_)
+        );
     }
     if let Message::Capture(msg) = message {
         return matches!(
@@ -256,6 +266,7 @@ fn dispatch(state: &mut AppState, message: Message) -> Task<Message> {
         Message::Log(msg) => message_log::handle(state, msg),
         Message::Live(msg) => live::handle(state, msg),
         Message::Grpc(msg) => grpc::handle(state, msg),
+        Message::Graphql(msg) => graphql::handle(state, msg),
         Message::Palette(msg) => palette::handle(state, msg),
         Message::SaveDialog(msg) => save_dialog::handle(state, msg),
         Message::Git(msg) => git::handle(state, msg),

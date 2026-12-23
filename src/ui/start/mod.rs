@@ -47,7 +47,7 @@ pub(crate) fn view<'a>(t: &'a Tokens, url_field: Element<'a, Message>) -> Elemen
             t,
             icons::file_input(),
             "Import a collection",
-            "From Postman, OpenAPI or a Loom export",
+            "From Postman, Insomnia, Bruno or OpenAPI",
             None,
             Message::Import(ImportMsg::ImportCollectionFile),
         ),

@@ -1,7 +1,9 @@
 use std::rc::Rc;
 
-use iced::{Color, Rectangle};
+use iced::widget::canvas;
+use iced::{Color, Point, Rectangle, Size};
 
+use super::wrapping::VisualLine;
 use super::{CodeEditor, measure_char_width};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -11,9 +13,49 @@ pub struct Decoration {
     pub color: Color,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Mark {
+    pub line: usize,
+    pub start_col: usize,
+    pub end_col: usize,
+    pub color: Color,
+}
+
+const MARK_HEIGHT: f32 = 2.0;
+
 pub type Decorator = Rc<dyn Fn(&str) -> Vec<Decoration>>;
 
 impl CodeEditor {
+    pub fn set_marks(&mut self, marks: Vec<Mark>) {
+        if self.marks != marks {
+            self.marks = marks;
+            self.content_cache.clear();
+        }
+    }
+
+    pub fn marks(&self) -> &[Mark] {
+        &self.marks
+    }
+
+    pub(super) fn draw_marks(&self, frame: &mut canvas::Frame, visual: &VisualLine, y: f32) {
+        let text = self.buffer.line(visual.logical_line);
+        for mark in self.marks.iter().filter(|mark| mark.line == visual.logical_line) {
+            let start = mark.start_col.max(visual.start_col);
+            let end = mark.end_col.min(visual.end_col);
+            if start > end || (start == end && mark.start_col != mark.end_col) {
+                continue;
+            }
+            let x = self.text_start_x() - self.horizontal_scroll_offset
+                + self.columns_width(text, visual.start_col, start);
+            let width = self.columns_width(text, start, end).max(self.char_width());
+            frame.fill_rectangle(
+                Point::new(x, y + self.line_height - MARK_HEIGHT),
+                Size::new(width, MARK_HEIGHT),
+                mark.color,
+            );
+        }
+    }
+
     pub fn set_decorator(&self, decorator: Option<Decorator>, revision: u64) {
         let had_decorator = self.decorator.borrow().is_some();
         if self.decoration_revision.get() == revision && had_decorator == decorator.is_some() {
@@ -126,5 +168,25 @@ mod tests {
         let third: Decorator = Rc::new(|_| Vec::new());
         editor.set_decorator(Some(third.clone()), 8);
         assert!(Rc::ptr_eq(editor.decorator.borrow().as_ref().unwrap(), &third));
+    }
+
+    #[test]
+    fn replacing_a_range_is_one_step_to_undo() {
+        let mut editor = CodeEditor::new("query {\n  us\n}", "txt");
+        let _ = editor.replace_range((1, 2), (1, 4), "users {\n    id\n  }");
+        assert_eq!(editor.content(), "query {\n  users {\n    id\n  }\n}");
+        assert_eq!(editor.cursor_position(), (3, 3));
+        let _ = editor.update(&crate::Message::Undo);
+        assert_eq!(editor.content(), "query {\n  us\n}");
+    }
+
+    #[test]
+    fn marks_are_kept_until_others_replace_them() {
+        let mut editor = editor();
+        let mark = Mark { line: 0, start_col: 1, end_col: 3, color: Color::BLACK };
+        editor.set_marks(vec![mark]);
+        assert_eq!(editor.marks(), [mark]);
+        editor.set_marks(Vec::new());
+        assert!(editor.marks().is_empty());
     }
 }

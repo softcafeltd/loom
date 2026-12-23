@@ -111,6 +111,7 @@ pub fn import(text: &str, options: HarOptions) -> Result<ImportOutcome, String> 
             groups: Vec::new(),
             flows: Vec::new(),
         }],
+        environments: Vec::new(),
         warnings,
         spec: None,
     })

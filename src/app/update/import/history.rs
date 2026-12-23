@@ -144,7 +144,7 @@ mod tests {
             },
         );
         let held = state.pending_export.as_ref().expect("the export is held");
-        assert_eq!(held.names, ["pin"]);
+        assert_eq!(held.secrets, ["pin"]);
         assert!(held.file_name.ends_with(".har"));
     }
 

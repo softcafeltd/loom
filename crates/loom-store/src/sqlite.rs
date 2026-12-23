@@ -9,8 +9,8 @@ use serde::de::DeserializeOwned;
 
 use crate::error::{DbError, atomically};
 use crate::{
-    api_specs, baselines, collections, environments, flows, globals, groups, history, load_runs,
-    mocks, proxy_rules, requests, runs, schema, session,
+    api_specs, baselines, collections, environments, flows, globals, graphql_schemas, groups,
+    history, load_runs, mocks, proxy_rules, requests, runs, schema, session,
 };
 
 /// The SQLite database that holds a workspace, its history and the session.
@@ -107,6 +107,11 @@ fn apply(conn: &Connection, change: &Change) -> Result<(), DbError> {
         Change::DeleteMock { id } => mocks::delete(conn, id),
         Change::PutApiSpec(spec) => api_specs::put(conn, spec),
         Change::DeleteApiSpec { id } => api_specs::delete(conn, id),
+        Change::PutGraphqlSchema(schema) => graphql_schemas::put(conn, schema),
+        Change::DeleteGraphqlSchema {
+            collection_id,
+            endpoint,
+        } => graphql_schemas::delete(conn, collection_id.as_deref(), endpoint),
         Change::PutBaselines(baselines) => baselines::put(conn, baselines),
         Change::PutRun(run) => runs::put(conn, run),
         Change::DeleteRun { id } => runs::delete(conn, id),

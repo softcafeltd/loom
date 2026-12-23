@@ -9,7 +9,7 @@
 | `loom-cli load <SOURCE>` | Runs a load test |
 | `loom-cli mock <SOURCE>` | Answers calls on 127.0.0.1 with saved examples, until Ctrl-C |
 
-`SOURCE` is a Loom or Postman collection file, or the name or id of a collection saved in the app. `loom-cli --help` lists every option.
+`SOURCE` is a collection file, the folder of a Bruno collection, or the name or id of a collection saved in the app. Files can come from Loom, Postman, Insomnia, Bruno and every other format the app imports. `--env` takes an environment from the file or folder first, and looks in the saved ones only when there is none of that name. `loom-cli --help` lists every option.
 
 Build it with `cargo build --release -p loom-cli`.
 

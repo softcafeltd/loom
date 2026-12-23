@@ -1,19 +1,28 @@
-//! Collection files in, collection files out: Postman, OpenAPI/Swagger,
-//! HTTPie exports and Loom's own format, plus pasted HTTPie commands.
+//! Collection files in, collection files out: Postman, Insomnia, Bruno,
+//! OpenAPI/Swagger, HTTPie exports and Loom's own format, plus pasted HTTPie
+//! commands.
 
+pub mod bruno;
+mod fields;
 pub mod httpie;
 pub mod httpie_export;
+pub mod insomnia;
+mod notes;
 pub mod postman;
 pub mod postman_environment;
 mod registry;
+mod scopes;
 pub mod swagger;
+mod tree;
 mod yaml;
 
 pub use registry::{Confidence, FormatRegistry, Importer};
 
 use std::borrow::Cow;
+use std::path::Path;
 
 use loom_core::domain::collection::{Collection, SavedRequest};
+use loom_core::domain::environment::AppEnvironment;
 use loom_core::domain::group::{ImportedCollection, ImportedGroup};
 use loom_core::flow::Flow;
 use loom_core::secrets::strip_collection_secrets;
@@ -24,6 +33,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default)]
 pub struct ImportOutcome {
     pub collections: Vec<ImportedCollection>,
+    pub environments: Vec<AppEnvironment>,
     pub warnings: Vec<String>,
     /// The API spec the collection was made from, to check responses with.
     pub spec: Option<ImportedSpec>,
@@ -145,6 +155,18 @@ pub fn native_import(json: &str) -> Result<Vec<ImportedCollection>, String> {
 /// A collection file in any supported format: see [`FormatRegistry::import`].
 pub fn import_collection(text: &str) -> Result<ImportOutcome, String> {
     FormatRegistry::standard().import(text)
+}
+
+/// The folder of the Bruno collection `path` stands for: a folder with a
+/// `bruno.json`, or that file itself.
+pub fn bruno_folder(path: &Path) -> Option<&Path> {
+    if path.is_dir() {
+        return path.join("bruno.json").is_file().then_some(path);
+    }
+    path.file_name()
+        .is_some_and(|name| name == "bruno.json")
+        .then(|| path.parent())
+        .flatten()
 }
 
 /// [`import_collection`] without its warnings, which go to stderr instead.

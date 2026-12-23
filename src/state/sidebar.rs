@@ -186,6 +186,13 @@ pub(crate) enum Clash {
     SharesIds,
 }
 
+/// What an import has added so far.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Added {
+    pub requests: usize,
+    pub environments: usize,
+}
+
 /// An imported collection waiting for its clash to be resolved, and the
 /// ones imported with it, still to be added after it.
 #[derive(Debug, Clone)]
@@ -193,9 +200,9 @@ pub(crate) struct ImportClash {
     pub collection: ImportedCollection,
     pub clash: Clash,
     pub queued: Vec<ImportedCollection>,
-    /// Requests the batch has added so far, and its import warnings, for
-    /// the summary once the last collection is in.
-    pub imported: usize,
+    /// What the batch has added so far, and its import warnings, for the
+    /// summary once the last collection is in.
+    pub imported: Added,
     pub warnings: Vec<String>,
     /// The API spec `collection` came from.
     pub spec: Option<ImportedSpec>,

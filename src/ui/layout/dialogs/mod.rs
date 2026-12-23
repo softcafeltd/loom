@@ -3,6 +3,7 @@
 
 use iced::widget::{Space, Text, column, container, pick_list, row, text};
 use iced::{Alignment, Background, Border, Element, Length, Padding};
+use loom_formats::import::swagger::Syntax;
 
 use crate::app::AppState;
 use crate::message::{ClashChoice, GitMsg, ImportMsg, Message, RequestMsg, SidebarMsg};
@@ -201,7 +202,23 @@ pub(super) fn export_dialog(state: &AppState) -> Element<'_, Message> {
             "Loom JSON",
             "Lossless; imports back into Loom",
             None,
-            Message::Import(ImportMsg::ExportCollectionJson(id)),
+            Message::Import(ImportMsg::ExportCollectionJson(id.clone())),
+        ),
+        option(
+            t,
+            icons::file_input(),
+            "OpenAPI 3, YAML",
+            "Describes the API to other tools; never holds secrets",
+            None,
+            Message::Import(ImportMsg::ExportOpenApi(id.clone(), Syntax::Yaml)),
+        ),
+        option(
+            t,
+            icons::file_input(),
+            "OpenAPI 3, JSON",
+            "The same description as JSON",
+            None,
+            Message::Import(ImportMsg::ExportOpenApi(id, Syntax::Json)),
         ),
         Space::new().height(SPACE_XL),
         crate::ui::settings::setting_row(
@@ -571,7 +588,7 @@ pub(super) fn import_dialog(state: &AppState) -> Element<'_, Message> {
                 t,
                 icons::file_input(),
                 "Import a collection…",
-                "Postman, OpenAPI, HTTPie, a browser's HAR file or a Loom export",
+                "Postman, Insomnia, Bruno, OpenAPI, HTTPie, HAR or a Loom export",
                 None,
                 Message::Import(ImportMsg::ImportCollectionFile),
             ),

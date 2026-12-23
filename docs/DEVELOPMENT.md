@@ -22,7 +22,8 @@ The app is in `src/`. Everything below the user interface is in `crates/`, and n
 | Crate | What it owns |
 |---|---|
 | `loom-core` | Domain model, ports (`HttpTransport`, `ScriptHost`, storage), variables, checks, flows, the run engine. No I/O. |
-| `loom-formats` | cURL, Postman, OpenAPI, HAR and HTTPie import, exports, code generation, reports. |
+| `loom-formats` | cURL, Postman, Insomnia, Bruno, OpenAPI, HAR and HTTPie import, exports, code generation, reports. |
+| `loom-graphql` | GraphQL schemas from introspection or SDL, completion at the cursor, validation. |
 | `loom-http` | HTTP transport on reqwest and rustls, cookies, Digest and AWS signing, WebSocket, Socket.IO, MQTT, gRPC. |
 | `loom-js` | `JsHost`, the script engine on boa, and the `pm` API in `prelude.js`. |
 | `loom-load` | Load test engine. |
@@ -59,6 +60,12 @@ One `AppState`, one `Message` enum, one `update` function that hands each messag
 5. The transport sends the request. Test scripts run on the response, and the request is added to history.
 
 Collection runs, flows and load tests use the same `Runner` from `loom-core`, in the app and in `loom-cli`.
+
+### GraphQL schemas
+
+A schema is fetched only when the user asks. The fetch takes the same way as a request: pre-request scripts, auth, the question for a protected environment, the check for leaking secrets, proxy and certificates. It has its own job slot, so the tab keeps its response. Schemas are kept in the `graphql_schemas` table by collection and endpoint. The endpoint is stored as typed, with variable names and without its query or sign-in.
+
+`loom-graphql` reads queries that contain `{{variables}}`, and never fails on an unfinished one. The editor widget draws the marks under mistakes (`CodeEditor::set_marks`). The suggestion list is ours (`src/ui/widgets/suggestion_host.rs`), and is an overlay of the app.
 
 ### Storage
 

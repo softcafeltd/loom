@@ -7,6 +7,7 @@
 
 mod fuzz_support;
 
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use fuzz_support::{Rng, assert_linear, cases, fuzz, long_run, size};
@@ -20,8 +21,8 @@ use loom_core::domain::request::{
 use loom_core::secrets::strip_collection_secrets;
 use loom_formats::har::{self, HarOptions};
 use loom_formats::import::{
-    ExportOptions, FormatRegistry, httpie_export, import_collection, native_export,
-    native_export_all, native_import, postman, swagger,
+    ExportOptions, FormatRegistry, ImportOutcome, bruno, httpie_export, import_collection,
+    insomnia, native_export, native_export_all, native_import, postman, swagger,
 };
 use serde_json::{Map, Value, json};
 
@@ -408,6 +409,135 @@ fn openapi_spec(rng: &mut Rng) -> Value {
     object(fields, rng)
 }
 
+fn named_rows(rng: &mut Rng) -> Value {
+    list(rng, 3, |rng| {
+        let fields = vec![
+            ("name", text(rng)),
+            ("value", text(rng)),
+            ("enabled", w(Value::Bool(rng.chance(70)), rng)),
+            ("disabled", w(Value::Bool(rng.chance(30)), rng)),
+            ("secret", w(Value::Bool(rng.chance(30)), rng)),
+            ("type", text(rng)),
+            ("fileName", text(rng)),
+        ];
+        object(fields, rng)
+    })
+}
+
+fn insomnia_resource(rng: &mut Rng, index: usize) -> Value {
+    let id = |n: usize| json!(format!("id{n}"));
+    let kind = *rng.pick(&[
+        "workspace",
+        "request_group",
+        "request",
+        "websocket_request",
+        "grpc_request",
+        "environment",
+    ]);
+    let auth = *rng.pick(&["bearer", "basic", "apikey", "oauth2", "digest", "iam", "x"]);
+    let mime = *rng.pick(&[
+        "application/graphql",
+        "multipart/form-data",
+        "application/octet-stream",
+        "application/json",
+        "",
+    ]);
+    let fields = vec![
+        ("_id", id(index)),
+        ("_type", json!(kind)),
+        ("parentId", id(rng.below(index + 2))),
+        ("name", text(rng)),
+        ("url", text(rng)),
+        ("method", text(rng)),
+        ("metaSortKey", number(rng)),
+        ("headers", named_rows(rng)),
+        ("parameters", named_rows(rng)),
+        (
+            "body",
+            json!({ "mimeType": mime, "text": text(rng), "params": named_rows(rng) }),
+        ),
+        (
+            "authentication",
+            json!({ "type": auth, "grantType": text(rng), "token": text(rng) }),
+        ),
+        (
+            "data",
+            json!({ "a": text(rng), "b": { "c": text(rng) }, "d": junk(rng, 2) }),
+        ),
+        ("environment", junk(rng, 1)),
+    ];
+    object(fields, rng)
+}
+
+fn insomnia_export(rng: &mut Rng) -> Value {
+    let count = rng.below(12);
+    let resources: Vec<Value> = (0..count).map(|i| insomnia_resource(rng, i)).collect();
+    if rng.chance(60) {
+        return json!({ "_type": "export", "__export_format": 4, "resources": resources });
+    }
+    json!({
+        "type": "collection.insomnia.rest/5.0",
+        "name": text(rng),
+        "collection": resources,
+        "environments": { "data": junk(rng, 3), "subEnvironments": resources },
+    })
+}
+
+fn bruno_item(rng: &mut Rng, depth: usize) -> Value {
+    let auth = *rng.pick(&[
+        "bearer", "basic", "apikey", "oauth2", "awsv4", "inherit", "x",
+    ]);
+    let body = *rng.pick(&["json", "graphql", "multipartForm", "file", "formUrlEncoded"]);
+    let kind = *rng.pick(&["http", "graphql-request", "folder", "folder", "ws", "x"]);
+    let request = vec![
+        ("url", text(rng)),
+        ("method", text(rng)),
+        ("params", named_rows(rng)),
+        ("headers", named_rows(rng)),
+        ("assertions", named_rows(rng)),
+        ("tests", text(rng)),
+        (
+            "vars",
+            json!({ "req": named_rows(rng), "res": named_rows(rng) }),
+        ),
+        (
+            "auth",
+            json!({ "mode": auth, auth: { "token": text(rng), "grantType": text(rng) } }),
+        ),
+        ("body", json!({ "mode": body, body: named_rows(rng) })),
+    ];
+    let request = object(request, rng);
+    let items = if depth == 0 {
+        Value::Null
+    } else {
+        list(rng, 3, |rng| bruno_item(rng, depth - 1))
+    };
+    let fields = vec![
+        ("type", json!(kind)),
+        ("name", text(rng)),
+        ("seq", number(rng)),
+        ("request", request.clone()),
+        ("root", json!({ "request": request })),
+        ("items", items),
+    ];
+    object(fields, rng)
+}
+
+fn bruno_export(rng: &mut Rng) -> Value {
+    let environments = list(
+        rng,
+        2,
+        |rng| json!({ "name": text(rng), "variables": named_rows(rng) }),
+    );
+    json!({
+        "name": text(rng),
+        "items": list(rng, 4, |rng| bruno_item(rng, 3)),
+        "root": bruno_item(rng, 0),
+        "environments": environments,
+        "brunoConfig": {},
+    })
+}
+
 fn httpie_export_file(rng: &mut Rng) -> Value {
     let fields = vec![
         ("name", text(rng)),
@@ -482,8 +612,10 @@ fn fixture(name: &str) -> String {
 }
 
 const FIXTURES: &[&str] = &[
+    "bruno/export-testbench.json",
     "chrome.har",
     "firefox.har",
+    "insomnia/v4-petstore.json",
     "openapi-generator-sample.json",
     "petstore-oas3.json",
     "petstore-swagger2.json",
@@ -569,10 +701,21 @@ fn har_shaped_values_never_panic_and_their_requests_export_again() {
 // ── No panics ────────────────────────────────────────────────────────────────
 
 /// Every entry point a dropped file can reach. Errors must say something.
+fn bru_file(text: &str) -> Result<ImportOutcome, String> {
+    let named = |name: &str, text: &str| (name.to_owned(), text.to_owned());
+    bruno::import_files(&BTreeMap::from([
+        named("bruno.json", r#"{"name": "B"}"#),
+        named("collection.bru", text),
+        named("environments/Local.bru", text),
+        named("a/folder.bru", text),
+        named("a/request.bru", text),
+    ]))
+}
+
 fn import_everything(text: &str) {
     let registry = FormatRegistry::standard();
     let ranked = registry.ranked(text);
-    assert_eq!(ranked.len(), 5, "every importer is ranked");
+    assert_eq!(ranked.len(), 7, "every importer is ranked");
     let check = |what: &str, result: Result<(), String>| {
         if let Err(message) = result {
             assert!(
@@ -587,6 +730,9 @@ fn import_everything(text: &str) {
     check("httpie export", httpie_export::import(text).map(drop));
     check("native", native_import(text).map(drop));
     check("har", har::import(text, EVERY_ENTRY).map(drop));
+    check("insomnia", insomnia::import(text).map(drop));
+    check("bruno", bruno::import(text).map(drop));
+    check("bruno folder", bru_file(text).map(drop));
 }
 
 fn as_text(rng: &mut Rng, value: &Value) -> String {
@@ -630,6 +776,32 @@ fn openapi_shaped_values_never_panic() {
         cases(500),
         |rng| {
             let value = openapi_spec(rng);
+            as_text(rng, &value)
+        },
+        import_everything,
+    );
+}
+
+#[test]
+fn insomnia_shaped_values_never_panic() {
+    fuzz(
+        0x1_0010,
+        cases(400),
+        |rng| {
+            let value = insomnia_export(rng);
+            as_text(rng, &value)
+        },
+        import_everything,
+    );
+}
+
+#[test]
+fn bruno_shaped_values_never_panic() {
+    fuzz(
+        0x1_0011,
+        cases(400),
+        |rng| {
+            let value = bruno_export(rng);
             as_text(rng, &value)
         },
         import_everything,
@@ -682,7 +854,17 @@ fn mutated_fixtures_never_panic() {
 
 #[test]
 fn mutated_fixture_text_never_panics() {
-    let texts: Vec<String> = FIXTURES.iter().map(|name| fixture(name)).collect();
+    const WRITTEN: [&str; 4] = [
+        "insomnia/v5-simple.yaml",
+        "bruno/folder/every block.bru",
+        "bruno/folder/collection.bru",
+        "bruno/folder/environments/Local.bru",
+    ];
+    let texts: Vec<String> = FIXTURES
+        .iter()
+        .chain(&WRITTEN)
+        .map(|name| fixture(name))
+        .collect();
     fuzz(
         0x1_0006,
         cases(300),
@@ -1242,6 +1424,38 @@ fn exports_leave_credentials_out_unless_asked() {
             export(&reference, WITH_SECRETS),
             "{format}: a reference is not a secret"
         );
+    }
+}
+
+#[test]
+fn an_openapi_export_holds_no_credentials_and_imports_back() {
+    use swagger::{Syntax, export};
+    let mut rng = Rng::new(0x1_0013);
+    for round in 0..cases(300) {
+        let mut collection = random_collection(&mut rng);
+        set_credentials(&mut collection, "s3cr3t-marker");
+        let syntax = if round % 2 == 0 {
+            Syntax::Json
+        } else {
+            Syntax::Yaml
+        };
+        let file = export(&collection, syntax).expect("any collection exports");
+        assert!(!file.text.contains("s3cr3t-marker"), "{}", file.text);
+        let back = swagger::import(&file.text).unwrap_or_else(|e| panic!("{e}\n{}", file.text));
+        let written = back.collections[0].all_requests();
+        let original = all_requests(&collection);
+        let left_out = original.len() - written.len();
+        assert_eq!(
+            left_out > 0,
+            file.lost.iter().any(|l| l.contains("left out"))
+        );
+        for request in written {
+            assert!(
+                original.iter().any(|r| r.method == request.method),
+                "{:?}",
+                request.method
+            );
+        }
     }
 }
 

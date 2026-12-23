@@ -528,6 +528,62 @@ fn nothing_to_run_is_a_usage_error() {
 }
 
 #[test]
+fn a_bruno_folder_runs_with_an_environment_of_its_own() {
+    let dir = TempDir::new("cli-bruno");
+    let (base, server) = serve();
+    std::fs::create_dir(dir.path().join("environments")).unwrap();
+    for (name, content) in [
+        (
+            "bruno.json",
+            r#"{"version":"1","name":"Shop","type":"collection"}"#.to_owned(),
+        ),
+        (
+            "ping.bru",
+            "meta {\n  name: Ping\n  type: http\n  seq: 1\n}\n\nget {\n  url: {{host}}/ping\n  body: none\n  auth: none\n}\n"
+                .to_owned(),
+        ),
+        (
+            "environments/Local.bru",
+            format!("vars {{\n  host: {base}\n}}\n"),
+        ),
+    ] {
+        std::fs::write(dir.path().join(name), content).unwrap();
+    }
+
+    for source in [dir.path().to_path_buf(), dir.path().join("bruno.json")] {
+        let output = cli(&["run", &source.to_string_lossy(), "--env", "Local"]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert!(stdout(&output).contains("GET Ping"));
+        assert!(heads(&server)[0].starts_with("GET /ping "));
+    }
+}
+
+#[test]
+fn an_insomnia_export_runs_with_an_environment_of_its_own() {
+    let dir = TempDir::new("cli-insomnia");
+    let (base, server) = serve();
+    let file = dir.path().join("insomnia.json");
+    let export = serde_json::json!({
+        "_type": "export",
+        "__export_format": 4,
+        "resources": [
+            {"_id": "wrk_1", "_type": "workspace", "name": "Shop", "parentId": null},
+            {"_id": "env_1", "_type": "environment", "name": "Base Environment",
+             "parentId": "wrk_1", "data": {}},
+            {"_id": "env_2", "_type": "environment", "name": "Local",
+             "parentId": "env_1", "data": {"host": base}},
+            {"_id": "req_1", "_type": "request", "name": "Ping", "parentId": "wrk_1",
+             "method": "GET", "url": "{{ _.host }}/ping"},
+        ],
+    });
+    std::fs::write(&file, export.to_string()).unwrap();
+
+    let output = cli(&["run", &file.to_string_lossy(), "--env", "Local"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(heads(&server)[0].starts_with("GET /ping "));
+}
+
+#[test]
 fn a_postman_collection_runs_too() {
     let dir = TempDir::new("cli-postman");
     let file = dir.path().join("postman.json");

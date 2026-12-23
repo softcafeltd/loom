@@ -7,9 +7,7 @@ use crate::{
     domain::request::{BodyType, FormField, FormFieldType},
     message::{Message, RequestMsg},
     state::tabs::RequestTabState,
-    state::var_card::{
-        body_field, form_key_field, form_value_field, graphql_query_field, graphql_variables_field,
-    },
+    state::var_card::{body_field, form_key_field, form_value_field},
     ui::{icons, request::var_card::Vars, theme::Palette, widgets::var_hover::Overdraw},
 };
 
@@ -41,39 +39,7 @@ pub(crate) fn view<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a,
         BodyType::UrlEncoded => form_data_view(tab, vars, false),
         BodyType::Binary => binary_view(tab),
 
-        BodyType::GraphQL => {
-            // Postman's layout: query on top, variables underneath. Both panes
-            // are code editors, so both keep their own undo history and the
-            // shared gutter/theme look.
-            let query: Element<Message> = vars.wrap_editor(
-                tab.body_editor
-                    .view()
-                    .map(|m| Message::Request(RequestMsg::BodyEdited(m))),
-                graphql_query_field(),
-                &tab.body_editor,
-            );
-            let variables: Element<Message> = vars.wrap_editor(
-                tab.graphql_variables_editor
-                    .view()
-                    .map(|m| Message::Request(RequestMsg::GraphQLVariablesEdited(m))),
-                graphql_variables_field(),
-                &tab.graphql_variables_editor,
-            );
-
-            column![
-                pane_label("Query"),
-                container(query)
-                    .height(Length::FillPortion(3))
-                    .width(Length::Fill),
-                pane_label("Variables"),
-                container(variables)
-                    .height(Length::FillPortion(2))
-                    .width(Length::Fill),
-            ]
-            .spacing(0)
-            .height(Length::Fill)
-            .into()
-        }
+        BodyType::GraphQL => super::graphql::view(tab, vars),
     }
 }
 
@@ -201,23 +167,6 @@ fn field_index(tab: &RequestTabState, field: &FormField) -> usize {
         .iter()
         .position(|f| f.id == field.id)
         .unwrap_or(usize::MAX)
-}
-
-/// Section header above a split pane (GraphQL's Query / Variables).
-fn pane_label(label: &'static str) -> Element<'static, Message> {
-    container(text(label).size(10).color(Palette::text_muted()))
-        .style(|_| iced::widget::container::Style {
-            background: Some(Background::Color(Palette::background())),
-            ..Default::default()
-        })
-        .padding(iced::Padding {
-            top: 3.0,
-            right: 8.0,
-            bottom: 3.0,
-            left: 8.0,
-        })
-        .width(Length::Fill)
-        .into()
 }
 
 fn var_cell<'a>(

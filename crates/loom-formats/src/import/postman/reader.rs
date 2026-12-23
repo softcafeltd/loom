@@ -24,6 +24,7 @@ pub fn import(json: &str) -> Result<ImportOutcome, String> {
     let (collection, warnings) = convert(file);
     Ok(ImportOutcome {
         collections: vec![collection],
+        environments: Vec::new(),
         warnings,
         spec: None,
     })

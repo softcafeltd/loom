@@ -1,6 +1,6 @@
 [package]
 name = "loom-formats"
-description = "Loom's import and export formats: cURL, HTTPie, Postman, OpenAPI and native"
+description = "Loom's import and export formats: cURL, HTTPie, Postman, Insomnia, Bruno, OpenAPI and native"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

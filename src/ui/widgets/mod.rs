@@ -8,6 +8,7 @@ pub(crate) mod overlay;
 pub(crate) mod panel_splitter;
 pub(crate) mod resize_frame;
 pub(crate) mod sidebar_splitter;
+pub(crate) mod suggestion_host;
 pub(crate) mod toast_timer;
 pub(crate) mod typing_scope;
 pub(crate) mod var_hover;

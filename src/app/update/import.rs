@@ -8,11 +8,13 @@ pub(in crate::app::update) use captures::write as write_captures;
 use std::fmt::Write as _;
 
 use iced::Task;
+use loom_formats::import::swagger::Syntax;
 
 use crate::app::AppState;
 use crate::message::{AppMsg, ImportMsg, Message};
-use crate::services::import::{ImportOutcome, ImportedSpec};
-use crate::state::export::HarExport;
+use crate::services::import::{ImportOutcome, ImportedSpec, bruno, bruno_folder};
+use crate::state::export::{HarExport, PendingExport};
+use crate::state::sidebar::Added;
 
 #[expect(
     clippy::too_many_lines,
@@ -40,6 +42,7 @@ pub(super) fn handle(state: &mut AppState, msg: ImportMsg) -> Task<Message> {
         }
         ImportMsg::ExportCollectionJson(col_id) => export_collection(state, &col_id, Format::Loom),
         ImportMsg::ExportCollection(col_id) => export_collection(state, &col_id, Format::Postman),
+        ImportMsg::ExportOpenApi(col_id, syntax) => export_openapi(state, &col_id, syntax),
         ImportMsg::ExportAllCollections => export_all_collections(state),
         ImportMsg::AttachSpec(collection_id) => {
             state.sidebar.context_menu = None;
@@ -52,7 +55,7 @@ pub(super) fn handle(state: &mut AppState, msg: ImportMsg) -> Task<Message> {
         } => spec_picked(state, &collection_id, &name, source),
         ImportMsg::DetachSpec(collection_id) => detach_spec(state, &collection_id),
         ImportMsg::CollectionsImported(outcome) => {
-            clash::add(state, outcome, 0);
+            clash::add(state, outcome, Added::default());
             Task::none()
         }
         ImportMsg::EnvironmentImported(imported) => {
@@ -109,7 +112,7 @@ pub(super) fn handle(state: &mut AppState, msg: ImportMsg) -> Task<Message> {
             include_secrets,
         } => history::save(state, entries, include_secrets),
         ImportMsg::HeldExportConfirmed => match state.pending_export.take() {
-            Some(held) => save_text(held.file_name, held.title, held.json),
+            Some(held) => save_text(held.file_name, held.title, held.text),
             None => Task::none(),
         },
         ImportMsg::HeldExportCancelled => {
@@ -273,6 +276,63 @@ fn save_without_secrets(
     title: &'static str,
     json: String,
 ) -> Task<Message> {
+    let secrets = known_secrets(state, exported).names_in(&json);
+    save_or_ask(
+        state,
+        PendingExport {
+            file_name,
+            title,
+            text: json,
+            secrets,
+            lost: Vec::new(),
+        },
+    )
+}
+
+/// Saves `export`, after a question when it holds secrets or leaves
+/// something out.
+fn save_or_ask(state: &mut AppState, export: PendingExport) -> Task<Message> {
+    if export.secrets.is_empty() && export.lost.is_empty() {
+        return save_text(export.file_name, export.title, export.text);
+    }
+    state.pending_export = Some(export);
+    Task::none()
+}
+
+fn export_openapi(state: &mut AppState, col_id: &str, syntax: Syntax) -> Task<Message> {
+    state.export_dialog_collection = None;
+    let Some(collection) = state.collections.iter().find(|c| c.id == col_id) else {
+        return Task::none();
+    };
+    let collection = crate::app::tree::collection_from_state(state, collection);
+    let file = match loom_formats::import::swagger::export(&collection, syntax) {
+        Ok(file) => file,
+        Err(e) => {
+            state.status_message = Some(format!("Export failed: {e}"));
+            return Task::none();
+        }
+    };
+    let extension = match syntax {
+        Syntax::Json => "json",
+        Syntax::Yaml => "yaml",
+    };
+    let secrets = known_secrets(state, std::slice::from_ref(&collection)).names_in(&file.text);
+    save_or_ask(
+        state,
+        PendingExport {
+            file_name: format!("{}.openapi.{extension}", collection.collection.name),
+            title: "Export OpenAPI",
+            text: file.text,
+            secrets,
+            lost: file.lost,
+        },
+    )
+}
+
+fn known_secrets(
+    state: &AppState,
+    exported: &[crate::domain::group::ImportedCollection],
+) -> loom_core::leaks::KnownSecrets {
     let mut secrets = loom_core::leaks::KnownSecrets::default();
     for environment in &state.environments {
         secrets.add_environment(environment);
@@ -284,29 +344,14 @@ fn save_without_secrets(
     for collection in exported {
         secrets.add_collection(collection);
     }
-    let names = secrets.names_in(&json);
-    if names.is_empty() {
-        return save_text(file_name, title, json);
-    }
-    state.pending_export = Some(crate::state::export::PendingExport {
-        file_name,
-        title,
-        json,
-        names,
-    });
-    Task::none()
+    secrets
 }
 
-/// Adds an imported environment, active only when it is the first.
 fn import_environment(
     state: &mut AppState,
     imported: crate::services::import::postman_environment::ImportedEnvironment,
 ) {
-    let mut environment = imported.environment;
-    environment.is_active = state.environments.is_empty();
-    state.write(vec![loom_core::store::Change::PutEnvironment(
-        environment.clone(),
-    )]);
+    let environment = imported.environment;
     let mut summary = format!(
         "Imported environment \"{}\" with {} variable{}",
         environment.name,
@@ -320,8 +365,20 @@ fn import_environment(
     for warning in &imported.warnings {
         let _ = write!(summary, ". {warning}");
     }
-    state.environments.push(environment);
+    add_environment(state, environment);
     state.status_message = Some(summary);
+}
+
+/// Adds an imported environment, active only when it is the first.
+fn add_environment(
+    state: &mut AppState,
+    mut environment: crate::domain::environment::AppEnvironment,
+) {
+    environment.is_active = state.environments.is_empty();
+    state.write(vec![loom_core::store::Change::PutEnvironment(
+        environment.clone(),
+    )]);
+    state.environments.push(environment);
 }
 
 /// Merges imported globals into the workspace's: a name already there takes
@@ -483,11 +540,12 @@ fn pick_collection_file(har: loom_formats::har::HarOptions, keeps_spec: bool) ->
         async move {
             let file = rfd::AsyncFileDialog::new()
                 .add_filter("JSON | YAML | HAR", &["json", "yml", "yaml", "har"])
-                .set_title(
-                    "Import a collection or environment (Postman, OpenAPI, HTTPie, HAR or Loom)",
-                )
+                .set_title("Import a collection or environment")
                 .pick_file()
                 .await?;
+            if let Some(folder) = bruno_folder(file.path()) {
+                return Some(read_bruno_folder(folder.to_path_buf()).await);
+            }
             let limit = crate::consts::IMPORT_FILE_LIMIT;
             Some(
                 match crate::services::files::read_capped(file.path(), limit).await {
@@ -520,15 +578,31 @@ fn pick_collection_file(har: loom_formats::har::HarOptions, keeps_spec: bool) ->
     )
 }
 
+/// The whole Bruno collection its `bruno.json` was picked from.
+async fn read_bruno_folder(folder: std::path::PathBuf) -> Result<Picked, String> {
+    tokio::task::spawn_blocking(move || bruno::import_folder(&folder))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(Picked::Collections)
+}
+
 /// Warnings listed in the import summary; the rest are counted.
 const WARNINGS_LISTED: usize = 3;
 
 /// "Imported 12 requests, 2 warnings: …", naming what didn't carry over.
-fn import_summary(requests: usize, warnings: &[String]) -> String {
-    let mut summary = format!(
-        "Imported {requests} request{}",
-        if requests == 1 { "" } else { "s" }
-    );
+fn import_summary(added: Added, warnings: &[String]) -> String {
+    let counted = |count: usize, what: &str| {
+        let s = if count == 1 { "" } else { "s" };
+        format!("{count} {what}{s}")
+    };
+    let mut summary = format!("Imported {}", counted(added.requests, "request"));
+    if added.environments > 0 {
+        let _ = write!(
+            summary,
+            " and {}",
+            counted(added.environments, "environment")
+        );
+    }
     if warnings.is_empty() {
         return summary;
     }
@@ -606,7 +680,7 @@ fn write_atomically(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()>
 
 #[cfg(test)]
 mod tests {
-    use super::{import_summary, write_atomically};
+    use super::{Added, import_summary, write_atomically};
     use crate::services::import::ImportOutcome;
     use crate::test_support::TempDir;
 
@@ -626,22 +700,96 @@ mod tests {
     fn the_import_summary_names_what_did_not_carry_over() {
         let clean: ImportOutcome = vec![crate::test_support::sample_collection()].into();
         let requests = clean.collections[0].all_requests().len();
+        let added = Added {
+            requests,
+            environments: 0,
+        };
         assert_eq!(
-            import_summary(requests, &[]),
+            import_summary(added, &[]),
             format!("Imported {requests} requests")
+        );
+        let one_each = Added {
+            requests: 1,
+            environments: 1,
+        };
+        assert_eq!(
+            import_summary(one_each, &[]),
+            "Imported 1 request and 1 environment"
         );
         let warnings = [
             "PROPFIND imported as GET".to_owned(),
             "Digest auth isn't supported".to_owned(),
         ];
         assert_eq!(
-            import_summary(requests, &warnings),
+            import_summary(added, &warnings),
             format!(
                 "Imported {requests} requests, 2 warnings: PROPFIND imported as GET; Digest auth isn't supported"
             )
         );
         let many: Vec<String> = (1..=5).map(|i| format!("w{i}")).collect();
-        assert!(import_summary(requests, &many).ends_with("w1; w2; w3; and 2 more"));
+        assert!(import_summary(added, &many).ends_with("w1; w2; w3; and 2 more"));
+    }
+
+    #[test]
+    fn environments_of_an_import_are_added_and_kept() {
+        let dir = TempDir::new("import-environments");
+        let mut state = crate::app::boot::load(dir.path().to_path_buf());
+        let mut outcome: ImportOutcome = vec![crate::test_support::sample_collection()].into();
+        outcome.environments = crate::test_support::environments();
+        let (names, requests) = (
+            outcome
+                .environments
+                .iter()
+                .map(|env| env.name.clone())
+                .collect::<Vec<_>>(),
+            outcome.collections[0].all_requests().len(),
+        );
+        let before = state.environments.len();
+        let message =
+            crate::message::Message::Import(super::ImportMsg::CollectionsImported(outcome));
+        let _ = crate::app::update::update(&mut state, message);
+        let summary = state.status_message.clone().unwrap();
+        let expected = format!("Imported {requests} requests and {} env", names.len());
+        assert!(summary.starts_with(&expected), "{summary}");
+        assert!(state.environments.iter().filter(|e| e.is_active).count() <= 1);
+        drop(state);
+
+        let reloaded = crate::app::boot::load(dir.path().to_path_buf());
+        let kept: Vec<_> = reloaded.environments[before..]
+            .iter()
+            .map(|env| env.name.clone())
+            .collect();
+        assert_eq!(kept, names);
+    }
+
+    #[test]
+    fn an_openapi_export_says_what_it_leaves_out_and_holds_no_secret() {
+        use loom_formats::import::swagger::Syntax;
+        let dir = TempDir::new("export-openapi");
+        let mut state = crate::app::boot::load(dir.path().to_path_buf());
+        let mut collection = crate::test_support::sample_collection();
+        collection.requests[0].auth_type = crate::domain::request::AuthType::Bearer;
+        collection.requests[0].bearer_token = "s3cret-token".into();
+        collection.requests[0].pre_request_script = "pm.environment.set('a', 1)".into();
+        let id = collection.collection.id.clone();
+        crate::app::tree::insert_collection(&mut state, &collection);
+        for (syntax, extension) in [(Syntax::Json, ".json"), (Syntax::Yaml, ".yaml")] {
+            let message = crate::message::Message::Import(super::ImportMsg::ExportOpenApi(
+                id.clone(),
+                syntax,
+            ));
+            let _ = crate::app::update::update(&mut state, message);
+            let held = state.pending_export.as_ref().expect("scripts are left out");
+            assert!(held.file_name.ends_with(extension), "{}", held.file_name);
+            assert!(!held.lost.is_empty() && held.secrets.is_empty());
+            assert!(!held.text.contains("s3cret-token"));
+            assert!(loom_formats::import::swagger::read_spec(&held.text).is_ok());
+            std::hint::black_box(crate::ui::layout::view(&state));
+            let cancelled = super::ImportMsg::HeldExportCancelled;
+            let _ =
+                crate::app::update::update(&mut state, crate::message::Message::Import(cancelled));
+            assert!(state.pending_export.is_none());
+        }
     }
 
     #[test]
@@ -841,7 +989,7 @@ mod tests {
         ] {
             send(&mut state, export);
             let held = state.pending_export.as_ref().expect("the export is held");
-            assert_eq!(held.names, ["token"]);
+            assert_eq!(held.secrets, ["token"]);
             std::hint::black_box(crate::ui::layout::view(&state));
             send(&mut state, super::ImportMsg::HeldExportCancelled);
             assert!(state.pending_export.is_none());

@@ -11,12 +11,14 @@ Usage: loom-cli run <SOURCE> [OPTIONS]
 Sends every request in a collection, in the order the app lists them, and
 prints one line per request.
 
-SOURCE is a collection file (Loom or Postman), or the name or id of a
-collection saved in the app.
+SOURCE is a collection file (Loom, Postman, Insomnia, Bruno or any other the app
+imports), the folder of a Bruno collection, or the name or id of a collection
+saved in the app.
 
 Options:
   --request <NAME>   Send only the requests with this name or id
-  --env <NAME>       Expand {{variables}} from this saved environment (name or id)
+  --env <NAME>       Expand {{variables}} from this environment: one in the collection
+                     file by name, else one saved in the app by name or id
   --allow-protected  Run against --env even if it is marked protected in the app
   --var <KEY=VALUE>  Set a variable, over --env; repeatable
   --timeout <MS>     Timeout per request, in milliseconds [default: 30000]

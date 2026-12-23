@@ -1,3 +1,4 @@
+use crate::app::update::graphql::follow_typing;
 use crate::domain::request::{BodyType, FormField, FormFieldType};
 use crate::jobs::JobKind;
 use crate::message::{Message, RequestMsg, RequestTab};
@@ -18,6 +19,7 @@ pub(super) fn body_edited(
     if content_changed {
         follow_body_syntax(tab);
     }
+    follow_typing(tab, msg, content_changed);
     task.map(|m| Message::Request(RequestMsg::BodyEdited(m)))
 }
 

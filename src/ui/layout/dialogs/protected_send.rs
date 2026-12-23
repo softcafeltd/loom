@@ -4,7 +4,7 @@ use iced::widget::{Space, column};
 use super::{Dialog, NARROW, cancel, danger, paragraph, title};
 use crate::app::AppState;
 use crate::message::{Message, ProtectionMsg};
-use crate::state::protection::SNOOZE_MINUTES;
+use crate::state::protection::{SNOOZE_MINUTES, SendPurpose};
 use crate::ui::components::protection::confirmation_checkbox;
 use crate::ui::theme::SPACE_XL;
 
@@ -14,18 +14,25 @@ pub(in crate::ui::layout) fn protected_send_dialog(state: &AppState) -> Element<
         return Space::new().into();
     };
     let msg = Message::Protection;
+    let (asked, reason, confirm) = match pending.purpose {
+        SendPurpose::Request => (
+            format!("Send {} to {}?", pending.method, pending.env_name),
+            "This environment is protected, and the request can change its data.",
+            "Send",
+        ),
+        SendPurpose::Schema => (
+            format!("Fetch the schema from {}?", pending.env_name),
+            "This environment is protected. The schema is asked for with a POST that only reads, \
+             after the request's pre-request scripts.",
+            "Fetch",
+        ),
+    };
     Dialog {
         width: NARROW,
-        title: title(
-            t,
-            format!("Send {} to {}?", pending.method, pending.env_name),
-        ),
+        title: title(t, asked),
         subtitle: None,
         body: column![
-            paragraph(
-                t,
-                "This environment is protected, and the request can change its data.",
-            ),
+            paragraph(t, reason),
             confirmation_checkbox(
                 t,
                 format!("Don't ask for {SNOOZE_MINUTES} minutes"),
@@ -37,7 +44,7 @@ pub(in crate::ui::layout) fn protected_send_dialog(state: &AppState) -> Element<
         .into(),
         footer: vec![
             cancel(t, "Cancel", msg(ProtectionMsg::Cancelled)),
-            danger(t, "Send", msg(ProtectionMsg::Confirmed)),
+            danger(t, confirm, msg(ProtectionMsg::Confirmed)),
         ],
         dismiss: msg(ProtectionMsg::Cancelled),
     }

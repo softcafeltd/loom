@@ -9,7 +9,7 @@ use loom_core::domain::group::ImportedCollection;
 use loom_core::domain::model::Scripts;
 use loom_core::mock::Mock;
 use loom_core::store::{Change, SessionStore, Workspace, WorkspaceStore};
-use loom_formats::import::import_collection;
+use loom_formats::import::{ImportOutcome, bruno, bruno_folder, import_collection};
 use loom_store::SqliteStore;
 use loom_store::vault::{self, KeyStore, MemoryKeyStore, OsKeyring, VaultStatus};
 use serde::Deserialize;
@@ -40,21 +40,31 @@ pub(crate) struct Loaded {
 
 pub(crate) fn load(options: &RunOptions) -> Result<Loaded, String> {
     let file = Path::new(&options.source);
-    let from_file = file.is_file();
-    let saved = if from_file && options.env.is_none() {
+    let from_file = file.is_file() || bruno_folder(file).is_some();
+    let mut read = from_file.then(|| outcome_of(file)).transpose()?;
+    let own_env = read
+        .as_mut()
+        .zip(options.env.as_ref())
+        .and_then(|(read, name)| {
+            let at = read.environments.iter().position(|e| &e.name == name)?;
+            Some(read.environments.swap_remove(at))
+        });
+    let saved = if from_file && (options.env.is_none() || own_env.is_some()) {
         None
     } else {
         Some(saved_data(&data_dir(options), options.vault)?)
     };
     let workspace = saved.as_ref().map(|(ws, _)| ws);
-    let (collections, global) = match &saved {
-        Some((ws, global)) if !from_file => {
+    let (collections, global) = match (read, &saved) {
+        (Some(read), _) => (read.collections, Scripts::default()),
+        (None, Some((ws, global))) => {
             (vec![saved_collection(ws, &options.source)?], global.clone())
         }
-        _ => (collections_in(file)?, Scripts::default()),
+        (None, None) => (Vec::new(), Scripts::default()),
     };
-    let mut env = match (&options.env, workspace) {
-        (Some(name), Some(ws)) => allowed(saved_env(ws, name)?, options)?,
+    let mut env = match (own_env, &options.env, workspace) {
+        (Some(own), ..) => own,
+        (None, Some(name), Some(ws)) => allowed(saved_env(ws, name)?, options)?,
         _ => AppEnvironment {
             id: "loom-cli".to_owned(),
             name: "loom-cli".to_owned(),
@@ -305,12 +315,18 @@ fn unique<'a, T>(
     }
 }
 
-fn collections_in(file: &Path) -> Result<Vec<ImportedCollection>, String> {
-    let text = std::fs::read_to_string(file)
-        .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-    let outcome = import_collection(&text)?;
+/// What is in a collection file or a Bruno collection's folder.
+fn outcome_of(source: &Path) -> Result<ImportOutcome, String> {
+    let outcome = match bruno_folder(source) {
+        Some(folder) => bruno::import_folder(folder)?,
+        None => {
+            let text = std::fs::read_to_string(source)
+                .map_err(|e| format!("cannot read {}: {e}", source.display()))?;
+            import_collection(&text)?
+        }
+    };
     for warning in &outcome.warnings {
-        eprintln!("loom-cli: {}: {warning}", file.display());
+        eprintln!("loom-cli: {}: {warning}", source.display());
     }
-    Ok(outcome.collections)
+    Ok(outcome)
 }

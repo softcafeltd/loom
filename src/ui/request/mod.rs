@@ -3,6 +3,7 @@ pub(crate) mod body;
 pub(crate) mod cell;
 pub(crate) mod checks;
 pub(crate) mod examples;
+pub(crate) mod graphql;
 pub(crate) mod grpc;
 pub(crate) mod headers;
 pub(crate) mod params;

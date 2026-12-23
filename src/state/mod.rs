@@ -8,6 +8,7 @@ pub(crate) mod export;
 pub(crate) mod find;
 pub(crate) mod flows;
 pub(crate) mod git;
+pub(crate) mod graphql;
 pub(crate) mod grpc;
 pub(crate) mod live;
 pub(crate) mod load;

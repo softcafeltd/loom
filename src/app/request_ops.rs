@@ -94,29 +94,39 @@ pub(crate) fn send_request(state: &mut AppState) -> Task<Message> {
     let tab_id = tab.id.clone();
 
     Task::perform(
-        async move {
-            tokio::select! {
-                biased;
-                () = cancel.cancelled() => AppMsg::Noop,
-                ran = tokio::task::spawn_blocking(move || {
-                    let (mut model, mut env) = (model, env);
-                    let scripts = prepare(&Engine, &chain, &mut model, env.as_mut());
-                    (model, env, scripts)
-                }) => match ran {
-                    Ok((model, env, scripts)) => AppMsg::PreRequestDone {
-                        generation,
-                        tab_id,
-                        collection_id,
-                        request: Box::new(model),
-                        env,
-                        scripts: Box::new(scripts),
-                    },
-                    Err(_) => AppMsg::Noop,
+        run_pre_request_scripts(cancel, model, chain, env),
+        move |ran| {
+            Message::App(match ran {
+                Some((model, env, scripts)) => AppMsg::PreRequestDone {
+                    generation,
+                    tab_id: tab_id.clone(),
+                    collection_id: collection_id.clone(),
+                    request: Box::new(model),
+                    env,
+                    scripts: Box::new(scripts),
                 },
-            }
+                None => AppMsg::Noop,
+            })
         },
-        Message::App,
     )
+}
+
+/// Runs `chain` off the UI thread; `None` once cancelled.
+pub(crate) async fn run_pre_request_scripts(
+    cancel: CancellationToken,
+    mut model: Request,
+    chain: ScriptChain,
+    mut env: Option<AppEnvironment>,
+) -> Option<(Request, Option<AppEnvironment>, ScriptsOutcome)> {
+    let running = tokio::task::spawn_blocking(move || {
+        let scripts = prepare(&Engine, &chain, &mut model, env.as_mut());
+        (model, env, scripts)
+    });
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => None,
+        ran = running => ran.ok(),
+    }
 }
 
 /// Applies what the pre-request scripts did, then sends `model` unless one

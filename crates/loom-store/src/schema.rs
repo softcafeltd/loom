@@ -6,7 +6,10 @@ use crate::data_dir::{create_private_dir, fs_error, restrict};
 
 pub(crate) const DB_FILE: &str = "loom.db";
 
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/1__baseline.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/1__baseline.sql"),
+    include_str!("../migrations/2__graphql_schemas.sql"),
+];
 
 const APPLICATION_ID: i32 = 0x4C4F_4F4D;
 const UNMARKED: i32 = 0;
@@ -113,7 +116,7 @@ mod tests {
     #[test]
     fn a_database_from_before_the_baseline_is_adopted_with_its_rows() {
         let mut conn = Connection::open_in_memory().unwrap();
-        migrate(&mut conn).unwrap();
+        apply(&mut conn, &MIGRATIONS[..1]).unwrap();
         conn.execute_batch(
             "INSERT INTO collections (id, name, created_at) VALUES ('kept', 'Kept', 1);
              PRAGMA application_id = 0;
