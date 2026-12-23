@@ -108,13 +108,19 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build (release)
-        run: cargo build --release
+        run: cargo build --release -p loom -p loom-cli
+
+      - name: Package loom-cli
+        run: |
+          mkdir -p dist/loom-cli
+          cp target/release/loom-cli LICENSE THIRD_PARTY_NOTICES.md RUST_LICENCES.md docs/cli.md dist/loom-cli/
+          tar czf loom-cli-linux-x86_64.tar.gz -C dist loom-cli
 
       - name: Package binary
         run: |
           mkdir -p dist/loom
           cp target/release/loom dist/loom/
-          cp public/icon.png LICENSE THIRD_PARTY_NOTICES.md dist/loom/
+          cp public/icon.png LICENSE THIRD_PARTY_NOTICES.md RUST_LICENCES.md dist/loom/
           cp packaging/linux/com.softcafesolution.loom.desktop dist/loom/
           cp packaging/linux/install-desktop-entry.sh dist/loom/
           chmod +x dist/loom/install-desktop-entry.sh dist/loom/loom
@@ -123,7 +129,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: loom-linux-x86_64
-          path: loom-linux-x86_64.tar.gz
+          path: |
+            loom-linux-x86_64.tar.gz
+            loom-cli-linux-x86_64.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -152,10 +160,10 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build arm64
-        run: cargo build --release --target aarch64-apple-darwin
+        run: cargo build --release -p loom -p loom-cli --target aarch64-apple-darwin
 
       - name: Build x86_64
-        run: cargo build --release --target x86_64-apple-darwin
+        run: cargo build --release -p loom -p loom-cli --target x86_64-apple-darwin
 
       - name: Build .app bundle
         env:
@@ -163,7 +171,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p Loom.app/Contents/MacOS Loom.app/Contents/Resources
-          cp LICENSE THIRD_PARTY_NOTICES.md Loom.app/Contents/Resources/
+          cp LICENSE THIRD_PARTY_NOTICES.md RUST_LICENCES.md Loom.app/Contents/Resources/
           lipo -create \
             target/aarch64-apple-darwin/release/loom \
             target/x86_64-apple-darwin/release/loom \
@@ -203,6 +211,16 @@ jobs:
       - name: Add the application icon
         run: cp public/icon.icns Loom.app/Contents/Resources/AppIcon.icns
 
+      - name: Join loom-cli for both processors
+        run: |
+          set -euo pipefail
+          mkdir -p dist/loom-cli
+          lipo -create \
+            target/aarch64-apple-darwin/release/loom-cli \
+            target/x86_64-apple-darwin/release/loom-cli \
+            -output dist/loom-cli/loom-cli
+          cp LICENSE THIRD_PARTY_NOTICES.md RUST_LICENCES.md docs/cli.md dist/loom-cli/
+
       - name: Import signing certificate
         if: env.SIGN == 'true'
         env:
@@ -238,6 +256,17 @@ jobs:
             exit 1
           fi
 
+      - name: Sign loom-cli
+        if: env.SIGN == 'true'
+        run: |
+          set -euo pipefail
+          codesign --force --options runtime --timestamp --keychain "$KEYCHAIN" \
+            --sign "Developer ID Application" dist/loom-cli/loom-cli
+          codesign --verify --strict --verbose=2 dist/loom-cli/loom-cli
+
+      - name: Package loom-cli
+        run: ditto -c -k --keepParent dist/loom-cli loom-cli-macos-universal.zip
+
       - name: Create DMG
         run: |
           brew install create-dmg
@@ -264,20 +293,25 @@ jobs:
           DMG=Loom-macos-universal.dmg
           codesign --timestamp --keychain "$KEYCHAIN" --sign "Developer ID Application" "$DMG"
           printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary.p8"
-          xcrun notarytool submit "$DMG" \
-            --key "$RUNNER_TEMP/notary.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" \
-            --wait --output-format json > notary.json || true
-          cat notary.json
-          STATUS="$(jq -r '.status // "Failed"' notary.json 2>/dev/null || echo Failed)"
-          SUBMISSION="$(jq -r '.id // empty' notary.json 2>/dev/null || true)"
-          if [[ "$STATUS" != "Accepted" ]]; then
-            echo "::error::Notarization status: $STATUS" >&2
-            if [[ -n "$SUBMISSION" ]]; then
-              xcrun notarytool log "$SUBMISSION" \
-                --key "$RUNNER_TEMP/notary.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" || true
+          notarize() {
+            xcrun notarytool submit "$1" \
+              --key "$RUNNER_TEMP/notary.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" \
+              --wait --output-format json > notary.json || true
+            cat notary.json
+            local status submission
+            status="$(jq -r '.status // "Failed"' notary.json 2>/dev/null || echo Failed)"
+            submission="$(jq -r '.id // empty' notary.json 2>/dev/null || true)"
+            if [[ "$status" != "Accepted" ]]; then
+              echo "::error::Notarization of $1: $status" >&2
+              if [[ -n "$submission" ]]; then
+                xcrun notarytool log "$submission" \
+                  --key "$RUNNER_TEMP/notary.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" || true
+              fi
+              exit 1
             fi
-            exit 1
-          fi
+          }
+          notarize loom-cli-macos-universal.zip
+          notarize "$DMG"
           xcrun stapler staple "$DMG"
           spctl --assess --type open --context context:primary-signature -v "$DMG"
           echo "signed=true" >> "$GITHUB_OUTPUT"
@@ -291,7 +325,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: loom-macos-universal
-          path: Loom-macos-universal.dmg
+          path: |
+            Loom-macos-universal.dmg
+            loom-cli-macos-universal.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -322,7 +358,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build (release)
-        run: cargo build --release
+        run: cargo build --release -p loom -p loom-cli
 
       - name: Azure login
         if: env.SIGN == 'true'
@@ -332,14 +368,16 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Sign loom.exe
+      - name: Sign both programs
         if: env.SIGN == 'true'
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
-          files: ${{ github.workspace }}\target\release\loom.exe
+          files: |
+            ${{ github.workspace }}\target\release\loom.exe
+            ${{ github.workspace }}\target\release\loom-cli.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -350,26 +388,75 @@ jobs:
         if: env.SIGN == 'true'
         shell: pwsh
         run: |
-          $signature = Get-AuthenticodeSignature target\release\loom.exe
-          if ($signature.Status -ne 'Valid') { throw "Signature status: $($signature.Status)" }
-          if ($signature.SignerCertificate.Subject -notmatch 'SoftCafe') { throw "Unexpected signer: $($signature.SignerCertificate.Subject)" }
-          if ($null -eq $signature.TimeStamperCertificate) { throw "Signature has no timestamp" }
+          foreach ($program in 'loom.exe', 'loom-cli.exe') {
+            $signature = Get-AuthenticodeSignature "target\release\$program"
+            if ($signature.Status -ne 'Valid') { throw "$program signature status: $($signature.Status)" }
+            if ($signature.SignerCertificate.Subject -notmatch 'SoftCafe') { throw "$program has an unexpected signer: $($signature.SignerCertificate.Subject)" }
+            if ($null -eq $signature.TimeStamperCertificate) { throw "$program signature has no timestamp" }
+          }
           "signed=true" >> $env:GITHUB_OUTPUT
 
       - name: Package binary
         shell: pwsh
-        run: Compress-Archive -Path target\release\loom.exe, LICENSE, THIRD_PARTY_NOTICES.md -DestinationPath loom-windows-x86_64.zip
+        run: |
+          $notices = 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'RUST_LICENCES.md'
+          Compress-Archive -Path (@('target\release\loom.exe') + $notices) -DestinationPath loom-windows-x86_64.zip
+          Compress-Archive -Path (@('target\release\loom-cli.exe', 'docs\cli.md') + $notices) -DestinationPath loom-cli-windows-x86_64.zip
 
       - uses: actions/upload-artifact@v4
         with:
           name: loom-windows-x86_64
-          path: loom-windows-x86_64.zip
+          path: |
+            loom-windows-x86_64.zip
+            loom-cli-windows-x86_64.zip
           if-no-files-found: error
           retention-days: 7
 
+  try-cli:
+    name: Try the loom-cli download on ${{ matrix.system }}
+    needs: [version, build-linux, build-macos, build-windows]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Linux
+            runner: ubuntu-latest
+            artifact: loom-linux-x86_64
+            package: loom-cli-linux-x86_64.tar.gz
+          - system: macOS
+            runner: macos-latest
+            artifact: loom-macos-universal
+            package: loom-cli-macos-universal.zip
+          - system: Windows
+            runner: windows-latest
+            artifact: loom-windows-x86_64
+            package: loom-cli-windows-x86_64.zip
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+      - name: Unpack
+        run: |
+          mkdir unpacked
+          case "${{ matrix.package }}" in
+            *.tar.gz) tar xzf "${{ matrix.package }}" -C unpacked ;;
+            *) if command -v unzip > /dev/null; then unzip -q "${{ matrix.package }}" -d unpacked; else 7z x "${{ matrix.package }}" -ounpacked; fi ;;
+          esac
+      - name: Run
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: bash source/scripts/try-cli.sh unpacked "$VERSION"
+
   publish:
     name: Publish release
-    needs: [version, test, build-linux, build-macos, build-windows]
+    needs: [version, test, build-linux, build-macos, build-windows, try-cli]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -404,6 +491,9 @@ jobs:
             echo "| File | Signature | SHA-256 |"
             echo "|---|---|---|"
             echo "| \`loom-windows-x86_64.zip\` | $(signed_label "$WINDOWS_SIGNED") | \`$(hash_of loom-windows-x86_64.zip)\` |"
+            echo "| \`loom-cli-windows-x86_64.zip\` | $(signed_label "$WINDOWS_SIGNED") | \`$(hash_of loom-cli-windows-x86_64.zip)\` |"
+            echo "| \`loom-cli-macos-universal.zip\` | $(signed_label "$MACOS_SIGNED") | \`$(hash_of loom-cli-macos-universal.zip)\` |"
+            echo "| \`loom-cli-linux-x86_64.tar.gz\` | Not applicable | \`$(hash_of loom-cli-linux-x86_64.tar.gz)\` |"
             echo "| \`Loom-macos-universal.dmg\` | $(signed_label "$MACOS_SIGNED") | \`$(hash_of Loom-macos-universal.dmg)\` |"
             echo "| \`loom-linux-x86_64.tar.gz\` | Not applicable | \`$(hash_of loom-linux-x86_64.tar.gz)\` |"
           } > notes.md
@@ -424,3 +514,6 @@ jobs:
             dist/loom-windows-x86_64.zip
             dist/Loom-macos-universal.dmg
             dist/loom-linux-x86_64.tar.gz
+            dist/loom-cli-windows-x86_64.zip
+            dist/loom-cli-macos-universal.zip
+            dist/loom-cli-linux-x86_64.tar.gz

@@ -23,5 +23,7 @@ impl CompanyLink {
 #[derive(Debug, Default)]
 pub(crate) struct AboutPanel {
     pub licences_shown: bool,
+    /// The licence text that is open, by its place in the list.
+    pub open_licence: Option<usize>,
     pub unopened_link: Option<CompanyLink>,
 }

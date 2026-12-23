@@ -62,7 +62,12 @@ pub(super) fn prompt<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a,
                 .iter()
                 .take(CHANGES_NAMED)
                 .map(|path| {
-                    change_label(path, &state.collections, &state.sidebar.git_removed_names)
+                    change_label(
+                        path,
+                        &state.collections,
+                        &state.flows,
+                        &state.sidebar.git_removed_names,
+                    )
                 })
                 .collect();
             let body = column![

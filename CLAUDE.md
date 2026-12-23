@@ -33,4 +33,4 @@ A plain `cargo build` or `cargo test` covers only the app package.
 - `tests/offline_guard.rs` fails on unapproved outside hosts, git dependencies, and updater or telemetry crates. Links open only on a click.
 - A file that cannot be read as a Loom collection must never be overwritten or deleted.
 - `vendor/iced-code-editor` is outside the workspace and is not reformatted.
-- Keep `THIRD_PARTY_NOTICES.md` complete. The app shows it under About.
+- Keep `THIRD_PARTY_NOTICES.md` complete, and run `python scripts/licences.py` after a dependency change. The app shows both files under About.

@@ -7,6 +7,7 @@ use std::fmt;
 use std::string::FromUtf8Error;
 use std::time::{Duration, Instant};
 
+use crate::charset;
 use crate::domain::environment::AppEnvironment;
 use crate::domain::grpc::GrpcStatus;
 use crate::domain::headers::Headers;
@@ -291,6 +292,7 @@ impl Run {
 impl From<Execution> for HttpResponse {
     /// A failure carries only its `error`. A body that isn't UTF-8 is kept as
     /// bytes, unless it was truncated: a partial binary can't be previewed.
+    /// It is shown as text too when its declared character set is known.
     fn from(execution: Execution) -> Self {
         let response = match execution.outcome {
             Ok(response) => response,
@@ -323,10 +325,17 @@ impl From<Execution> for HttpResponse {
             grpc: response.grpc,
             ..Self::default()
         };
-        match decode_text(response.body, response.truncated) {
+        let charset = out
+            .headers
+            .get("content-type")
+            .and_then(|content_type| charset::declared(content_type));
+        match decode_text(response.body, charset.as_deref(), response.truncated) {
             Ok(text) => out.body = text,
             Err(bytes) => {
-                out.is_binary = true;
+                match charset.and_then(|charset| charset::decode(&charset, &bytes)) {
+                    Some(text) => out.body = text,
+                    None => out.is_binary = true,
+                }
                 out.binary_data = (!response.truncated).then_some(bytes);
             }
         }
@@ -354,8 +363,12 @@ fn joined(headers: Headers) -> HashMap<String, String> {
 
 /// The body as text, or its bytes when it isn't UTF-8. A truncated body may
 /// end mid-character; that partial character is dropped rather than making
-/// the whole body binary.
-fn decode_text(body: Vec<u8>, truncated: bool) -> Result<String, Vec<u8>> {
+/// the whole body binary. English text in UTF-16 is valid UTF-8 as well, with
+/// a NUL in every other place, so there the declared character set decides.
+fn decode_text(body: Vec<u8>, charset: Option<&str>, truncated: bool) -> Result<String, Vec<u8>> {
+    if charset.is_some_and(|charset| charset.starts_with("utf-16")) {
+        return Err(body);
+    }
     match String::from_utf8(body) {
         Ok(text) => Ok(text),
         Err(e) if truncated && e.utf8_error().error_len().is_none() => {
@@ -514,6 +527,24 @@ mod tests {
         let out = converted(&"€€".as_bytes()[..5], true);
         assert!(!out.is_binary && out.body_stored);
         assert_eq!(out.body, "€");
+    }
+
+    #[test]
+    fn a_body_in_a_declared_older_character_set_is_text_and_keeps_its_bytes() {
+        for (content_type, body, text) in [
+            ("text/plain; charset=iso-8859-1", &b"caf\xe9"[..], "café"),
+            ("application/json; charset=utf-16", b"{\0}\0", "{}"),
+        ] {
+            let mut answered = response(body, false);
+            answered.headers = [("content-type", content_type)].into_iter().collect();
+            let out = HttpResponse::from(Execution {
+                duration: Duration::ZERO,
+                outcome: Ok(answered),
+            });
+            assert!(!out.is_binary);
+            assert_eq!(out.body, text);
+            assert_eq!(out.binary_data.as_deref(), Some(body));
+        }
     }
 
     #[test]

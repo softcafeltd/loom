@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use base64::Engine as _;
@@ -142,20 +142,56 @@ pub trait KeyStore: Send + Sync {
     fn write(&self, key: &VaultKey) -> Result<(), KeyStoreError>;
 }
 
+/// The key of one data directory in the OS keyring.
+///
+/// The first versions named the entry after the folder as it was written when
+/// that folder did not exist yet, and after its resolved path from the second
+/// start on. `first_start` is the entry under the former name.
 pub struct OsKeyring {
     entry: keyring::Entry,
+    first_start: keyring::Entry,
 }
 
 impl OsKeyring {
     pub fn for_data_dir(data_dir: &Path) -> Result<Self, KeyStoreError> {
-        let entry = keyring::Entry::new(crate::APP_ID, &account_for(data_dir))
-            .map_err(|e| KeyStoreError(e.to_string()))?;
-        Ok(Self { entry })
+        let entry = |account: &str| {
+            keyring::Entry::new(crate::APP_ID, account).map_err(|e| KeyStoreError(e.to_string()))
+        };
+        Ok(Self {
+            entry: entry(&account_for(data_dir))?,
+            first_start: entry(&account_of_path(data_dir))?,
+        })
     }
 }
 
+fn read_entry(entry: &keyring::Entry) -> Result<Option<VaultKey>, KeyStoreError> {
+    match entry.get_secret() {
+        Ok(bytes) => VaultKey::from_slice(&Zeroizing::new(bytes))
+            .map(Some)
+            .map_err(|_| KeyStoreError("the keyring entry is not a vault key".to_owned())),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(KeyStoreError(e.to_string())),
+    }
+}
+
+/// Names the entry of `data_dir`, the same before and after it is created.
 pub(crate) fn account_for(data_dir: &Path) -> String {
-    let path = std::fs::canonicalize(data_dir).unwrap_or_else(|_| data_dir.to_path_buf());
+    account_of_path(&resolved(data_dir))
+}
+
+/// `path` with links resolved, as far as it exists.
+fn resolved(path: &Path) -> PathBuf {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    path.ancestors()
+        .find_map(|existing| {
+            let start = std::fs::canonicalize(existing).ok()?;
+            let rest = path.strip_prefix(existing).ok()?;
+            Some(rest.components().fold(start, |path, part| path.join(part)))
+        })
+        .unwrap_or(path)
+}
+
+fn account_of_path(path: &Path) -> String {
     let digest = Sha256::digest(path.to_string_lossy().as_bytes());
     digest[..16].iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -172,16 +208,14 @@ impl KeyStore for OsKeyring {
     }
 
     fn read(&self) -> Result<Option<VaultKey>, KeyStoreError> {
-        match self.entry.get_secret() {
-            Ok(bytes) => {
-                let bytes = Zeroizing::new(bytes);
-                VaultKey::from_slice(&bytes)
-                    .map(Some)
-                    .map_err(|_| KeyStoreError("the keyring entry is not a vault key".to_owned()))
-            }
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(KeyStoreError(e.to_string())),
+        if let Some(key) = read_entry(&self.entry)? {
+            return Ok(Some(key));
         }
+        let key = read_entry(&self.first_start)?;
+        if let Some(key) = &key {
+            let _ = self.write(key);
+        }
+        Ok(key)
     }
 
     fn write(&self, key: &VaultKey) -> Result<(), KeyStoreError> {

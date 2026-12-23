@@ -157,17 +157,15 @@ fn save_body(state: &mut AppState) -> Task<Message> {
     let Some(resp) = tab.response.as_ref() else {
         return Task::none();
     };
-    // Binary bodies keep their bytes separately; text bodies are
-    // their own bytes. Either way, only save when the full body is
+    // Binary bodies, and text that isn't UTF-8, keep their bytes
+    // separately; other text bodies are their own bytes. Either way, only save when the full body is
     // still in memory — oversized downloads are truncated or dropped
     // and saving those would silently write partial data.
-    let data = if resp.is_binary {
-        resp.binary_data.clone()
-    } else if resp.body_stored {
-        None
-    } else {
-        Some(resp.body.as_bytes().to_vec())
-    };
+    let is_whole_text = !resp.is_binary && !resp.body_stored;
+    let data = resp
+        .binary_data
+        .clone()
+        .or_else(|| is_whole_text.then(|| resp.body.as_bytes().to_vec()));
     let Some(bytes) = data else {
         state.status_message = Some(
             "Loom kept only the start of this response. Use \"Send again and save\" to get all of it.".to_owned(),

@@ -4,6 +4,7 @@ mod about;
 mod appearance;
 mod general;
 mod git;
+mod licences;
 pub(crate) mod network;
 mod security;
 mod shortcuts;

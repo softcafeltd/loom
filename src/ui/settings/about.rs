@@ -1,4 +1,4 @@
-use iced::widget::{Space, button, column, row, text};
+use iced::widget::{button, column, row, text};
 use iced::{Alignment, Element, Length};
 
 use crate::message::{Message, SettingsMsg};
@@ -7,16 +7,15 @@ use crate::ui::brand;
 use crate::ui::components::Surface;
 use crate::ui::components::button::{Size, Variant, button_on};
 use crate::ui::theme::{
-    LINE_SM, MONO, SPACE_2XL, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS, TEXT_LG, TEXT_MD, TEXT_SM,
-    Tokens, UI_FONT_MEDIUM, line,
+    SPACE_2XL, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS, TEXT_LG, TEXT_MD, TEXT_SM, Tokens,
+    UI_FONT_MEDIUM,
 };
 
 const LOGO_SIZE: f32 = 48.0;
-const THIRD_PARTY_NOTICES: &str = include_str!("../../../THIRD_PARTY_NOTICES.md");
 
 pub(super) fn view<'a>(about: &AboutPanel, t: &'static Tokens) -> Element<'a, Message> {
     if about.licences_shown {
-        licences(t)
+        super::licences::view(about, t)
     } else {
         overview(about, t)
     }
@@ -97,20 +96,6 @@ fn unopened<'a>(t: &'static Tokens, link: CompanyLink) -> Element<'a, Message> {
     .into()
 }
 
-fn licences<'a>(t: &'static Tokens) -> Element<'a, Message> {
-    column![
-        panel_button(t, "Back to About", SettingsMsg::LicencesToggled),
-        Space::new().height(SPACE_XS),
-        text(THIRD_PARTY_NOTICES)
-            .size(TEXT_SM)
-            .line_height(line(LINE_SM))
-            .font(MONO)
-            .color(t.text),
-    ]
-    .spacing(SPACE_LG)
-    .into()
-}
-
 fn panel_button<'a>(
     t: &'static Tokens,
     label: &'static str,
@@ -137,17 +122,4 @@ fn link<'a>(t: &'static Tokens, link: CompanyLink) -> Element<'a, Message> {
 
 fn muted<'a>(t: &'static Tokens, content: &'static str) -> iced::widget::Text<'a> {
     text(content).size(TEXT_SM).color(t.on_raised.text_muted)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_embedded_notices_keep_the_required_copyright_lines() {
-        for owner in ["SoftCafe IT Solution Ltd", "LuDog71", "Lucide", "JetBrains"] {
-            assert!(THIRD_PARTY_NOTICES.contains(owner), "{owner} is missing");
-        }
-        assert!(THIRD_PARTY_NOTICES.contains("The above copyright notice and this permission"));
-    }
 }

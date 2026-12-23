@@ -183,6 +183,21 @@ impl FormValueEditor {
 }
 
 impl RequestTabState {
+    /// Takes the keyboard from every code editor of the tab.
+    pub(crate) fn blur_editors(&mut self) {
+        self.body_editor.lose_focus();
+        self.graphql_variables_editor.lose_focus();
+        self.pre_request_editor.lose_focus();
+        self.test_editor.lose_focus();
+        self.response_editor.lose_focus();
+        if let Some(filter) = &mut self.response_filter {
+            filter.editor.lose_focus();
+        }
+        for viewer in self.form_viewers.values_mut() {
+            viewer.editor.lose_focus();
+        }
+    }
+
     /// Toggle the expanded editor for form field `index`. Expanding computes
     /// page starts once from the current value; preview-mode values have no
     /// inline input, so nothing outside the editor can mutate the value and

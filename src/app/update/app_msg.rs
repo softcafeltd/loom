@@ -55,13 +55,19 @@ pub(super) fn focus_url_bar(state: &mut AppState) -> Task<Message> {
     // focus operations) and only drop it on an outside click. Moving focus
     // by keyboard must blur them explicitly, or the body editor keeps
     // receiving keystrokes alongside the URL bar.
-    let tab = state.tabs.active_tab_mut();
-    tab.body_editor.lose_focus();
-    tab.graphql_variables_editor.lose_focus();
-    tab.pre_request_editor.lose_focus();
-    tab.test_editor.lose_focus();
-    tab.response_editor.lose_focus();
+    state.tabs.active_tab_mut().blur_editors();
     iced::widget::operation::focus(crate::ui::request::url_bar::URL_EDITOR_ID)
+}
+
+/// Takes the keyboard from whatever has it, for a dialog that just opened:
+/// what is typed then must not land in the window behind it.
+pub(super) fn take_focus(state: &mut AppState) -> Task<Message> {
+    state.tabs.active_tab_mut().blur_editors();
+    if let Some(editor) = &mut state.flow_editor {
+        editor.script.lose_focus();
+    }
+    iced::advanced::widget::operate(iced::advanced::widget::operation::focusable::unfocus::<()>())
+        .discard()
 }
 
 pub(super) fn show_response(state: &mut AppState, response: HttpResponse) -> Task<Message> {

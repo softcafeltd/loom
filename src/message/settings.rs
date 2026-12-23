@@ -38,6 +38,8 @@ pub(crate) enum SettingsMsg {
     CompanyLinkOpened(crate::state::about::CompanyLink, bool),
     CompanyLinkCopied(crate::state::about::CompanyLink),
     LicencesToggled,
+    LicenceOpened(usize),
+    LicenceClosed,
 }
 
 /// The individual TLS/connection settings, for `SettingsMsg::TlsOptionToggled`.

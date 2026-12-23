@@ -2,13 +2,17 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-24 · **6 / 7 phases done** · L0 to L5 are done and committed on `loom-foundation`, not pushed
+Last updated: 2026-12-24 · **6 / 7 phases done** · L0 to L5 are done; L6 is in review. Everything is committed on `loom-foundation`, not pushed
 
 ## Resume here
 
-L0 to L5 are done and committed on branch `loom-foundation`. The owner asked on 2026-12-23 for the remaining phases in order, with one commit for each. Any push waits until the owner asks.
+All seven phases are built and committed on branch `loom-foundation`. Nothing is pushed; any push waits until the owner asks.
 
-L6 is the next and last phase.
+L6 stays in review because three things need the owner or a build server:
+
+1. Push the branch, so that CI builds and tests on Windows, macOS and Linux.
+2. Start the release workflow by hand once. It builds, signs and packages both programs for the three systems and tries each `loom-cli` download (L6.2, L6.4).
+3. Check the name "Loom" as a trademark before a public launch (G5).
 
 ## Progress dashboard
 
@@ -20,14 +24,14 @@ L6 is the next and last phase.
 | L3 | Performance | DONE | L6 | L2 |
 | L4 | "Dye house" signature look | DONE | L6 | L1, G2 |
 | L5 | GraphQL explorer, import and export | DONE | L6 | L2 |
-| L6 | Release readiness | NOT STARTED | release | L3, L4, L5 |
+| L6 | Release readiness | IN REVIEW | release | L3, L4, L5 |
 
 | Gate | Condition | Status |
 |---|---|---|
-| G1 | Old-name search (contents, file names and built programs) returns zero | met for L1 on 2026-12-23 (debug builds); repeat on release builds in L6 |
+| G1 | Old-name search (contents, file names and built programs) returns zero | met: zero in the source and in the release builds of both programs, 2026-12-24 |
 | G2 | You approve the mockups before any screen changes | met: approved by the owner on 2026-12-23 |
 | G3 | MIT notice present in `THIRD_PARTY_NOTICES.md` | met |
-| G4 | You approve any new dependency; `cargo deny check` passes | met for L1: no dependency added, check passes |
+| G4 | You approve any new dependency; `cargo deny check` passes | met: no phase added a dependency without approval, and the check passes |
 | G5 | Trademark check on the name "Loom" before public launch (yours) | not met |
 
 ## Context
@@ -94,6 +98,9 @@ Measured on Windows 11 with Rust 1.100.1 and debug builds. macOS and Linux have 
 | 22 | GraphQL is read by a small parser of our own in `loom-graphql`, without a new dependency | Compared with `apollo-compiler`, `apollo-parser`, `graphql-parser` and `async-graphql-parser`. None accepts `{{variables}}` in a query or tells what fits at a cursor, so the harder half would have been ours anyway. G4 is not touched | AGREED |
 | 23 | The suggestion list is an overlay of the app, not the editor's language-server popup | The popup needs the language-server feature and a running server. The editor widget gained only the marks under mistakes and one call that replaces a range as a single undo step | AGREED |
 | 24 | Fixtures for Insomnia and Bruno come from the test files of those projects, with their MIT licences beside them | They are real files written by those apps, and hold no private data | AGREED |
+| 25 | The licences of the Rust libraries come from `scripts/licences.py`, not from `cargo-about` | It reads what `cargo metadata` and the downloaded sources already hold, so no tool has to be added or approved (G4). CI checks that the file is up to date | AGREED |
+| 26 | A data folder is known to the keyring by its resolved path, whether or not it exists yet | The first start used the typed path and the second the resolved one, so the second start did not find the key. A key saved under the old name is copied to the new one, and the old one stays | AGREED |
+| 27 | Replaced and deleted data is overwritten in the database, and the journal is emptied on exit | A value typed before its variable was marked secret stayed readable in the journal | AGREED |
 
 **Approaches considered.** *Import then transform* (chosen) keeps about 70k lines of tested behaviour. *Clean-room rewrite* would remove the MIT notice, but discards that work. *Import with git history* keeps the old name in every past commit.
 
@@ -352,13 +359,13 @@ Schema states: none, loading, ready with fetch time, failed with reason. Stale r
 Checked by tests and rendered screens. Nobody has tried the explorer by hand yet; that is part of the smoke checklist.
 
 # Phase L6: Release readiness
-Status: NOT STARTED · Blocks: release · Depends on: L3, L4, L5 · Est: medium
+Status: IN REVIEW · Blocks: release · Depends on: L3, L4, L5 · Est: medium
 
-- [ ] L6.1 Run the verification table and smoke checklist; add tests for gaps in variables, serialisation and request/response handling.
-- [ ] L6.2 Windows, macOS and Linux packages named Loom. The release workflow is manual at first, not on every push.
-- [ ] L6.5 Generate licence notices for every Rust dependency and include them in the licences view and in both downloads. The current file covers the application code, the editor and the fonts only. Ask before adding a tool such as `cargo-about`.
-- [ ] L6.4 Build, sign and publish `loom-cli` for the same platforms, with the licence files, and test its download in a CI job.
-- [ ] L6.3 Update `docs/SECURITY_AUDIT.md`, screenshots and changelog.
+- [x] L6.1 Run the verification table and smoke checklist; add tests for gaps in variables, serialisation and request/response handling.
+- [ ] L6.2 Windows, macOS and Linux packages named Loom. The release workflow is manual at first, not on every push. The workflow is written; it has not run yet.
+- [x] L6.5 Generate licence notices for every Rust dependency and include them in the licences view and in both downloads. The current file covers the application code, the editor and the fonts only. Ask before adding a tool such as `cargo-about`.
+- [ ] L6.4 Build, sign and publish `loom-cli` for the same platforms, with the licence files, and test its download in a CI job. The jobs are written, and the download test passes on Windows with a package made by hand; the workflow has not run yet.
+- [x] L6.3 Update `docs/SECURITY_AUDIT.md`, screenshots and changelog.
 
 ## 1. Backend Architecture
 Fixes only.
@@ -370,6 +377,26 @@ Fixes only.
 **Exit criteria**
 - [ ] Every verification row passes and G1 to G4 are met. G5 is yours before public launch.
 
+### Results of L6
+
+| Check | Result |
+|---|---|
+| Tests, default features | 1,790 passed, 0 failed, 20 ignored (benchmarks and screenshots) |
+| Tests, `--no-default-features`, app and `loom-cli` | 714 passed, 0 failed, 19 ignored |
+| Lints, format, dependencies | no warnings with and without optional features; `cargo fmt` and `cargo deny check` pass |
+| Release programs on Windows | built with the final sources; old-name search zero in both |
+| Smoke checklist | done on the release build by a script that clicks and types in its window, against a local server. The full list ran on the release build from before the last fixes; the final build repeated sending, secrets, restart, second window, keyboard use and the `loom-cli` runs |
+| Screenshots against L5 | 184 of 200 identical; the other 16 differ only in the moving shuttle and in the branch name before the first commit |
+
+The smoke checklist found faults that the tests had missed. Each is fixed and has a test:
+
+- The second start on a new data folder could not find the vault key and opened read-only.
+- A value marked secret after it was typed stayed readable in the database's journal.
+- Typing while a dialog was open changed the request behind it.
+- Source Control showed a changed flow by its file name, and always `main` before the first commit.
+
+Not done here: builds on macOS and Linux, signing, and a look at the macOS icon. They need the release workflow.
+
 ---
 
 ## Verification
@@ -378,25 +405,25 @@ Run after every phase and report failures as they are. Build tests once, then ru
 
 | Claim | How | Status |
 |---|---|---|
-| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1 to L5 |
-| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1 to L5 |
-| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | DONE for L2 to L5: no warnings in any package |
-| Dependencies and licences | `cargo deny check` | DONE for L1 to L5 |
-| No old name | G1 search | DONE for L1 to L5 (source) |
+| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1 to L6 |
+| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1 to L6 |
+| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | DONE for L2 to L6: no warnings in any package |
+| Dependencies and licences | `cargo deny check` | DONE for L1 to L6 |
+| No old name | G1 search | DONE for L1 to L6 (source and release programs) |
 | Company links open only on click; licences view shows the MIT notice | app tests and smoke check | DONE for L1: app tests and rendered screens pass, both links clicked by hand on 2026-12-23 |
-| No hidden traffic | `tests/offline_guard.rs` | DONE for L1 to L5 (source and dependency check only) |
+| No hidden traffic | `tests/offline_guard.rs` | DONE for L1 to L6. The idle release build held no network connection, and its servers listen on 127.0.0.1 only |
 
-**Manual smoke checklist** (release build, empty data directory)
-- [ ] First launch creates `com.softcafesolution.loom/loom.db`; a second window opens read-only.
-- [ ] About page shows company details; both links and the licences view work.
-- [ ] Send GET and POST; cancel a slow request; save a response over 10 MB.
-- [ ] Bearer, Basic, API key and OAuth2 client credentials reach a local server correctly.
-- [ ] Variables, secrets and environments survive a restart; secrets are encrypted on disk.
-- [ ] Import and export Postman, cURL, OpenAPI, Insomnia and Bruno.
-- [ ] Collection runner, mock server, capture proxy, flow and load test each run once.
-- [ ] `loom-cli` runs a collection saved in the app and one from a file; `load`, `flow` and `mock` each run once; exit codes are 0, 1 and 2 as documented.
-- [ ] Main workflow works by keyboard only, in both themes.
+**Manual smoke checklist** (release build, empty data directory; run on Windows on 2026-12-24)
+- [x] First launch creates `com.softcafesolution.loom/loom.db`; a second window opens read-only.
+- [x] About page shows company details; both links and the licences view work. The links were clicked by hand in L1, not again.
+- [x] Send GET and POST; cancel a slow request; save a response over 10 MB.
+- [x] Bearer, Basic, API key and OAuth2 client credentials reach a local server correctly.
+- [x] Variables, secrets and environments survive a restart; secrets are encrypted on disk.
+- [x] Import and export Postman, cURL, OpenAPI, Insomnia and Bruno. Postman import and Loom export in the window; the other formats through the tests.
+- [x] Collection runner, mock server, capture proxy, flow and load test each run once.
+- [x] `loom-cli` runs a collection saved in the app and one from a file; `load`, `flow` and `mock` each run once; exit codes are 0, 1 and 2 as documented. All with the release program.
+- [x] Main workflow works by keyboard only, in both themes.
 
 ## Critical files
 
-Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request/`, `src/state/tabs/`, `src/ui/theme.rs`, `src/ui/fonts.rs`, `src/ui/start/`, `src/ui/sidebar/nav/`, `src/ui/components/shuttle/`, `src/ui/widgets/key_target.rs`, `src/gallery.rs`, `assets/brand/`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/migrations/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,download,response,transport}.rs`, `src/app/update/download.rs`, `src/app/boot/bench.rs`, `scripts/measure.ps1`, `docs/PERFORMANCE.md`, `crates/loom-formats/src/import/{registry,swagger}.rs`, `crates/loom-formats/src/import/postman/`, `crates/loom-graphql/`, `crates/loom-formats/src/import/{insomnia,bruno}/`, `crates/loom-formats/src/import/swagger/export.rs`, `src/ui/request/graphql/`, `src/ui/widgets/suggestion_host.rs`, `src/app/update/graphql/`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`.
+Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request/`, `src/state/tabs/`, `src/ui/theme.rs`, `src/ui/fonts.rs`, `src/ui/start/`, `src/ui/sidebar/nav/`, `src/ui/components/shuttle/`, `src/ui/widgets/key_target.rs`, `src/gallery.rs`, `assets/brand/`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/migrations/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,download,response,transport}.rs`, `src/app/update/download.rs`, `src/app/boot/bench.rs`, `scripts/measure.ps1`, `docs/PERFORMANCE.md`, `crates/loom-formats/src/import/{registry,swagger}.rs`, `crates/loom-formats/src/import/postman/`, `crates/loom-graphql/`, `crates/loom-formats/src/import/{insomnia,bruno}/`, `crates/loom-formats/src/import/swagger/export.rs`, `src/ui/request/graphql/`, `src/ui/widgets/suggestion_host.rs`, `src/app/update/graphql/`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`, `RUST_LICENCES.md`, `scripts/licences.py`, `scripts/try-cli.sh`, `crates/loom-core/src/charset.rs`, `src/ui/settings/licences.rs`.

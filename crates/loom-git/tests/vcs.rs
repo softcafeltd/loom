@@ -644,6 +644,16 @@ fn discarding_changes_switches_and_keeps_files_never_committed() {
 fn current_branch_follows_head_and_never_creates_a_repository() {
     let empty = TempDir::new("vcs-head");
     assert_eq!(current_branch(empty.path()), None);
+    let unborn = repo("vcs-branch-unborn");
+    Repository::open(unborn.path())
+        .unwrap()
+        .set_head("refs/heads/trunk")
+        .unwrap();
+    assert_eq!(
+        current_branch(unborn.path()).as_deref(),
+        Some("trunk"),
+        "the branch the first commit will be on"
+    );
     assert!(!empty.path().join(".git").exists());
 
     let (dir, _) = committed_repo("on main");

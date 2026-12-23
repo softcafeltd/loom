@@ -136,7 +136,10 @@ pub(super) fn handle(state: &mut AppState, msg: SettingsMsg) -> Task<Message> {
         }
         SettingsMsg::LicencesToggled => {
             state.about.licences_shown = !state.about.licences_shown;
+            state.about.open_licence = None;
         }
+        SettingsMsg::LicenceOpened(index) => state.about.open_licence = Some(index),
+        SettingsMsg::LicenceClosed => state.about.open_licence = None,
         SettingsMsg::ProxyCaExportAsked => return super::capture_ca::export(state),
         SettingsMsg::ProxyCaReadyToExport(result) => {
             return super::capture_ca::ready_to_export(state, result);
@@ -395,6 +398,8 @@ mod tests {
         let _ = send(&mut state, SettingsMsg::LicencesToggled);
         assert!(state.about.licences_shown);
         window.save(&state, "settings_licences");
+        let _ = send(&mut state, SettingsMsg::LicenceOpened(0));
+        window.save(&state, "settings_licence");
         let _ = send(&mut state, SettingsMsg::PageSelected(Page::About));
         assert!(!state.about.licences_shown, "About opens on its overview");
     }

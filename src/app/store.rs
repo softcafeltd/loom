@@ -93,6 +93,16 @@ impl Store {
             .map_err(|e| e.to_string())
     }
 
+    /// [`flush`](Self::flush), leaving nothing in the database's journal.
+    pub(crate) fn finish(&self) -> Result<(), String> {
+        if !self.writable {
+            return self.flush();
+        }
+        self.thread
+            .run_blocking(|store| store.empty_journal())
+            .map_err(|e| e.to_string())
+    }
+
     /// The messages of writes that failed, as they fail.
     pub(crate) fn failures(&self) -> Subscription<Message> {
         Subscription::run_with(self.feed.clone(), |feed| {

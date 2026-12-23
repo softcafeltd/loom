@@ -41,7 +41,7 @@ pub(crate) fn save_before_exit(state: &mut AppState) {
         persist_session(state);
     }
     if let Some(store) = &state.store
-        && let Err(e) = store.flush()
+        && let Err(e) = store.finish()
     {
         eprintln!("loom: the last save didn't land: {e}");
     }

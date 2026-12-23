@@ -10,6 +10,7 @@ This is a review of the source code by the maintainers. No outside party has aud
 |---|---|
 | Telemetry, updates | None. No analytics, crash-reporting or updater library is included. |
 | Requests | Go only to addresses the user enters, directly or through an import, script, flow or proxy setting. |
+| GraphQL schemas | Fetched only when the user presses the button, with the same checks as a request: protected environments, leaking secrets, proxy and certificates. |
 | Links | The About page opens the SoftCafe website or an email in the default program, only on a click. |
 | Git | Clone, fetch, pull and push run the system's `git`, only when the user presses the button. |
 | Redirects | At most 10. When a redirect leaves the original site, headers the user supplied are dropped, `Authorization` included. |
@@ -26,6 +27,8 @@ This is a review of the source code by the maintainers. No outside party has aud
 
 **How.** XChaCha20-Poly1305 with a random 256-bit key and a new random nonce for each value. The key is kept in Windows Credential Manager, macOS Keychain or the Linux Secret Service, under `com.softcafesolution.loom`, with a separate key for each data directory.
 
+**Older copies.** A value typed before its variable was marked secret was stored readable until then. Loom overwrites replaced and deleted data in the database, and empties the database's journal when the app closes, so no readable copy stays in those files. After a crash the journal keeps it until the next normal close. Backups made in the meantime, and blocks an SSD has set aside, are outside Loom's reach.
+
 **When it fails.**
 
 - No keyring: secrets are stored unencrypted and the status bar says so. With **Require encryption** on, Loom opens read-only instead.
@@ -37,9 +40,15 @@ This is a review of the source code by the maintainers. No outside party has aud
 
 **Remaining risks.**
 
-- Secrets typed directly into a URL or body are stored as typed, in history too.
+- Secrets typed directly into a URL or body are stored as typed, in history too. The address kept with a GraphQL schema leaves out the query and any sign-in.
 - A password inside a proxy address in Settings is stored unencrypted.
 - Copying the recovery key puts it on the system clipboard.
+
+## Files
+
+- **Responses.** Loom keeps the first 10 MB of a body in memory. A larger one can be written to a file the user picks. The file appears under its name only when it is complete, and a cancelled or failed download leaves nothing behind.
+- **Imports.** The Insomnia, Bruno, OpenAPI and GraphQL readers have seeded fuzz tests, because a release build ends on a panic. A Bruno folder is read without leaving it: links inside it are not followed.
+- **OpenAPI export.** Credentials are always left out, whatever the "Include secrets" switch says. Loom also warns when a known secret is still in the text.
 
 ## Scripts
 

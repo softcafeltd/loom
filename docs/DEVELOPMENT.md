@@ -71,7 +71,7 @@ A schema is fetched only when the user asks. The fetch takes the same way as a r
 
 SQLite is the source of truth. Start-up reads it once, then every write is queued on a `StoreThread`, so the interface never waits for the disk. The session is saved 1.5 seconds after the last change.
 
-The data directory is `com.softcafesolution.loom` inside the operating system's data folder. `loom --data-dir <folder>` uses another one, which keeps experiments away from your own data. One process writes to it; a second one opens it read-only. The database is `loom.db`.
+The data directory is `com.softcafesolution.loom` inside the operating system's data folder. `loom --data-dir <folder>` uses another one, which keeps experiments away from your own data. Give `loom-cli` the same option when you try things out: a source that is not a file is looked up in the data directory, which opens it and brings its database up to date. One process writes to it; a second one opens it read-only. The database is `loom.db`.
 
 The schema is in `crates/loom-store/migrations/`, one SQL file for each version. File names start with an ascending number. To change the schema, add the next file and list it in `MIGRATIONS` in `schema.rs`; never edit a released one.
 
@@ -89,6 +89,7 @@ The Git store is a version layer on top. Secrets are blanked when files are writ
 - **Scripts have limits.** Each runs on its own thread with a 15 second deadline, plus loop and recursion limits. boa has no memory limit.
 - **The editor is vendored.** `vendor/iced-code-editor` contains our changes to [iced-code-editor](https://github.com/LuDog71FR/iced-code-editor) and is outside the workspace.
 - **No git dependencies or submodules.**
+- **Licence texts.** `RUST_LICENCES.md` holds the licence of every Rust library in the programs, and of the C libraries they bundle. After a dependency change, run `python scripts/licences.py`. CI fails when the file is out of date. The app shows it under About, next to `THIRD_PARTY_NOTICES.md`.
 
 ## Testing
 
@@ -117,7 +118,9 @@ The folder may hold a copy of a `loom.db`, or be empty. On Windows, `scripts/mea
 
 ## Releases
 
-`.github/workflows/release.yml` is started by hand. It tests, builds packages for Windows, macOS and Linux, and publishes a GitHub release only when everything passed. The version comes from `Cargo.toml`, or from the version you enter.
+`.github/workflows/release.yml` is started by hand. It tests, builds the app and `loom-cli` for Windows, macOS and Linux, and tries each `loom-cli` download with `scripts/try-cli.sh`. It publishes a GitHub release only when everything passed. The version comes from `Cargo.toml`, or from the version you enter.
+
+Publish only what this workflow built. A program contains the paths its libraries were compiled from, so a build from your own computer would show your user name.
 
 Builds are unsigned until these are set in the repository settings:
 

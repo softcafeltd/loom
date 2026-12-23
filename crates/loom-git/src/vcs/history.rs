@@ -82,11 +82,18 @@ pub fn current_branch(data_dir: &Path) -> Option<String> {
         .map(|repo| branch_name(&repo))
 }
 
-/// The checked-out branch's short name; `main` before the first commit.
+/// The checked-out branch's short name, which HEAD holds even before the
+/// first commit.
 fn branch_name(repo: &Repository) -> String {
+    let unborn = || {
+        let head = repo.find_reference("HEAD").ok()?;
+        let target = head.symbolic_target().ok()??;
+        target.strip_prefix("refs/heads/").map(str::to_owned)
+    };
     repo.head()
         .ok()
         .and_then(|h| h.shorthand().ok().map(str::to_owned))
+        .or_else(unborn)
         .unwrap_or_else(|| "main".to_owned())
 }
 

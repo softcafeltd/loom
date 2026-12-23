@@ -7,6 +7,7 @@ pub mod baseline;
 pub mod batch;
 pub mod bulk;
 pub mod capture;
+pub mod charset;
 pub mod checks;
 pub mod compare;
 pub mod contract;

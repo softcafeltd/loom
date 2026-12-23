@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use iced::widget::{column, container, hover, row, text, text_input};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
+use loom_core::flow::Flow;
+
 use crate::app::AppState;
 use crate::domain::collection::Collection;
 use crate::message::{GitMsg, Message};
@@ -20,6 +22,8 @@ use super::section;
 
 /// The git file of the global scripts.
 const GLOBAL_SCRIPTS_FILE: &str = "global.json";
+/// Where git keeps the flows.
+const FLOW_FOLDER: &str = "flows/";
 const COMMITS_SHOWN: usize = 40;
 const CHANGES_SHOWN: usize = 80;
 const DIFF_HEIGHT: f32 = 160.0;
@@ -30,12 +34,19 @@ const SHORT_HASH: usize = 7;
 pub(super) fn change_label(
     path: &str,
     collections: &[Collection],
+    flows: &[Flow],
     removed: &HashMap<String, String>,
 ) -> String {
     if path == GLOBAL_SCRIPTS_FILE {
         return "Global scripts".to_owned();
     }
     let id = path.strip_suffix(".json").unwrap_or(path);
+    if let Some(flow) = id
+        .strip_prefix(FLOW_FOLDER)
+        .and_then(|id| flows.iter().find(|flow| flow.id == id))
+    {
+        return flow.name.clone();
+    }
     collections
         .iter()
         .find(|c| c.id == id)
@@ -68,6 +79,7 @@ pub(super) fn changes<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a
         let label = change_label(
             &change.path,
             &state.collections,
+            &state.flows,
             &state.sidebar.git_removed_names,
         );
         let label = Measured::new(label, TEXT_MD, Face::Regular);
@@ -258,14 +270,33 @@ mod tests {
             auth: Default::default(),
             passthrough: Default::default(),
         }];
+        let flows = vec![Flow::new("c1".into(), "Checkout".into())];
         let removed = HashMap::from([("c2".to_owned(), "Old API".to_owned())]);
-        assert_eq!(change_label("c1.json", &collections, &removed), "Acme API");
-        assert_eq!(change_label("c2.json", &collections, &removed), "Old API");
         assert_eq!(
-            change_label("global.json", &collections, &removed),
+            change_label("c1.json", &collections, &flows, &removed),
+            "Acme API"
+        );
+        assert_eq!(
+            change_label("c2.json", &collections, &flows, &removed),
+            "Old API"
+        );
+        assert_eq!(
+            change_label("global.json", &collections, &flows, &removed),
             "Global scripts"
         );
-        assert_eq!(change_label("notes.md", &collections, &removed), "notes.md");
+        assert_eq!(
+            change_label(
+                &format!("flows/{}.json", flows[0].id),
+                &collections,
+                &flows,
+                &removed
+            ),
+            "Checkout"
+        );
+        assert_eq!(
+            change_label("notes.md", &collections, &flows, &removed),
+            "notes.md"
+        );
     }
 
     #[test]

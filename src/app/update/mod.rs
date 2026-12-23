@@ -52,7 +52,13 @@ pub(crate) fn update(state: &mut AppState, message: Message) -> Task<Message> {
     let shown_before = state.tabs.times_shown;
     let log_before = message_log::shown(state);
     let may_change_flow = !only_moves_or_runs(&message);
+    let modal_before = state.modal_open();
     let task = dispatch(state, message);
+    let task = if state.modal_open() && !modal_before {
+        app_msg::take_focus(state).chain(task)
+    } else {
+        task
+    };
     let task = Task::batch([task, graphql::follow(state, dirty)]);
     mocks::follow_collections(state);
     if may_change_flow {
@@ -605,12 +611,14 @@ mod modal_focus_tests {
     use futures_util::StreamExt as _;
     use iced::advanced::renderer::Headless;
     use iced::advanced::widget::operation::{self, Operation, Outcome, focusable};
-    use iced::{Pixels, Size, Task};
+    use iced::keyboard::{self, Key, key};
+    use iced::{Event, Pixels, Point, Size, Task};
     use iced_runtime::Action;
     use iced_runtime::user_interface::{Cache, UserInterface};
 
     use crate::message::{AppMsg, Message, RequestMsg};
     use crate::test_support::TempDir;
+    use crate::test_window::TestWindow;
     use crate::ui::request::url_bar::URL_EDITOR_ID;
 
     /// Tab and Shift+Tab presses, more than the dialog has fields.
@@ -664,6 +672,50 @@ mod modal_focus_tests {
                 Outcome::None => return None,
             }
         }
+    }
+
+    fn typed(letter: &str) -> Event {
+        let key = Key::Character(letter.into());
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: key.clone(),
+            modified_key: key,
+            physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+            location: keyboard::Location::Standard,
+            modifiers: keyboard::Modifiers::empty(),
+            text: Some(letter.into()),
+            repeat: false,
+        })
+    }
+
+    #[test]
+    fn typing_under_a_question_changes_nothing_behind_it() {
+        let dir = TempDir::new("modal-typing");
+        let mut state = crate::app::scratch_state(dir.path().to_path_buf());
+        let tab = state.tabs.active_tab_mut();
+        tab.set_url("https://api.example.com/users".to_owned());
+        tab.modified = true;
+        let id = tab.id.clone();
+        let mut window = TestWindow::new();
+        let focused = super::update(&mut state, Message::App(AppMsg::FocusUrlBar));
+        window.run(&state, focused);
+        let away = Point::new(-1.0, -1.0);
+        assert!(
+            !window.input(&state, away, &[typed("x")]).is_empty(),
+            "the URL bar takes the letter"
+        );
+        let _ = state
+            .tabs
+            .active_tab_mut()
+            .body_editor
+            .update(&iced_code_editor::Message::CanvasFocusGained);
+
+        let asked = super::update(&mut state, Message::Request(RequestMsg::CloseTab(id)));
+        assert!(state.modal_open());
+        window.run(&state, asked);
+
+        let published = window.input(&state, away, &[typed("x")]);
+        assert!(published.is_empty(), "{published:?}");
+        assert!(!state.tabs.active_tab().body_editor.has_keyboard_focus());
     }
 
     #[test]

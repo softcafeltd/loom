@@ -8,6 +8,11 @@ Loom keeps your collections, environments and history on your own machine, and o
 
 It comes as a desktop app and as `loom-cli`, which runs the same collections in a terminal or CI.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-dark.png">
+  <img src="docs/images/app-light.png" alt="Loom with a collection on the left, a GET request in the middle and its JSON response on the right">
+</picture>
+
 Made by [SoftCafe IT Solution Ltd.](https://softcafesolution.com/)
 
 > Loom is at version 0.1.0 and under active development. There is no packaged release yet; [build it from source](#build-from-source).
@@ -88,6 +93,6 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Settings, Shortcuts has the full li
 
 Copyright (c) 2026 SoftCafe IT Solution Ltd. and contributors.
 
-Loom is free software under the [GNU General Public License, version 3 or later](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The Loom and SoftCafe names and logos are covered by [TRADEMARKS.md](TRADEMARKS.md).
+Loom is free software under the [GNU General Public License, version 3 or later](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [RUST_LICENCES.md](RUST_LICENCES.md). The Loom and SoftCafe names and logos are covered by [TRADEMARKS.md](TRADEMARKS.md).
 
 "Postman" is a trademark of Postman, Inc. Loom is independent and is not affiliated with or endorsed by Postman, Inc.

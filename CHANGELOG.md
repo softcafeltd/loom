@@ -15,7 +15,18 @@ Notable changes to Loom. The format follows [Keep a Changelog](https://keepachan
 - `loom-cli` runs Insomnia and Bruno collections, and takes `--env` from the file when it has an environment of that name.
 - "Send again and save" writes a response of any size to a file. The viewer keeps showing the first 10 MB.
 - `--data-dir <folder>` starts the app on another data folder.
+- The release workflow also builds `loom-cli` for Windows, macOS and Linux, and tries each download before publishing.
+- The licences view and every download include the licence of each Rust library in Loom.
+- Responses in Latin-1, Windows-1252 and UTF-16 are shown as text. Saving one keeps its original bytes.
 
 ### Changed
 
 - OpenAPI import turns security schemes into Bearer, Basic, API key or OAuth 2.0 settings with variables in place of secrets. Paths use `/pets/:id`, requests take the auth of their collection, and optional query parameters come switched off.
+
+### Fixed
+
+- The second start on a new data folder no longer says that the vault key doesn't match. The key was filed under two names, one before the folder existed and one after. A key saved under the old name is found and kept.
+- A value marked as secret after it was typed no longer stays readable in the database's journal once Loom is closed. Deleted values are overwritten.
+- Typing while a dialog is open no longer changes the request behind it.
+- `loom-cli <command> --help` shows the help of that command.
+- Source Control shows the name of a changed flow, and the right branch before the first commit.

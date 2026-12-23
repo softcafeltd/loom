@@ -185,13 +185,17 @@ impl Reporter {
 }
 
 pub(crate) fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
+    let args: Vec<String> = args.into_iter().collect();
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        return Ok(Command::Help);
+    }
     let mut args = args.into_iter();
     match args.next().as_deref() {
         Some("run") => parse_run(args).map(|options| Command::Run(Box::new(options))),
         Some("load") => parse_load(args).map(|options| Command::Load(Box::new(options))),
         Some("flow") => parse_flow(args).map(|args| Command::Flow(Box::new(args))),
         Some("mock") => parse_mock(args).map(|args| Command::Mock(Box::new(args))),
-        Some("-h" | "--help" | "help") => Ok(Command::Help),
+        Some("help") => Ok(Command::Help),
         Some("-V" | "--version") => Ok(Command::Version),
         Some(other) => Err(format!("unknown command '{other}'")),
         None => Err("missing command".to_owned()),
@@ -592,6 +596,12 @@ mod tests {
         assert_eq!(run(&["a", "--data"]).unwrap_err(), "--data needs a value");
         assert_eq!(parse(Vec::new()).unwrap_err(), "missing command");
         assert_eq!(parse(["--help".to_owned()]).unwrap(), Command::Help);
+        for command in ["run", "load", "flow", "mock"] {
+            for option in ["--help", "-h"] {
+                let args = [command, "shop.json", option].map(str::to_owned);
+                assert_eq!(parse(args).unwrap(), Command::Help, "{command} {option}");
+            }
+        }
     }
 
     #[test]

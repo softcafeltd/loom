@@ -86,3 +86,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Licence texts are up to date
+        run: python3 scripts/licences.py --check

@@ -10,8 +10,8 @@ use loom_store::vault::{
     self, BACKUP_FILE, KeyStore, Locked, MemoryKeyStore, Vault, VaultError, VaultKey, VaultStatus,
 };
 use loom_store::{
-    Connection, create_collection, create_group, create_request, get_collections, get_environments,
-    get_groups, get_requests, save_environment,
+    Connection, SqliteStore, create_collection, create_group, create_request, delete_environment,
+    get_collections, get_environments, get_groups, get_requests, save_environment,
 };
 use loom_testkit::TempDir;
 
@@ -207,6 +207,60 @@ fn a_secret_written_after_unlock_is_ciphertext_in_the_file() {
     assert_secrets_readable(&conn);
 }
 
+fn assert_not_on_disk(dir: &TempDir, value: &str) {
+    for file in ["loom.db", "loom.db-wal"] {
+        let bytes = std::fs::read(dir.path().join(file)).unwrap();
+        assert!(
+            !bytes
+                .windows(value.len())
+                .any(|part| part == value.as_bytes()),
+            "{file} still holds the value"
+        );
+    }
+}
+
+fn environment_holding(value: &str) -> AppEnvironment {
+    AppEnvironment {
+        id: "local".into(),
+        name: "Local".into(),
+        variables: HashMap::from([("token".to_owned(), value.to_owned())]),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_value_marked_secret_later_leaves_no_readable_copy_behind() {
+    let dir = TempDir::new("vault-marked-later");
+    let conn = loom_store::open(dir.path()).unwrap();
+    vault::unlock(&conn, dir.path(), &MemoryKeyStore::default(), true).unwrap();
+    let mut env = environment_holding(ENV_SECRET);
+    save_environment(&conn, &env).unwrap();
+    env.secret.insert("token".into());
+    save_environment(&conn, &env).unwrap();
+
+    let store = SqliteStore::from_connection(conn);
+    store.empty_journal().unwrap();
+
+    assert_not_on_disk(&dir, ENV_SECRET);
+    assert_eq!(
+        get_environments(store.connection()).unwrap()[0].variables["token"],
+        ENV_SECRET
+    );
+}
+
+#[test]
+fn a_deleted_value_leaves_no_readable_copy_behind() {
+    let dir = TempDir::new("vault-deleted");
+    let store = SqliteStore::from_connection(loom_store::open(dir.path()).unwrap());
+    save_environment(store.connection(), &environment_holding(ENV_PLAIN)).unwrap();
+    store.empty_journal().unwrap();
+
+    delete_environment(store.connection(), "local").unwrap();
+    store.empty_journal().unwrap();
+
+    assert_not_on_disk(&dir, ENV_PLAIN);
+}
+
 #[test]
 fn the_next_start_unlocks_with_the_stored_key_and_drops_the_backup() {
     let dir = TempDir::new("vault-restart");
@@ -336,6 +390,16 @@ fn a_database_from_before_the_vault_reads_as_never_sealed() {
         vault::unlock(&conn, dir.path(), &MemoryKeyStore::default(), false).unwrap(),
         VaultStatus::Plaintext { .. }
     ));
+}
+
+#[test]
+fn a_data_folder_keeps_its_name_once_it_is_created() {
+    let dir = TempDir::new("vault-new-folder");
+    let folder = dir.path().join("not").join("created yet");
+    let before = loom_store::proxy_ca_name(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    assert_eq!(loom_store::proxy_ca_name(&folder), before);
+    assert_ne!(loom_store::proxy_ca_name(dir.path()), before);
 }
 
 #[test]

@@ -41,6 +41,16 @@ impl SqliteStore {
         })
     }
 
+    /// Moves the journal into the database and empties it. Until then it
+    /// keeps older versions of a row, such as a value from before it was
+    /// marked secret.
+    pub fn empty_journal(&self) -> Result<(), StoreError> {
+        Ok(self
+            .conn
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(DbError::from)?)
+    }
+
     /// The connection, for the crate's free functions.
     pub fn connection(&self) -> &Connection {
         &self.conn

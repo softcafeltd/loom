@@ -27,7 +27,7 @@ pub fn open(data_dir: &Path) -> rusqlite::Result<Connection> {
     // In WAL mode NORMAL keeps the database consistent through a crash and
     // skips the fsync on every commit; only the last commits can be lost.
     conn.execute_batch(
-        "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
+        "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA secure_delete = ON;",
     )?;
     for journal in ["-wal", "-shm"] {
         let journal = data_dir.join(format!("{DB_FILE}{journal}"));
