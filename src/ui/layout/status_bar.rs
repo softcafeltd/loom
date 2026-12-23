@@ -161,7 +161,7 @@ pub(super) fn status_bar<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, 
     let bar = bar.push(crate::ui::settings::network::network_chip(state, t));
     container(bar)
         .style(move |_| container::Style {
-            background: Some(Background::Color(t.canvas)),
+            background: Some(Background::Color(t.sidebar)),
             text_color: Some(t.text_muted),
             ..Default::default()
         })
@@ -186,13 +186,16 @@ mod tests {
             ("Parsing 2.0 MB command…", Tone::Progress),
             ("Reading clipboard…", Tone::Progress),
             ("Clipboard is empty.", Tone::Warning),
-            ("Nothing to export — no collections yet", Tone::Warning),
+            (
+                "Nothing to export yet. Create or import a collection first.",
+                Tone::Warning,
+            ),
             ("Enter a commit message first", Tone::Warning),
             ("Git error: authentication required", Tone::Error),
             ("Import error: bad json", Tone::Error),
             ("Could not save response: permission denied", Tone::Error),
             (
-                "That isn't a curl or HTTPie command — nothing imported.",
+                "Nothing imported: that isn't a cURL or HTTPie command.",
                 Tone::Error,
             ),
             (

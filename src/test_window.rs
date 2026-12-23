@@ -15,12 +15,6 @@ use iced_runtime::user_interface::{Cache, UserInterface};
 use crate::app::AppState;
 use crate::message::Message;
 
-const FONTS: [&[u8]; 4] = [
-    include_bytes!("../assets/fonts/lucide.ttf"),
-    include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
-    include_bytes!("../assets/fonts/NotoSans-Regular.ttf"),
-    include_bytes!("../assets/fonts/NotoSans-Medium.ttf"),
-];
 const SIZE: Size = Size::new(1280.0, 800.0);
 /// Longer than any entrance animation.
 const SETTLED: Duration = Duration::from_secs(2);
@@ -40,7 +34,7 @@ impl TestWindow {
 
     pub fn sized(size: Size) -> Self {
         let mut fonts = font_system().write().unwrap();
-        for bytes in FONTS {
+        for bytes in crate::ui::fonts::ALL {
             fonts.load_font(Cow::Borrowed(bytes));
         }
         drop(fonts);

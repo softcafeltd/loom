@@ -1498,6 +1498,7 @@ pub enum SettingsMsg {
     AppearanceAutomatic,
     SystemThemeChanged(iced::theme::Mode),
     LayoutDirectionToggled,
+    ReduceMotionToggled,
     ZoomSelected(f64),
     DefaultTimeoutChanged(String),
     GitNameChanged(String),

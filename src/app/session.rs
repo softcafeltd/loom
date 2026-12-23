@@ -61,6 +61,7 @@ pub(crate) fn session_from_state(state: &AppState) -> AppSession {
         theme_manual: !state.appearance_auto,
         horizontal_layout: state.horizontal_layout,
         panel_split: state.panel_split,
+        reduce_motion: state.reduce_motion,
         system_title_bar: state.window_prefs.system_title_bar,
         request_width: state.window_prefs.request_width,
         request_height: state.window_prefs.request_height,
@@ -87,11 +88,12 @@ pub(crate) fn session_from_state(state: &AppState) -> AppSession {
 /// ranges their controls allow, so a hand-edited or corrupt session can't
 /// boot into an unusable layout.
 pub(crate) fn boot_theme(sess: &AppSession) -> usize {
-    use crate::ui::theme::{APPLE_DARK, APPLE_LIGHT};
-    if sess.theme_manual || sess.theme_idx == APPLE_DARK {
+    use crate::ui::theme::{DEFAULT_THEME, LOOM_DARK, THEMES};
+    let is_kept = sess.theme_manual || sess.theme_idx == LOOM_DARK;
+    if is_kept && sess.theme_idx < THEMES.len() {
         sess.theme_idx
     } else {
-        APPLE_LIGHT
+        DEFAULT_THEME
     }
 }
 
@@ -102,11 +104,14 @@ pub(crate) fn restore_settings(state: &mut AppState, sess: &AppSession) {
     state.sidebar.panel = parse_sidebar_panel(&sess.sidebar_panel);
     state.sidebar.collapsed = sess.sidebar_collapsed;
     state.sidebar_width = if sess.sidebar_width.is_finite() {
-        sess.sidebar_width.clamp(160.0, 600.0)
+        sess.sidebar_width
+            .clamp(crate::ui::theme::SIDEBAR_MIN, crate::ui::theme::SIDEBAR_MAX)
     } else {
         crate::state::session::default_sidebar_width()
     };
     state.horizontal_layout = sess.horizontal_layout;
+    state.reduce_motion = sess.reduce_motion;
+    crate::ui::animation::set_reduced(sess.reduce_motion);
     state.window_prefs = window_prefs(sess);
     state.panel_split = if (1..=99).contains(&sess.panel_split) {
         sess.panel_split

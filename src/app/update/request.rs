@@ -252,6 +252,16 @@ fn complete(state: &mut AppState, name: &str) -> Task<Message> {
     }
 }
 
+fn keep_url_focus(was_start: bool, changed: Task<Message>) -> Task<Message> {
+    if was_start {
+        changed.chain(iced::widget::operation::focus(
+            crate::ui::request::url_bar::URL_EDITOR_ID,
+        ))
+    } else {
+        changed
+    }
+}
+
 pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
     let tab = state.tabs.active_tab_mut();
     record_undo(tab, &msg);
@@ -284,8 +294,11 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
             tab.modified = true;
         }
         RequestMsg::UrlEdited(action) => {
-            tab.revealed = true;
             use iced::widget::text_editor::{Action as UrlAction, Edit as UrlEdit};
+            let is_typed = url_action_edits_content(&action)
+                && !matches!(action, UrlAction::Edit(UrlEdit::Enter));
+            let was_start = is_typed && !tab.revealed;
+            tab.revealed |= is_typed;
             match action {
                 // The bar is single-line: Enter never lands.
                 UrlAction::Edit(UrlEdit::Enter) => return Task::none(),
@@ -316,7 +329,8 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
                         .perform(UrlAction::Edit(UrlEdit::Paste(Arc::new(clean))));
                     tab.completion = url_completion(&tab.url_editor);
                     let new_url = tab.url_editor.text();
-                    return handle(state, RequestMsg::UrlChanged(new_url));
+                    let changed = handle(state, RequestMsg::UrlChanged(new_url));
+                    return keep_url_focus(was_start, changed);
                 }
                 action => {
                     let edits = url_action_edits_content(&action);
@@ -326,7 +340,8 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
                     // navigation and selection mark nothing.
                     if edits {
                         let new_url = tab.url_editor.text();
-                        return handle(state, RequestMsg::UrlChanged(new_url));
+                        let changed = handle(state, RequestMsg::UrlChanged(new_url));
+                        return keep_url_focus(was_start, changed);
                     }
                     return Task::none();
                 }
@@ -884,7 +899,7 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
                 Err(_) => {
                     state.importing = false;
                     state.status_message =
-                        Some(format!("{name} is not valid text — nothing imported."));
+                        Some(format!("Nothing imported: {name} is not a text file."));
                     return Task::none();
                 }
             }
@@ -2208,7 +2223,7 @@ fn import_pasted_text(state: &mut AppState, text: String) -> Task<Message> {
         PastedCommand::Other => {
             state.importing = false;
             state.status_message =
-                Some("That isn't a curl or HTTPie command — nothing imported.".to_owned());
+                Some("Nothing imported: that isn't a cURL or HTTPie command.".to_owned());
             return Task::none();
         }
     };

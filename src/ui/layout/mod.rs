@@ -1,6 +1,6 @@
 use iced::{
-    Background, Border, Element, Length,
-    widget::{Space, Text, button, column, container, mouse_area, row},
+    Element, Length,
+    widget::{Space, column, container, mouse_area, row},
 };
 
 use crate::{
@@ -8,9 +8,8 @@ use crate::{
     message::{LayoutMsg, Message, RequestMsg, RequestTab, SidebarMsg, SidebarPanel, WindowMsg},
     ui::{
         components::{hairline, vhairline},
-        icons, request, response, sidebar,
-        styles::tip_at,
-        theme::{HAIRLINE, ICON_LG, Palette, RADIUS_SM, RAIL_WIDTH, REQUEST_PANE, Tokens},
+        request, response, sidebar,
+        theme::{HAIRLINE, REQUEST_PANE, SIDEBAR_MAX, SIDEBAR_MIN, Tokens},
         widgets::panel_splitter::{Orientation, pane_extent, panel_splitter},
     },
 };
@@ -27,7 +26,7 @@ pub(crate) use tab_bar::{reveal_active_tab, sync_strip_labels};
 
 use crate::ui::widgets::animated_width::animated_width;
 use crate::ui::widgets::motion::{Entrance, motion};
-use style::{canvas_style, icon_btn_style, sidebar_style};
+use style::{canvas_style, frame_style};
 
 fn variant_key<T>(value: &T) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -53,7 +52,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     .into();
     let mut frame = column![];
     if custom_frame {
-        frame = frame.push(title_bar::view(state, t));
+        frame = frame.push(container(title_bar::view(state, t)).style(frame_style));
     }
     frame = frame
         .push(protected_band::view(state))
@@ -123,12 +122,8 @@ pub(crate) const MODAL_ID: &str = "modal";
 
 fn left_panel(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
-    let rail = row![icon_rail(state), vhairline(t)];
     if state.sidebar.collapsed {
-        let panel = container(rail).style(sidebar_style).height(Length::Fill);
-        return row![animated_width(panel, RAIL_WIDTH, true)]
-            .height(Length::Fill)
-            .into();
+        return animated_width(container(Space::new()).style(frame_style), 0.0, true);
     }
     let panel_content: Element<Message> = match state.sidebar.panel {
         SidebarPanel::Collections => sidebar::collections::view(state),
@@ -142,177 +137,25 @@ fn left_panel(state: &AppState) -> Element<'_, Message> {
         Entrance::reveal(t.sidebar),
         variant_key(&state.sidebar.panel),
     );
-    let content_width = state.sidebar_width.clamp(160.0, 600.0);
+    let width = state.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
     let panel = container(
-        row![
-            rail,
-            container(panel_content)
-                .width(content_width)
-                .height(Length::Fill)
+        column![
+            sidebar::nav::tabs(state, t),
+            container(panel_content).height(Length::Fill),
+            sidebar::nav::tools(state, t),
         ]
+        .width(width)
         .height(Length::Fill),
     )
-    .style(sidebar_style)
-    .height(Length::Fill);
+    .style(frame_style);
     row![
-        animated_width(panel, RAIL_WIDTH + content_width, false),
-        crate::ui::widgets::sidebar_splitter::sidebar_splitter(
-            t,
-            RAIL_WIDTH + content_width,
-            |w| {
-                Message::Layout(crate::message::LayoutMsg::SidebarWidthChanged(
-                    w - RAIL_WIDTH,
-                ))
-            }
-        ),
+        animated_width(panel, width, false),
+        crate::ui::widgets::sidebar_splitter::sidebar_splitter(t, width, |w| {
+            Message::Layout(crate::message::LayoutMsg::SidebarWidthChanged(w))
+        }),
     ]
     .height(Length::Fill)
     .into()
-}
-
-fn icon_rail(state: &AppState) -> Element<'_, Message> {
-    let top_icons: [(SidebarPanel, fn() -> Text<'static>, &'static str); 5] = [
-        (SidebarPanel::Collections, icons::collections, "Collections"),
-        (SidebarPanel::History, icons::history, "History"),
-        (
-            SidebarPanel::Environments,
-            icons::environments,
-            "Environments",
-        ),
-        (SidebarPanel::Mocks, icons::server, "Mocks"),
-        (SidebarPanel::Git, icons::git_branch, "Source Control"),
-    ];
-
-    let mut top_col = column![].spacing(crate::ui::theme::SPACE_XS);
-    for (panel, icon, label) in top_icons {
-        let active = state.sidebar.panel == panel;
-        top_col = top_col.push(icon_btn(
-            icon(),
-            Message::Sidebar(SidebarMsg::PanelSelected(panel)),
-            active,
-            label,
-        ));
-    }
-    let capture_label = if state.capture.running.is_some() {
-        "Capture (running)"
-    } else {
-        "Capture"
-    };
-    top_col = top_col.push(icon_btn(
-        icons::network(),
-        Message::Capture(crate::message::CaptureMsg::Toggled),
-        state.capture.is_open,
-        capture_label,
-    ));
-
-    let settings_active = state.settings_page.is_some();
-    let collapsed = state.sidebar.collapsed;
-    container(
-        column![
-            top_col,
-            Space::new().height(Length::Fill),
-            collapse_toggle_btn(collapsed),
-            icon_btn(
-                icons::settings(),
-                Message::Settings(crate::message::SettingsMsg::PageSelected(
-                    crate::ui::settings::Page::General
-                )),
-                settings_active,
-                "Settings"
-            ),
-        ]
-        .height(Length::Fill)
-        .padding(iced::Padding {
-            top: 0.0,
-            right: 0.0,
-            bottom: 6.0,
-            left: 0.0,
-        })
-        .spacing(2),
-    )
-    .width(RAIL_WIDTH - HAIRLINE)
-    .height(Length::Fill)
-    .style(canvas_style)
-    .into()
-}
-
-fn collapse_toggle_btn(collapsed: bool) -> Element<'static, Message> {
-    let icon = if collapsed {
-        icons::arrow_right()
-    } else {
-        icons::arrow_left()
-    };
-
-    let btn = button(
-        container(icon.size(13).color(Palette::text_subtle()))
-            .center_x(Length::Fill)
-            .center_y(Length::Fill),
-    )
-    .on_press(Message::Sidebar(SidebarMsg::ToggleCollapsed))
-    .style(|_t, s| iced::widget::button::Style {
-        background: if matches!(s, iced::widget::button::Status::Hovered) {
-            Some(Background::Color(Palette::hover()))
-        } else {
-            None
-        },
-        text_color: Palette::text_subtle(),
-        border: Border {
-            radius: RADIUS_SM.into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    })
-    .width(30)
-    .height(26)
-    .padding(0);
-    let btn = tip_at(
-        btn,
-        if collapsed {
-            "Expand sidebar"
-        } else {
-            "Collapse sidebar"
-        },
-        iced::widget::tooltip::Position::Right,
-    );
-
-    container(btn)
-        .width(RAIL_WIDTH - HAIRLINE)
-        .height(30)
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center)
-        .into()
-}
-
-fn icon_btn(
-    icon: Text<'static>,
-    on_press: Message,
-    active: bool,
-    label: &'static str,
-) -> Element<'static, Message> {
-    let btn = button(
-        container(icon.size(ICON_LG).color(if active {
-            Palette::accent()
-        } else {
-            Palette::text_subtle()
-        }))
-        .center_x(Length::Fill)
-        .center_y(Length::Fill),
-    )
-    .on_press(on_press)
-    .style(move |t, s| icon_btn_style(t, s, active))
-    .width(34)
-    .height(34)
-    .padding(0);
-    // The rail is icon-only: without a label on hover, "layers" for
-    // Environments and "branch" for Source Control are guesswork.
-    let btn = tip_at(btn, label, iced::widget::tooltip::Position::Right);
-
-    container(btn)
-        .width(RAIL_WIDTH - HAIRLINE)
-        .height(40)
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center)
-        .into()
 }
 
 fn main_area<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
@@ -329,6 +172,14 @@ fn main_area<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
     let active_tab = state.tabs.active_tab();
     let active_env = state.environments.iter().find(|e| e.is_active);
     let preview_env = state.effective_env();
+    let start_field = |t| {
+        request::url_bar::start_field(
+            active_tab,
+            state.chrome.open_menu == Some(crate::message::MenuId::Method),
+            vars(state, t),
+            t,
+        )
+    };
     let url_bar = request::url_bar::view(
         active_tab,
         active_env,
@@ -356,7 +207,7 @@ fn main_area<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
             if state.tabs.shows_start() {
                 column![
                     tab_bar::multi_tab_bar(state, !custom_frame(state), t),
-                    crate::ui::start::view(t)
+                    crate::ui::start::view(t, start_field(t))
                 ]
             } else {
                 column![
@@ -379,6 +230,7 @@ fn main_area<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
             app_shortcuts as _
         })),
     )
+    .style(canvas_style)
     .width(Length::Fill)
     .height(Length::Fill)
     .into()

@@ -14,7 +14,7 @@ use crate::{
 
 pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
     let Some(resp) = &tab.response else {
-        return kv_table::empty_state("No response yet.");
+        return kv_table::empty_state("No response yet. Send the request to see its headers.");
     };
 
     let mut entries: Vec<_> = resp.headers.iter().collect();
@@ -22,7 +22,7 @@ pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
 
     let trailers = resp.grpc.as_ref().map_or(&[][..], |grpc| &grpc.trailers);
     if entries.is_empty() && trailers.is_empty() {
-        return kv_table::empty_state("No response headers.");
+        return kv_table::empty_state("This response has no headers.");
     }
 
     let mut all = table(entries.into_iter());

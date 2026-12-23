@@ -58,7 +58,7 @@ fn header<'a>(state: &AppState, t: &'static Tokens) -> Element<'a, Message> {
         icon_button(t, icons::refresh(), IconSize::Small).on_press(Message::Git(GitMsg::Refresh));
     container(
         row![
-            text("Source control")
+            text("Source Control")
                 .size(TEXT_LG)
                 .font(UI_FONT_MEDIUM)
                 .color(t.text),

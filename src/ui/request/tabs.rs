@@ -12,7 +12,8 @@ use crate::state::tabs::RequestTabState;
 use crate::ui::components::button::{Size, Variant, button};
 use crate::ui::components::menu::{self, Align, Entry, Item};
 use crate::ui::components::tab_bar::{Tab, TabBar};
-use crate::ui::theme::{SPACE_LG, SPACE_MD, SPACE_XS, TEXT_SM, Tokens};
+use crate::ui::theme::{RADIUS_SM, SPACE_LG, SPACE_MD, SPACE_XS, TEXT_SM, Tokens};
+use crate::ui::widgets::key_target::key_target;
 
 const TABS: [(RequestTab, &str); 8] = [
     (RequestTab::Params, "Params"),
@@ -97,30 +98,18 @@ pub fn view<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message>
     } else {
         &TABS
     };
-    let bar = tabs.iter().fold(TabBar::new(t), |bar, (kind, label)| {
-        bar.tab(
-            Tab::new(
-                label,
-                Message::Request(RequestMsg::TabSelected(kind.clone())),
+    tabs.iter()
+        .fold(TabBar::new(t), |bar, (kind, label)| {
+            bar.tab(
+                Tab::new(
+                    label,
+                    Message::Request(RequestMsg::TabSelected(kind.clone())),
+                )
+                .active(tab.shown_request_tab() == kind)
+                .count(count(tab, kind)),
             )
-            .active(tab.shown_request_tab() == kind)
-            .count(count(tab, kind)),
-        )
-    });
-    match tab.shown_request_tab() {
-        RequestTab::Params => bar.trailing(bulk_toggle(
-            t,
-            tab.params_bulk.is_some(),
-            RequestMsg::ParamsBulkToggle,
-        )),
-        RequestTab::Headers => bar.trailing(bulk_toggle(
-            t,
-            tab.headers_bulk.is_some(),
-            RequestMsg::HeadersBulkToggle,
-        )),
-        _ => bar,
-    }
-    .into()
+        })
+        .into()
 }
 
 /// The rows that will be sent, by the request's own rules: a param needs a
@@ -146,11 +135,10 @@ fn count(tab: &RequestTabState, kind: &RequestTab) -> usize {
     }
 }
 
-fn bulk_toggle(t: &Tokens, bulk: bool, msg: RequestMsg) -> Element<'_, Message> {
-    let label = if bulk { "Table view" } else { "Bulk edit" };
-    button(t, label, Variant::Ghost, Size::Compact)
-        .on_press(Message::Request(msg))
-        .into()
+pub fn bulk_edit(t: &Tokens, toggle: RequestMsg) -> Element<'_, Message> {
+    let toggle = Message::Request(toggle);
+    let button = button(t, "Bulk edit", Variant::Ghost, Size::Compact).on_press(toggle.clone());
+    key_target(t, button, Some(toggle), RADIUS_SM)
 }
 
 pub fn body_toolbar<'a>(

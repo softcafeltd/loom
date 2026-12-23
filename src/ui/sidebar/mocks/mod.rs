@@ -388,7 +388,7 @@ fn calls<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
 
 fn call_row<'a>(t: &'static Tokens, hit: &'a Hit) -> Element<'a, Message> {
     let content = row![
-        status_dot::method_badge(t, &hit.method, *METHOD_COLUMN),
+        status_dot::method_cell(t, &hit.method, *METHOD_COLUMN),
         container(
             text(hit.path.as_str())
                 .size(TEXT_SM)

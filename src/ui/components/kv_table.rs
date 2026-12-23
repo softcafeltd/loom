@@ -2,7 +2,7 @@
 //! key at 35 %, the value after a hairline, delete on hover, and a trailing
 //! placeholder row that turns into a real row as soon as it is typed in.
 
-use iced::widget::{Space, checkbox, column, container, hover, row, text, text_input};
+use iced::widget::{Space, checkbox, column, container, hover, row, stack, text, text_input};
 use iced::{Alignment, Background, Border, Element, Font, Length, Padding};
 
 use crate::message::KvField;
@@ -11,8 +11,8 @@ use crate::ui::components::icon_button::IconSize;
 use crate::ui::components::{field, hairline, icon_button, tooltip, vhairline};
 use crate::ui::icons;
 use crate::ui::theme::{
-    CONTROL_LG, HAIRLINE, LINE_SM, MONO, RADIUS_XS, SPACE_LG, SPACE_MD, TABLE_ROW_HEIGHT, TEXT_SM,
-    Tokens, UI_FONT, line,
+    CONTROL_LG, HAIRLINE, LINE_SM, MONO, RADIUS_XS, SPACE_LG, SPACE_MD, SPACE_XS, TABLE_ROW_HEIGHT,
+    TEXT_SM, Tokens, UI_FONT, line,
 };
 use crate::ui::widgets::var_hover::Overdraw;
 
@@ -85,9 +85,10 @@ pub fn kv_table<'a, M: Clone + 'a>(
     actions: Actions<M>,
     placeholder: &'a str,
     help: Option<&'a str>,
+    header_action: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
     let empty = rows.is_empty();
-    let mut table = column![];
+    let mut table = column![header_row(t, actions, header_action)];
     for r in rows {
         table = table.push(data_row(t, r, actions));
     }
@@ -107,6 +108,39 @@ pub fn kv_table<'a, M: Clone + 'a>(
         );
     }
     content.into()
+}
+
+fn header_row<'a, M: Clone + 'a>(
+    t: &'a Tokens,
+    a: Actions<M>,
+    action: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    let title = |title: &'static str| -> Element<'a, M> {
+        container(text(title).size(TEXT_SM).color(t.text_muted))
+            .padding([0.0, SPACE_MD])
+            .into()
+    };
+    let titles = framed(
+        t,
+        columns(
+            t,
+            Space::new().width(EDGE_CELL).into(),
+            title("Key"),
+            title("Value"),
+            a.description.map(|_| title("Description")),
+        ),
+    );
+    match action {
+        Some(action) => stack![
+            titles,
+            container(action)
+                .align_right(Length::Fill)
+                .center_y(Length::Fill)
+                .padding([0.0, SPACE_XS])
+        ]
+        .into(),
+        None => titles,
+    }
 }
 
 fn data_row<'a, M: Clone + 'a>(t: &'a Tokens, r: Row<'a, M>, a: Actions<M>) -> Element<'a, M> {

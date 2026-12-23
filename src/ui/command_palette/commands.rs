@@ -80,7 +80,7 @@ pub static COMMANDS: [Command; 34] = [
     command("Export Request as cURL", Some("E"), icons::curl, || {
         Message::Request(RequestMsg::ExportCurl)
     }),
-    command("Generate Code", None, icons::braces, || {
+    command("Generate Code", Some("Shift+E"), icons::braces, || {
         Message::Request(RequestMsg::OpenCodeDialog)
     }),
     command(

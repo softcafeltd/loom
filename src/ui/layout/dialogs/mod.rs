@@ -586,6 +586,7 @@ pub(super) fn import_dialog(state: &AppState) -> Element<'_, Message> {
                     Message::Import(ImportMsg::KeepSpecToggled),
                 ),
             ),
+            Space::new().height(SPACE_LG),
             crate::ui::settings::setting_row(
                 t,
                 "Skip static files in HAR files",
@@ -596,6 +597,7 @@ pub(super) fn import_dialog(state: &AppState) -> Element<'_, Message> {
                     Message::Import(ImportMsg::HarStaticFilesToggled),
                 ),
             ),
+            Space::new().height(SPACE_LG),
             crate::ui::settings::setting_row(
                 t,
                 "Skip repeated calls in HAR files",

@@ -13,19 +13,21 @@ use crate::ui::components::icon_button::{IconSize, icon_button, icon_button_togg
 use crate::ui::components::kv_table::checkbox_style;
 use crate::ui::components::menu::{self, Align, Entry, Item};
 use crate::ui::components::protection::{ENVIRONMENT_COLORS, marker};
-use crate::ui::components::{field, hairline, scroll, status_dot, tooltip};
+use crate::ui::components::{field, scroll, status_dot, tooltip};
 use crate::ui::icons;
 use crate::ui::settings::switch;
+use crate::ui::sidebar::collections::row::GUTTER;
 use crate::ui::theme::{
-    CONTROL_SM, FOCUS_RING, HAIRLINE, ICON_LG, ICON_SM, LINE_MD, LINE_SM, MONO, RADIUS_PILL,
-    ROW_HEIGHT, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS, TAB_INDICATOR, TAB_STRIP_HEIGHT,
-    TEXT_CAPTION, TEXT_LG, TEXT_MD, TEXT_SM, Tokens, UI_FONT, UI_FONT_MEDIUM, line,
+    CONTROL_SM, FOCUS_RING, ICON_LG, ICON_SM, LINE_MD, LINE_SM, MONO, RADIUS_PILL, RADIUS_SM,
+    ROW_HEIGHT, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS, TEXT_CAPTION, TEXT_MD, TEXT_SM, Tokens,
+    UI_FONT, UI_FONT_MEDIUM, line,
 };
+use crate::ui::widgets::key_target::key_target;
 
 /// The chevron box in front of each name, as in the collections tree.
 const DISCLOSURE: f32 = ICON_LG;
 /// Where names and variables start: under the parent's name.
-const INSET: f32 = SPACE_MD + DISCLOSURE + SPACE_XS;
+const INSET: f32 = GUTTER + SPACE_MD + DISCLOSURE + SPACE_XS;
 /// Room kept free at the right for the row's "…" or remove button.
 const ACTIONS: f32 = CONTROL_SM + SPACE_MD;
 /// Room kept free at the right of a variable row for its secret and remove
@@ -47,7 +49,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     } else {
         let mut list = column![].padding([SPACE_XS, 0.0]);
         for env in &state.environments {
-            list = list.push(environment_row(state, t, env));
+            list = list.push(container(environment_row(state, t, env)).padding([0.0, GUTTER]));
             if state.sidebar.env_editing.as_deref() == Some(env.id.as_str()) {
                 list = list.push(variables(
                     t,
@@ -59,44 +61,41 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
         }
         scroll::vertical(t, list).height(Length::Fill).into()
     };
-    super::undo::layer(
-        state,
-        column![header(t), hairline(t), body]
-            .height(Length::Fill)
-            .into(),
-    )
+    super::undo::layer(state, column![toolbar(t), body].height(Length::Fill).into())
 }
 
-fn header<'a>(t: &'static Tokens) -> Element<'a, Message> {
-    let new = button_with_icon(t, icons::plus(), "New", Variant::Secondary, Size::Regular)
-        .on_press(Message::Sidebar(SidebarMsg::EnvironmentCreated));
-    let globals = button_with_icon(t, icons::braces(), "Globals", Variant::Ghost, Size::Regular)
-        .on_press(Message::Sidebar(SidebarMsg::VariablesDialog(
+fn toolbar<'a>(t: &'static Tokens) -> Element<'a, Message> {
+    let action = |icon: iced::widget::Text<'static>, label, variant, message: Message| {
+        let button =
+            button_with_icon(t, icon, label, variant, Size::Regular).on_press(message.clone());
+        key_target(t, button, Some(message), RADIUS_SM)
+    };
+    let new = action(
+        icons::plus(),
+        "New",
+        Variant::Secondary,
+        Message::Sidebar(SidebarMsg::EnvironmentCreated),
+    );
+    let globals = action(
+        icons::braces(),
+        "Globals",
+        Variant::Ghost,
+        Message::Sidebar(SidebarMsg::VariablesDialog(
             crate::message::VariablesDialogMsg::GlobalsOpened,
-        )));
-    let matrix = button_with_icon(t, icons::braces(), "Matrix", Variant::Ghost, Size::Regular)
-        .on_press(Message::Env(crate::message::EnvMsg::MatrixOpened));
+        )),
+    );
+    let matrix = action(
+        icons::braces(),
+        "Matrix",
+        Variant::Ghost,
+        Message::Env(crate::message::EnvMsg::MatrixOpened),
+    );
     container(
-        row![
-            text("Environments")
-                .size(TEXT_LG)
-                .font(UI_FONT_MEDIUM)
-                .color(t.text),
-            Space::new().width(Length::Fill),
-            matrix,
-            globals,
-            new,
-        ]
-        .spacing(SPACE_XS)
-        .align_y(Alignment::Center),
+        row![new, Space::new().width(Length::Fill), matrix, globals,]
+            .spacing(SPACE_XS)
+            .align_y(Alignment::Center),
     )
-    .height(TAB_STRIP_HEIGHT - HAIRLINE)
-    .padding(Padding {
-        left: SPACE_LG,
-        right: SPACE_MD,
-        ..Padding::ZERO
-    })
-    .align_y(Alignment::Center)
+    .padding(SPACE_MD)
     .into()
 }
 
@@ -155,25 +154,15 @@ fn environment_row<'a>(
     }
     let active = env.is_active;
     let fill = active.then_some(t.accent_soft);
-    let inset = if active {
-        SPACE_MD - TAB_INDICATOR
-    } else {
-        SPACE_MD
-    };
     let padded = container(content)
         .height(Length::Fill)
         .align_y(Alignment::Center)
         .padding(Padding {
-            left: inset,
+            left: SPACE_MD,
             right: ACTIONS,
             ..Padding::ZERO
         });
-    let inner: Element<'a, Message> = if active {
-        row![accent_bar(t), padded].into()
-    } else {
-        padded.into()
-    };
-    let base = iced::widget::button(inner)
+    let base = iced::widget::button(padded)
         .on_press(Message::Sidebar(SidebarMsg::EnvironmentToggleEdit(
             env.id.clone(),
         )))
@@ -186,6 +175,10 @@ fn environment_row<'a>(
             iced::widget::button::Style {
                 background: fill.or(hovered.then_some(t.hover)).map(Background::Color),
                 text_color: t.text,
+                border: Border {
+                    radius: RADIUS_SM.into(),
+                    ..Border::default()
+                },
                 ..Default::default()
             }
         });
@@ -276,15 +269,6 @@ fn environment_menu(t: &'static Tokens, env: &AppEnvironment) -> Vec<Entry<'stat
     entries
 }
 
-fn accent_bar<'a>(t: &'static Tokens) -> Element<'a, Message> {
-    container(Space::new().width(TAB_INDICATOR).height(Length::Fill))
-        .style(move |_| container::Style {
-            background: Some(Background::Color(t.accent)),
-            ..Default::default()
-        })
-        .into()
-}
-
 fn rename_row<'a>(t: &'static Tokens, name: &'a str) -> Element<'a, Message> {
     let input = text_input("Name", name)
         .id(rename_input_id())
@@ -295,7 +279,7 @@ fn rename_row<'a>(t: &'static Tokens, name: &'a str) -> Element<'a, Message> {
         .style(move |_, status| field::field(t, status));
     container(input)
         .padding(Padding {
-            left: INSET - SPACE_XS - 2.0,
+            left: INSET - GUTTER - SPACE_XS - 2.0,
             right: SPACE_MD,
             ..Padding::ZERO
         })
@@ -644,7 +628,7 @@ fn empty_state<'a>(t: &'static Tokens) -> Element<'a, Message> {
     let create = button_with_icon(
         t,
         icons::plus(),
-        "Create an environment",
+        "New environment",
         Variant::Secondary,
         Size::Regular,
     )

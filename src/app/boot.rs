@@ -35,7 +35,9 @@ pub(crate) fn init() -> (AppState, Task<Message>) {
         Err(e) => Arc::new(MemoryKeyStore::unavailable(&e.0)),
     };
     let mut state = load_with(data_dir, keys);
-    state.splash = crate::ui::splash::Splash::Waiting;
+    if !state.reduce_motion {
+        state.splash = crate::ui::splash::Splash::Waiting;
+    }
 
     let boot_task = Task::batch([
         crate::app::update::git_branch_task(&state),
@@ -305,6 +307,7 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         appearance_auto: true,
         panel_split: crate::state::session::default_panel_split(),
         sidebar_width: crate::state::session::default_sidebar_width(),
+        reduce_motion: false,
         horizontal_layout: crate::app::WINDOW_SIZE.width
             >= crate::ui::theme::SIDE_BY_SIDE_MIN_WIDTH,
         ui_scale: crate::state::session::default_ui_scale(),

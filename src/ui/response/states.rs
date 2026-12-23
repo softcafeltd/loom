@@ -1,7 +1,7 @@
 //! The response pane before there is a body to show: waiting, nothing sent
 //! yet, and a request that failed without a response.
 
-use iced::widget::{Space, column, container, row, text};
+use iced::widget::{Space, column, container, responsive, row, text};
 use iced::{Alignment, Background, Border, Element, Length, Padding};
 
 use crate::message::{Message, RequestMsg, ResponseMsg};
@@ -13,7 +13,7 @@ use crate::ui::components::button::{
 };
 use crate::ui::components::kbd::{KeyCap, kbd};
 use crate::ui::components::tab_bar::{Tab, TabBar};
-use crate::ui::components::{card, hairline, status_dot};
+use crate::ui::components::{card, hairline, scroll, status_dot};
 use crate::ui::theme::{
     CONTROL_LG, LINE_MD, LINE_SM, MONO, RADIUS_SM, SPACE_2XL, SPACE_LG, SPACE_MD, SPACE_XL,
     SPACE_XS, TEXT_LG, TEXT_MD, TEXT_SM, Tokens, UI_FONT_MEDIUM, line,
@@ -90,7 +90,9 @@ pub fn failed<'a>(
     let sent = tab.response.as_ref().and_then(|r| r.sent.as_ref());
     column![
         bar,
-        centered(failure_card(failure, sent, tab.failure_details_open, t))
+        scrolling_center(t, move || {
+            failure_card(failure, sent, tab.failure_details_open, t)
+        })
     ]
     .into()
 }
@@ -133,6 +135,29 @@ fn centered<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message
         .into()
 }
 
+fn scrolling_center<'a>(
+    t: &'a Tokens,
+    content: impl Fn() -> Element<'a, Message> + 'a,
+) -> Element<'a, Message> {
+    responsive(move |pane| {
+        let padded = container(content())
+            .padding(Padding {
+                top: SPACE_2XL,
+                right: SPACE_2XL,
+                bottom: OPTICAL_LIFT.min(pane.height / 8.0),
+                left: SPACE_2XL,
+            })
+            .center_x(Length::Fill);
+        scroll::vertical(
+            t,
+            row![Space::new().height(pane.height), padded].align_y(Alignment::Center),
+        )
+        .height(Length::Fill)
+        .into()
+    })
+    .into()
+}
+
 fn failure_card<'a>(
     failure: &'a Failure,
     sent: Option<&'a crate::domain::response::SentRequest>,
@@ -165,6 +190,14 @@ fn failure_card<'a>(
 
 /// A send that waits because it would expose a secret.
 pub fn held_back<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
+    column![
+        TabBar::new(t).tab(Tab::caption(CAPTION)),
+        scrolling_center(t, move || leak_card(tab, t))
+    ]
+    .into()
+}
+
+fn leak_card<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
     let mut content = column![
         text("Not sent: this would expose a secret")
             .size(TEXT_LG)
@@ -194,11 +227,7 @@ pub fn held_back<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Mes
     ]
     .spacing(SPACE_MD);
     content = content.push(Space::new().height(SPACE_XS)).push(actions);
-    column![
-        TabBar::new(t).tab(Tab::caption(CAPTION)),
-        centered(card::card(t, content).width(CARD_WIDTH))
-    ]
-    .into()
+    card::card(t, content).width(CARD_WIDTH).into()
 }
 
 fn failure_icon(kind: FailureKind, t: &Tokens) -> Element<'_, Message> {

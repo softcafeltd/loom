@@ -18,9 +18,11 @@ use crate::ui::components::menu::panel_style;
 use crate::ui::components::{scroll, tooltip};
 use crate::ui::icons;
 use crate::ui::theme::{
-    CONTROL_LG, HAIRLINE, ICON_LG, ICON_MD, LINE_LG, LINE_MD, LINE_SM, RADIUS_SM, SPACE_2XL,
-    SPACE_LG, SPACE_MD, SPACE_XL, TEXT_LG, TEXT_MD, TEXT_SM, TEXT_XL, Tokens, UI_FONT_MEDIUM, line,
+    CONTROL_LG, HAIRLINE, ICON_LG, ICON_MD, LINE_LG, LINE_MD, LINE_SM, RADIUS_PILL, RADIUS_SM,
+    SPACE_2XL, SPACE_LG, SPACE_MD, SPACE_XL, TEXT_LG, TEXT_MD, TEXT_SM, TEXT_XL, Tokens,
+    UI_FONT_MEDIUM, line,
 };
+use crate::ui::widgets::key_target::key_target;
 
 const WIDTH: f32 = 880.0;
 const HEIGHT: f32 = 600.0;
@@ -267,8 +269,9 @@ pub(crate) fn setting_row<'a>(
 
 /// An on/off switch.
 pub(crate) fn switch<'a>(t: &'static Tokens, on: bool, message: Message) -> Element<'a, Message> {
-    toggler(on)
-        .on_toggle(move |_| message.clone())
+    let pressed = message.clone();
+    let toggle = toggler(on)
+        .on_toggle(move |_| pressed.clone())
         .size(TOGGLE_SIZE)
         .style(move |_, status| {
             use iced::widget::toggler::Status;
@@ -290,8 +293,8 @@ pub(crate) fn switch<'a>(t: &'static Tokens, on: bool, message: Message) -> Elem
                 border_radius: None,
                 padding_ratio: 0.1,
             }
-        })
-        .into()
+        });
+    key_target(t, toggle, Some(message), RADIUS_PILL)
 }
 
 /// Rows of settings separated by hairlines, as on a settings page.

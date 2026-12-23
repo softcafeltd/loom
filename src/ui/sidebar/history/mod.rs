@@ -8,76 +8,54 @@ use iced::{Alignment, Background, Element, Length, Padding};
 
 use crate::app::AppState;
 use crate::message::{ImportMsg, Message, RequestMsg, SidebarMsg};
-use crate::ui::components::button::{Size, Variant, button, button_with_icon};
+use crate::ui::components::button::{Size, Variant, button_with_icon};
+use crate::ui::components::icon_button::{IconSize, icon_button};
 use crate::ui::components::menu::{self, Align, Entry, Item};
-use crate::ui::components::{field, hairline, scroll, tooltip};
+use crate::ui::components::{field, scroll, tooltip};
 use crate::ui::icons;
 use crate::ui::sidebar::collections::METHOD_COLUMN;
 use crate::ui::theme::{
-    CONTROL_SM, HAIRLINE, LINE_MD, LINE_SM, MONO, ROW_HEIGHT, SPACE_LG, SPACE_MD, SPACE_XL,
-    SPACE_XS, TAB_STRIP_HEIGHT, TEXT_CAPTION, TEXT_LG, TEXT_MD, TEXT_SM, Tokens, UI_FONT_MEDIUM,
-    line,
+    CONTROL_SM, LINE_MD, LINE_SM, MONO, RADIUS_SM, ROW_HEIGHT, SPACE_LG, SPACE_MD, SPACE_XL,
+    SPACE_XS, TEXT_CAPTION, TEXT_MD, TEXT_SM, Tokens, UI_FONT_MEDIUM, line,
 };
+use crate::ui::widgets::key_target::key_target;
 
 pub use model::{HistoryCache, split_url};
 
 pub fn view(state: &AppState) -> Element<'_, Message> {
     let t = state.tokens();
     if state.history.is_empty() {
-        return column![header(state, t), hairline(t), empty_state(t)]
-            .height(Length::Fill)
-            .into();
+        return empty_state(t);
     }
-    column![
-        header(state, t),
-        hairline(t),
-        filter_field(state, t),
-        list(state, t)
-    ]
-    .height(Length::Fill)
-    .into()
+    column![toolbar(state, t), list(state, t)]
+        .height(Length::Fill)
+        .into()
 }
 
 const ROW_MENU_WIDTH: f32 = 200.0;
 
-fn filter_field<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
-    let input = text_input(
-        "Filter by method, URL or status",
-        &state.sidebar.history_filter,
-    )
-    .on_input(|text| Message::Sidebar(SidebarMsg::HistoryFilterChanged(text)))
-    .size(TEXT_SM)
-    .padding([SPACE_XS, SPACE_MD])
-    .style(move |_, s| field::field(t, s));
-    container(input).padding([SPACE_XS, SPACE_MD]).into()
-}
-
-fn header<'a>(state: &AppState, t: &'static Tokens) -> Element<'a, Message> {
-    let clear = button(t, "Clear", Variant::Ghost, Size::Compact).on_press_maybe(
-        (!state.history.is_empty()).then_some(Message::Sidebar(SidebarMsg::ClearHistory)),
-    );
-    let export = button(t, "Export", Variant::Ghost, Size::Compact).on_press_maybe(
-        (!state.history.is_empty()).then_some(Message::Import(ImportMsg::HarExportOpened)),
-    );
+fn toolbar<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+    let input = text_input("Filter by URL or status", &state.sidebar.history_filter)
+        .on_input(|text| Message::Sidebar(SidebarMsg::HistoryFilterChanged(text)))
+        .size(TEXT_SM)
+        .padding([SPACE_XS + 1.0, SPACE_MD])
+        .style(move |_, s| field::on_frame(t, s));
+    let action = |icon: iced::widget::Text<'static>, message: Message| {
+        let button = icon_button(t, icon, IconSize::Medium).on_press(message.clone());
+        key_target(t, button, Some(message), RADIUS_SM)
+    };
+    let export = action(icons::export(), Message::Import(ImportMsg::HarExportOpened));
+    let clear = action(icons::trash(), Message::Sidebar(SidebarMsg::ClearHistory));
     container(
         row![
-            text("History")
-                .size(TEXT_LG)
-                .font(UI_FONT_MEDIUM)
-                .color(t.text),
-            Space::new().width(Length::Fill),
+            input,
             tooltip::tooltip(t, export, "Save the history as a HAR file", None),
             tooltip::tooltip(t, clear, "Delete all history entries", None),
         ]
+        .spacing(SPACE_XS)
         .align_y(Alignment::Center),
     )
-    .height(TAB_STRIP_HEIGHT - HAIRLINE)
-    .padding(Padding {
-        left: SPACE_LG,
-        right: SPACE_MD,
-        ..Padding::ZERO
-    })
-    .align_y(Alignment::Center)
+    .padding(SPACE_MD)
     .into()
 }
 
@@ -139,7 +117,7 @@ fn entry_row(
         url = url.push(part(host, t.text_muted));
     }
     let content = row![
-        crate::ui::components::status_dot::method_badge(t, &entry.method, *METHOD_COLUMN),
+        crate::ui::components::status_dot::method_cell(t, &entry.method, *METHOD_COLUMN),
         container(url).width(Length::Fill).clip(true),
         Space::new().width(SPACE_MD),
         text(entry.status.clone())

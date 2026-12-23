@@ -57,7 +57,7 @@ pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
         feed = feed.push(
             container(
                 text(if ws.connected {
-                    "Connected — send a message to start the feed"
+                    "Connected. Send a message to start the feed."
                 } else {
                     "Not connected. Hit Connect to open the socket."
                 })

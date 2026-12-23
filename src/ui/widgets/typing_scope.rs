@@ -28,7 +28,8 @@ pub fn is_shortcut_chord(modifiers: keyboard::Modifiers) -> bool {
     modifiers.command() || modifiers.control() || modifiers.alt()
 }
 
-/// Finds whether any focusable widget it visits has the focus.
+/// Finds whether any field it visits has the focus. A focused button is not
+/// typed in, so it does not count.
 pub(crate) struct FocusProbe(pub(crate) bool);
 
 impl Operation for FocusProbe {
@@ -36,8 +37,8 @@ impl Operation for FocusProbe {
         operate(self);
     }
 
-    fn focusable(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
-        self.0 |= state.is_focused();
+    fn focusable(&mut self, id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
+        self.0 |= state.is_focused() && !super::key_target::is_key_target(id);
     }
 }
 

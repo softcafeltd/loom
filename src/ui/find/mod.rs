@@ -330,13 +330,13 @@ fn hit_row<'a>(
     ];
     let place = if hit.matches > 1 {
         format!(
-            "{} · line {} · {} matches",
+            "{}, line {}, {} matches",
             field_label(hit.slot.field),
             hit.line,
             hit.matches
         )
     } else {
-        format!("{} · line {}", field_label(hit.slot.field), hit.line)
+        format!("{}, line {}", field_label(hit.slot.field), hit.line)
     };
     row![
         check,

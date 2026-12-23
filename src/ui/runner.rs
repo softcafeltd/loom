@@ -24,7 +24,7 @@ use crate::ui::icons;
 use crate::ui::settings::switch;
 use crate::ui::theme::{
     HAIRLINE, LINE_MD, MONO, RADIUS_SM, SPACE_2XL, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS,
-    TEXT_CAPTION, TEXT_MD, TEXT_SM, TEXT_XL, Tokens, UI_FONT_MEDIUM, line,
+    TEXT_CAPTION, TEXT_MD, TEXT_SM, TEXT_XL, Tokens, UI_FONT_MEDIUM, UI_FONT_SEMIBOLD, line,
 };
 
 const WIDTH: f32 = 1040.0;
@@ -77,9 +77,9 @@ fn past_run_label(run: &RunHeader) -> String {
         });
     let summary = &run.summary;
     if summary.failed == 0 {
-        format!("{when} · all {} passed", summary.total)
+        format!("{when}, all {} passed", summary.total)
     } else {
-        format!("{when} · {} of {} failed", summary.failed, summary.total)
+        format!("{when}, {} of {} failed", summary.failed, summary.total)
     }
 }
 
@@ -237,7 +237,7 @@ fn options_bar<'a>(
         .on_press_maybe(editable.then_some(send(RunnerMsg::DataPick)))
         .into(),
         Some(file) => row![
-            text(format!("{} · {} rows", file.name, file.rows.len()))
+            text(format!("{}, {} rows", file.name, file.rows.len()))
                 .size(TEXT_SM)
                 .color(t.text),
             button_on(t, Surface::Raised, "Clear", Variant::Ghost, Size::Regular)
@@ -361,7 +361,7 @@ fn summary(runner: &RunnerState) -> String {
     let note = runner
         .note
         .as_ref()
-        .map_or_else(String::new, |note| format!(" · {note}"));
+        .map_or_else(String::new, |note| format!(". {note}"));
     format!("{state}: {sent} sent, {failed} failed{note}")
 }
 
@@ -493,7 +493,7 @@ fn list<'a>(runner: &'a RunnerState, t: &'static Tokens) -> Element<'a, Message>
             .filter(|r| r.outcome.attempts > 1)
             .map_or_else(String::new, |r| {
                 format!(
-                    " · {}/{} tries",
+                    ", {}/{} tries",
                     r.outcome.attempts,
                     item.attempts_allowed.max(r.outcome.attempts)
                 )
@@ -501,7 +501,7 @@ fn list<'a>(runner: &'a RunnerState, t: &'static Tokens) -> Element<'a, Message>
         let meta = match (&item.result, tests) {
             (Some(r), Some((passed, total))) if total > 0 => {
                 format!(
-                    "{} ms · {passed}/{total} tests{tries}",
+                    "{} ms, {passed}/{total} tests{tries}",
                     r.outcome.duration_ms
                 )
             }
@@ -519,8 +519,8 @@ fn list<'a>(runner: &'a RunnerState, t: &'static Tokens) -> Element<'a, Message>
             .width(36),
             text(item.method)
                 .size(TEXT_CAPTION)
-                .font(MONO)
-                .color(t.text_muted)
+                .font(UI_FONT_SEMIBOLD)
+                .color(t.on_raised.methods.for_method(item.method))
                 .width(52),
             text(item_name(item))
                 .size(TEXT_SM)
@@ -688,7 +688,7 @@ fn detail<'a>(runner: &'a RunnerState, t: &'static Tokens) -> Element<'a, Messag
     let status = if outcome.status == 0 {
         "No response".to_owned()
     } else {
-        format!("{} · {} ms", outcome.status, outcome.duration_ms)
+        format!("{}, {} ms", outcome.status, outcome.duration_ms)
     };
     let mut content = column![
         text(item_name(item))

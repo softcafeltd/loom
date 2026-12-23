@@ -61,10 +61,14 @@ pub fn pane<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message>
         crate::ui::widgets::motion::Entrance::reveal(t.canvas),
         reveal_key(tab),
     );
-    match unresolved_notice(tab, t) {
-        Some(notice) => column![bar, notice, content].into(),
-        None => column![bar, content].into(),
-    }
+    let toolbar = (tab.active_response_tab == ResponseTab::Body)
+        .then(|| header::toolbar(tab, t))
+        .flatten();
+    column![bar]
+        .push(toolbar)
+        .push(unresolved_notice(tab, t))
+        .push(content)
+        .into()
 }
 
 fn reveal_key(tab: &RequestTabState) -> u64 {

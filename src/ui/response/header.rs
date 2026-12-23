@@ -1,7 +1,5 @@
-//! The response header at the end of the response tab bar: colored status,
-//! muted timing and size, then the body actions.
-
-use std::sync::LazyLock;
+//! The response's status, time and size at the end of the tab bar, and the
+//! row of body actions under it.
 
 use iced::widget::{Text, container, row, text};
 use iced::{Alignment, Element};
@@ -11,33 +9,27 @@ use crate::message::{CompareSource, Message, ResponseMsg};
 use crate::state::response_view::ResponseView;
 use crate::state::tabs::RequestTabState;
 use crate::ui::components::icon_button::IconSize;
+use crate::ui::components::tab_bar::{Tab, TabBar};
 use crate::ui::components::tooltip::shortcut;
-use crate::ui::components::{icon_button, status_dot, tooltip, vsep};
+use crate::ui::components::{icon_button, status_dot, tooltip};
 use crate::ui::icons;
-use crate::ui::theme::{INLINE_SEPARATOR, SPACE_MD, TEXT_SM, Tokens};
-use crate::ui::tree_label::Face;
+use crate::ui::theme::{RADIUS_SM, SPACE_LG, SPACE_XS, TEXT_SM, Tokens};
+use crate::ui::widgets::key_target::key_target;
 
-/// The gap between the header's muted items: one space of its text, so
-/// "2 ms · 1.4 KB" reads as the one line it was before it was split up for
-/// the tooltips.
-static GAP: LazyLock<f32> = LazyLock::new(|| Face::Regular.advance(' ', TEXT_SM));
-const DOT: &str = "·";
 const HEADER_ID: &str = "response-header";
+const ACTIONS_ID: &str = "response-actions";
 
 /// `None` until there is a response to describe.
 pub fn trailing<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Option<Element<'a, Message>> {
     let resp = tab.response.as_ref().filter(|r| r.error.is_none())?;
     let view = tab.response_view.as_ref()?;
-    let filterable = tab.filter_unavailable().is_none();
     Some(
         container(
             row![
                 status_dot::status_text(t, view.status.as_str(), t.status_color(resp.status)),
                 meta(view, t),
-                vsep(t, INLINE_SEPARATOR),
-                actions(resp, filterable, tab.previous_response.is_some(), t),
             ]
-            .spacing(SPACE_MD)
+            .spacing(SPACE_LG)
             .align_y(Alignment::Center),
         )
         .id(HEADER_ID)
@@ -45,7 +37,41 @@ pub fn trailing<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Option<Element<'
     )
 }
 
-/// "2 ms · 1.4 KB · ↪ 2 redirects", muted. Only the size and the redirects
+pub fn toolbar<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Option<Element<'a, Message>> {
+    let resp = tab.response.as_ref().filter(|r| r.error.is_none())?;
+    let is_filterable = tab.filter_unavailable().is_none();
+    let has_previous = tab.previous_response.is_some();
+    let bar = TabBar::new(t)
+        .tab(Tab::caption(body_kind(resp)))
+        .trailing(container(actions(resp, is_filterable, has_previous, t)).id(ACTIONS_ID));
+    Some(bar.into())
+}
+
+fn body_kind(resp: &HttpResponse) -> &str {
+    let content_type = resp
+        .headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+        .map_or("", |(_, value)| {
+            value.split(';').next().unwrap_or("").trim()
+        });
+    let is = |kind: &str| content_type.to_ascii_lowercase().contains(kind);
+    if is("json") {
+        "JSON"
+    } else if is("html") {
+        "HTML"
+    } else if is("xml") {
+        "XML"
+    } else if is("javascript") {
+        "JavaScript"
+    } else if content_type.is_empty() {
+        if resp.is_binary { "Binary" } else { "Text" }
+    } else {
+        content_type
+    }
+}
+
+/// "2 ms  1.4 KB  2 redirects", muted. Only the size and the redirects
 /// have more to say on hover.
 fn meta<'a>(view: &'a ResponseView, t: &'a Tokens) -> Element<'a, Message> {
     fn muted<'a>(s: &'a str, t: &Tokens) -> Text<'a> {
@@ -61,17 +87,13 @@ fn meta<'a>(view: &'a ResponseView, t: &'a Tokens) -> Element<'a, Message> {
         muted(&view.elapsed, t),
         view.elapsed_tip.as_deref()
     )]
-    .spacing(*GAP)
+    .spacing(SPACE_LG)
     .align_y(Alignment::Center);
     if let Some(size) = &view.size {
-        line = line
-            .push(muted(DOT, t))
-            .push(with_tip(muted(size, t), view.size_tip.as_deref()));
+        line = line.push(with_tip(muted(size, t), view.size_tip.as_deref()));
     }
     if let Some(redirects) = &view.redirects {
-        line = line
-            .push(muted(DOT, t))
-            .push(with_tip(muted(&redirects.label, t), Some(&redirects.hops)));
+        line = line.push(with_tip(muted(&redirects.label, t), Some(&redirects.hops)));
     }
     line.into()
 }
@@ -83,12 +105,9 @@ fn actions<'a>(
     t: &'a Tokens,
 ) -> Element<'a, Message> {
     let action = |icon, msg: Option<ResponseMsg>, label: &'static str, keys: Option<String>| {
-        tooltip(
-            t,
-            icon_button(t, icon, IconSize::Small).on_press_maybe(msg.map(Message::Response)),
-            label,
-            keys,
-        )
+        let msg = msg.map(Message::Response);
+        let button = icon_button(t, icon, IconSize::Small).on_press_maybe(msg.clone());
+        tooltip(t, key_target(t, button, msg, RADIUS_SM), label, keys)
     };
     let savable = !resp.body_stored || resp.binary_data.is_some();
     let complete = !resp.is_binary && !resp.body_stored;
@@ -143,7 +162,7 @@ fn actions<'a>(
             None
         ),
     ]
-    .spacing(SPACE_MD)
+    .spacing(SPACE_XS)
     .into()
 }
 
@@ -156,7 +175,7 @@ mod tests {
     use crate::message::{RequestMsg, RequestTab};
     use crate::test_support::TempDir;
     use crate::test_window::TestWindow;
-    use crate::ui::theme::{REQUEST_PANE, TAB_BAR_HEIGHT};
+    use crate::ui::theme::{HAIRLINE, REQUEST_PANE, TAB_BAR_HEIGHT};
 
     fn answered(name: &str, request_width: f32) -> (AppState, TempDir) {
         let dir = TempDir::new(name);
@@ -185,22 +204,24 @@ mod tests {
         TestWindow::new().input(state, at, &[press, release])
     }
 
+    fn right_end(window: &mut TestWindow, state: &AppState, id: &'static str) -> Point {
+        let bounds = window.bounds_of(state, id).unwrap();
+        Point::new(bounds.x + bounds.width - 10.0, bounds.center_y())
+    }
+
     #[test]
     fn the_status_and_the_actions_show_whole_beside_or_below_the_tabs() {
-        for (width, lines) in [(300.0, 1.0), (520.0, 2.0)] {
+        for width in [300.0, 520.0, 740.0] {
             let (state, _dir) = answered("response-bar", width);
             let mut window = TestWindow::new();
             window.save(&state, &format!("bars_{width}"));
             let header = window.bounds_of(&state, HEADER_ID).unwrap();
-            let pane_top = 124.0;
+            let actions = window.bounds_of(&state, ACTIONS_ID).unwrap();
             assert!(header.x + header.width <= 1280.0, "{width}: {header:?}");
             assert!(header.height <= TAB_BAR_HEIGHT, "{width}: {header:?}");
-            assert!(
-                header.center_y() < pane_top + lines * TAB_BAR_HEIGHT
-                    && header.center_y() > pane_top + (lines - 1.0) * TAB_BAR_HEIGHT,
-                "{width}: {header:?}"
-            );
-            let copy = Point::new(header.x + header.width - 10.0, header.center_y());
+            assert!(actions.x + actions.width <= 1280.0, "{width}: {actions:?}");
+            assert!(actions.y >= header.y + header.height, "{width}");
+            let copy = right_end(&mut window, &state, ACTIONS_ID);
             assert!(
                 click(&state, copy)
                     .iter()
@@ -213,19 +234,40 @@ mod tests {
     #[test]
     fn a_default_pane_shows_the_last_request_tab_and_bulk_edit() {
         let (state, _dir) = answered("request-bar", REQUEST_PANE.width);
-        let selected = click(&state, Point::new(767.0, 140.0));
-        assert!(
-            selected.iter().any(|m| matches!(
-                m,
-                Message::Request(RequestMsg::TabSelected(RequestTab::Settings))
-            )),
-            "{selected:?}"
-        );
-        let bulk = click(&state, Point::new(782.0, 172.0));
+        let pane_end = state.sidebar_width + HAIRLINE + REQUEST_PANE.width;
+        let bar_middle = 145.0;
+        let last_tab = (1..12u8)
+            .flat_map(|step| {
+                click(
+                    &state,
+                    Point::new(pane_end - 10.0 * f32::from(step), bar_middle),
+                )
+            })
+            .find_map(|m| match m {
+                Message::Request(RequestMsg::TabSelected(tab)) => Some(tab),
+                _ => None,
+            });
+        assert_eq!(last_tab, Some(RequestTab::Settings));
+        let below = bar_middle + TAB_BAR_HEIGHT;
+        let bulk = click(&state, Point::new(pane_end - 30.0, below));
         assert!(
             bulk.iter()
                 .any(|m| matches!(m, Message::Request(RequestMsg::ParamsBulkToggle))),
             "{bulk:?}"
         );
+    }
+
+    #[test]
+    fn the_body_kind_is_named_from_the_content_type() {
+        let of = |content_type: &str| {
+            let mut resp = HttpResponse::default();
+            resp.headers
+                .insert("Content-Type".into(), content_type.into());
+            body_kind(&resp).to_owned()
+        };
+        assert_eq!(of("application/problem+json; charset=utf-8"), "JSON");
+        assert_eq!(of("text/html"), "HTML");
+        assert_eq!(of("image/png"), "image/png");
+        assert_eq!(body_kind(&HttpResponse::default()), "Text");
     }
 }

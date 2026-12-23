@@ -1,4 +1,4 @@
-//! The collections tree: header with the "New" menu, then one row per
+//! The collections tree: a filter with the "New" menu, then one row per
 //! visible collection, folder and request.
 
 mod bulk;
@@ -6,7 +6,7 @@ mod cache;
 mod drag_row;
 mod menu;
 pub mod model;
-mod row;
+pub(super) mod row;
 
 pub use cache::TreeCache;
 pub use row::METHOD_COLUMN;
@@ -19,15 +19,16 @@ use crate::message::{AppMsg, ImportMsg, MenuId, Message, SidebarMsg};
 use crate::ui::components::button::{self, Size, Variant, button_with_icon};
 use crate::ui::components::icon_button::{IconSize, icon_button};
 use crate::ui::components::{
-    field, hairline,
+    field,
     menu::{self as menus, Align},
     scroll, tooltip,
 };
 use crate::ui::icons;
 use crate::ui::theme::{
-    HAIRLINE, ICON_SM, LINE_MD, LINE_SM, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS, TAB_STRIP_HEIGHT,
-    TEXT_LG, TEXT_MD, TEXT_SM, Tokens, UI_FONT_MEDIUM, line,
+    HAIRLINE, ICON_SM, LINE_MD, LINE_SM, RADIUS_SM, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS,
+    TEXT_MD, TEXT_SM, Tokens, UI_FONT_MEDIUM, line,
 };
+use crate::ui::widgets::key_target::key_target;
 
 use row::{Context, Drag};
 
@@ -36,19 +37,14 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     let body: Element<'_, Message> = if state.collections.is_empty() {
         empty_state(t)
     } else {
-        column![filter_field(state, t), bulk::bar(state, t), tree(state, t)]
+        column![toolbar(state, t), bulk::bar(state, t), tree(state, t)]
             .height(Length::Fill)
             .into()
     };
-    super::undo::layer(
-        state,
-        column![header(state, t), hairline(t), body]
-            .height(Length::Fill)
-            .into(),
-    )
+    super::undo::layer(state, body)
 }
 
-fn header<'a>(state: &AppState, t: &'static Tokens) -> Element<'a, Message> {
+fn new_button<'a>(state: &AppState, t: &'static Tokens) -> Element<'a, Message> {
     let open = state.chrome.open_menu == Some(MenuId::SidebarNew);
     let label = hrow![
         text("New").size(TEXT_SM).font(UI_FONT_MEDIUM),
@@ -56,8 +52,9 @@ fn header<'a>(state: &AppState, t: &'static Tokens) -> Element<'a, Message> {
     ]
     .spacing(SPACE_XS)
     .align_y(Alignment::Center);
+    let toggle = Message::App(AppMsg::MenuToggled(MenuId::SidebarNew));
     let trigger = iced::widget::button(container(label).center_y(Length::Fill))
-        .on_press(Message::App(AppMsg::MenuToggled(MenuId::SidebarNew)))
+        .on_press(toggle.clone())
         .height(Size::Regular.height())
         .padding(Padding {
             left: SPACE_LG + HAIRLINE,
@@ -73,40 +70,31 @@ fn header<'a>(state: &AppState, t: &'static Tokens) -> Element<'a, Message> {
             button::style(t, Variant::Secondary, status)
         });
     let panel = open.then(|| menu::new_menu(t));
-    let new = menus::popover(
-        trigger,
+    menus::popover(
+        key_target(t, trigger, Some(toggle), RADIUS_SM),
         panel,
-        Align::Start,
+        Align::End,
         Message::App(AppMsg::MenuDismissed),
-    );
-    container(
-        hrow![
-            text("Collections")
-                .size(TEXT_LG)
-                .font(UI_FONT_MEDIUM)
-                .color(t.text),
-            Space::new().width(Length::Fill),
-            new,
-        ]
-        .align_y(Alignment::Center),
     )
-    .height(TAB_STRIP_HEIGHT - HAIRLINE)
-    .padding(Padding {
-        left: SPACE_LG,
-        right: SPACE_MD,
-        ..Padding::ZERO
-    })
-    .align_y(Alignment::Center)
+}
+
+fn toolbar<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+    container(
+        hrow![filter_field(state, t), new_button(state, t)]
+            .spacing(SPACE_MD)
+            .align_y(Alignment::Center),
+    )
+    .padding(SPACE_MD)
     .into()
 }
 
 fn filter_field<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let filter = |text| Message::Sidebar(SidebarMsg::TreeFilterChanged(text));
-    let input = text_input("Filter by request name or URL", &state.sidebar.tree_filter)
+    let input = text_input("Filter by name or URL", &state.sidebar.tree_filter)
         .on_input(filter)
         .size(TEXT_SM)
-        .padding([SPACE_XS, SPACE_MD])
-        .style(move |_, s| field::field(t, s));
+        .padding([SPACE_XS + 1.0, SPACE_MD])
+        .style(move |_, s| field::on_frame(t, s));
     let mut line = hrow![input].spacing(SPACE_XS).align_y(Alignment::Center);
     if !state.sidebar.tree_filter.is_empty() {
         let clear = icon_button(t, icons::close(), IconSize::Small).on_press(filter(String::new()));
@@ -117,7 +105,7 @@ fn filter_field<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Mess
             Some("Esc".to_owned()),
         ));
     }
-    container(line).padding([SPACE_XS, SPACE_MD]).into()
+    line.into()
 }
 
 fn tree<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
@@ -148,9 +136,17 @@ fn tree<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
         .iter()
         .enumerate()
         .map(|(i, line)| row::view(&cx, i, line));
-    scroll::vertical(t, column(rows).padding([SPACE_XS, 0.0]))
-        .height(Length::Fill)
-        .into()
+    scroll::vertical(
+        t,
+        column(rows).padding(Padding {
+            bottom: SPACE_XS,
+            left: row::GUTTER,
+            right: row::GUTTER,
+            ..Padding::ZERO
+        }),
+    )
+    .height(Length::Fill)
+    .into()
 }
 
 /// The flow or request open in the main area: the tree highlights where you
@@ -171,7 +167,7 @@ fn empty_state(t: &'static Tokens) -> Element<'static, Message> {
     let create = button_with_icon(
         t,
         icons::folder_plus(),
-        "Create a collection",
+        "New collection",
         Variant::Secondary,
         Size::Regular,
     )
@@ -180,8 +176,12 @@ fn empty_state(t: &'static Tokens) -> Element<'static, Message> {
         .on_press(Message::Import(ImportMsg::ImportCollectionFile));
     container(
         column![
-            text("No collections yet").size(TEXT_MD).line_height(line(LINE_MD)).font(UI_FONT_MEDIUM).color(t.text),
-            text("Collections group related requests. Save a request into one, or import from Postman or OpenAPI.")
+            text("No collections yet")
+                .size(TEXT_MD)
+                .line_height(line(LINE_MD))
+                .font(UI_FONT_MEDIUM)
+                .color(t.text),
+            text("Save a request and it appears here, grouped with related ones.")
                 .size(TEXT_SM)
                 .line_height(line(LINE_SM))
                 .color(t.text_muted),

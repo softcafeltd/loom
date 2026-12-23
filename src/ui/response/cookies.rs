@@ -11,13 +11,13 @@ use crate::{
 
 pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
     let Some(resp) = &tab.response else {
-        return kv_table::empty_state("No response yet.");
+        return kv_table::empty_state("No response yet. Send the request to see its cookies.");
     };
 
     let cookies = set_cookies(&resp.headers);
 
     if cookies.is_empty() {
-        return kv_table::empty_state("No Set-Cookie headers in this response.");
+        return kv_table::empty_state("This response set no cookies.");
     }
 
     let mut col = column![].spacing(0);

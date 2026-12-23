@@ -19,12 +19,6 @@ use crate::services::storage;
 use crate::state::tabs::{RequestTabState, make_code_editor};
 use crate::ui::theme::{MONO, TEXT_MD, UI_FONT};
 
-const FONTS: [&[u8]; 4] = [
-    include_bytes!("../../../../assets/fonts/lucide.ttf"),
-    include_bytes!("../../../../assets/fonts/JetBrainsMono-Regular.ttf"),
-    include_bytes!("../../../../assets/fonts/NotoSans-Regular.ttf"),
-    include_bytes!("../../../../assets/fonts/NotoSans-Medium.ttf"),
-];
 const VIEWPORT: Size = Size::new(1280.0, 800.0);
 /// The body pane's width in a 1280-wide window, for the wrap pass.
 const BODY_WIDTH: f32 = 560.0;
@@ -51,7 +45,7 @@ pub(super) fn copy_dir(from: &Path, to: &Path) {
 /// What the app registers at startup, so text measures as it does there.
 pub(in crate::app::update) fn load_fonts() {
     let mut fonts = font_system().write().unwrap();
-    for bytes in FONTS {
+    for bytes in crate::ui::fonts::ALL {
         fonts.load_font(Cow::Borrowed(bytes));
     }
 }

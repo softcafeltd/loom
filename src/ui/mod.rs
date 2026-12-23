@@ -6,6 +6,7 @@ pub mod components;
 pub mod envs;
 pub mod find;
 pub mod flows;
+pub mod fonts;
 pub mod format;
 pub mod icons;
 pub mod layout;

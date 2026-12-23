@@ -82,7 +82,10 @@ pub(in crate::ui::layout) fn variables_dialog(state: &AppState) -> Element<'_, M
         .collect();
     let table = panel(
         t,
-        scroll::vertical(t, kv_table(t, rows, ACTIONS, "Add variable", Some(HELP))),
+        scroll::vertical(
+            t,
+            kv_table(t, rows, ACTIONS, "Add variable", Some(HELP), None),
+        ),
     )
     .height(TABLE_HEIGHT);
     Dialog {

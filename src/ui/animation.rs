@@ -1,6 +1,19 @@
+use std::cell::Cell;
 use std::time::Duration;
 
 use iced::time::Instant;
+
+thread_local! {
+    static IS_REDUCED: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn set_reduced(reduced: bool) {
+    IS_REDUCED.set(reduced);
+}
+
+pub fn is_reduced() -> bool {
+    IS_REDUCED.get()
+}
 
 pub fn ease_out_cubic(t: f32) -> f32 {
     let inverse = 1.0 - t.clamp(0.0, 1.0);
@@ -12,7 +25,7 @@ pub fn lerp(from: f32, to: f32, t: f32) -> f32 {
 }
 
 pub fn progress(start: Instant, duration: Duration, now: Instant) -> f32 {
-    if duration.is_zero() {
+    if duration.is_zero() || is_reduced() {
         return 1.0;
     }
     let elapsed = now.saturating_duration_since(start);
@@ -46,7 +59,7 @@ impl Tween {
     }
 
     pub fn done(&self, now: Instant) -> bool {
-        now.saturating_duration_since(self.start) >= self.duration
+        progress(self.start, self.duration, now) >= 1.0
     }
 }
 

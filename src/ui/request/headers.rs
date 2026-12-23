@@ -111,7 +111,18 @@ pub fn view<'a>(
             }
         })
         .collect();
-    scroll::vertical(t, kv_table(t, rows, ACTIONS, "Add header", Some(HELP))).into()
+    scroll::vertical(
+        t,
+        kv_table(
+            t,
+            rows,
+            ACTIONS,
+            "Add header",
+            Some(HELP),
+            Some(super::tabs::bulk_edit(t, RequestMsg::HeadersBulkToggle)),
+        ),
+    )
+    .into()
 }
 
 fn suggestions<'a>(row: usize, id: &str, open: bool, t: &'a Tokens) -> Element<'a, Message> {

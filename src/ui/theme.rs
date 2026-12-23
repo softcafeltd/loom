@@ -5,9 +5,13 @@ use iced::{Color, Font};
 
 pub const MONO: Font = Font::with_name("JetBrains Mono");
 
-pub const UI_FONT: Font = Font::with_name("Noto Sans");
+pub const UI_FONT: Font = Font::with_name("Atkinson Hyperlegible Next");
 pub const UI_FONT_MEDIUM: Font = Font {
     weight: Weight::Medium,
+    ..UI_FONT
+};
+pub const UI_FONT_SEMIBOLD: Font = Font {
+    weight: Weight::Semibold,
     ..UI_FONT
 };
 
@@ -57,14 +61,16 @@ pub const SPACE_XL: f32 = 16.0;
 pub const SPACE_2XL: f32 = 24.0;
 
 // ── Control heights ─────────────────────────────────────────────────────────
-/// The icon rail, including its hairline.
-pub const RAIL_WIDTH: f32 = 48.0;
+/// The sidebar can be dragged between these widths; at the narrow end its
+/// three tabs still fit.
+pub const SIDEBAR_MIN: f32 = 240.0;
+pub const SIDEBAR_MAX: f32 = 600.0;
 /// Tree rows.
 pub const ROW_HEIGHT: f32 = 28.0;
 /// Editable table rows (params, headers, cookies).
 pub const TABLE_ROW_HEIGHT: f32 = 32.0;
 /// Every per-pane tab bar (request tabs, response tabs).
-pub const TAB_BAR_HEIGHT: f32 = 32.0;
+pub const TAB_BAR_HEIGHT: f32 = 34.0;
 /// The status bar, including its top hairline.
 pub const STATUS_BAR_HEIGHT: f32 = 28.0;
 /// The open-request tab strip.
@@ -96,8 +102,6 @@ pub const CONTROL_MD: f32 = 28.0;
 pub const CONTROL_LG: f32 = 32.0;
 /// The URL field and the Send button: the one big control on screen.
 pub const CONTROL_XL: f32 = 36.0;
-/// Height of the vertical separator between groups inside a bar.
-pub const INLINE_SEPARATOR: f32 = 16.0;
 /// Diameter of status and unsaved-change dots.
 pub const DOT: f32 = 6.0;
 /// Hairline width.
@@ -114,9 +118,12 @@ pub const MOD_KEY: &str = if cfg!(target_os = "macos") {
     "Ctrl"
 };
 
-pub const APPLE_DARK: usize = 8;
-pub const APPLE_LIGHT: usize = 9;
-pub const DEFAULT_THEME: usize = APPLE_LIGHT;
+/// The orange of the logo: the shuttle and the warp threads, never text.
+pub const BRAND_THREAD: Color = Color::from_rgb8(0xFF, 0x6F, 0x3C);
+
+pub const LOOM_LIGHT: usize = 0;
+pub const LOOM_DARK: usize = 1;
+pub const DEFAULT_THEME: usize = LOOM_LIGHT;
 static THEME_IDX: AtomicUsize = AtomicUsize::new(DEFAULT_THEME);
 
 pub struct ThemeSpec {
@@ -147,6 +154,13 @@ pub struct ThemeSpec {
     /// The accent as text (3xx, links, JSON keys) when the theme picks one;
     /// `None` derives it from `accent` (see [`Tokens::accent_text`]).
     pub accent_text: Option<Color>,
+    /// Fill of primary buttons when it is not the accent itself; `None`
+    /// derives it from `accent`.
+    pub accent_fill: Option<Color>,
+    /// Fill of selected rows; `None` tints it from `accent`.
+    pub selection: Option<Color>,
+    /// JSON strings, numbers and literals, then keywords.
+    pub syntax: [Color; 4],
 }
 
 /// One color per HTTP method, tuned for a theme's canvas.
@@ -218,98 +232,98 @@ const DARK_STATUS: StatusColors = StatusColors {
     error: Color::from_rgb(0.973, 0.443, 0.443),   // #f87171
 };
 
-const LIGHT_METHODS: MethodColors = MethodColors {
-    get: Color::from_rgb(0.082, 0.502, 0.239),    // #15803d
-    post: Color::from_rgb(0.761, 0.255, 0.047),   // #c2410c
-    put: Color::from_rgb(0.114, 0.306, 0.847),    // #1d4ed8
-    patch: Color::from_rgb(0.494, 0.133, 0.808),  // #7e22ce
-    delete: Color::from_rgb(0.725, 0.110, 0.110), // #b91c1c
-    other: Color::from_rgb(0.278, 0.333, 0.412),  // #475569
+const LOOM_LIGHT_METHODS: MethodColors = MethodColors {
+    get: Color::from_rgb8(0x0E, 0x6F, 0x7A),
+    post: Color::from_rgb8(0x7D, 0x5E, 0x00),
+    put: Color::from_rgb8(0x2A, 0x5D, 0xB0),
+    patch: Color::from_rgb8(0x8A, 0x3B, 0x86),
+    delete: Color::from_rgb8(0xB0, 0x28, 0x2F),
+    other: Color::from_rgb8(0x52, 0x60, 0x73),
 };
 
-const LIGHT_STATUS: StatusColors = StatusColors {
-    success: Color::from_rgb(0.082, 0.502, 0.239), // #15803d
-    warning: Color::from_rgb(0.631, 0.384, 0.027), // #a16207
-    client_error: Color::from_rgb(0.761, 0.255, 0.047), // #c2410c
-    error: Color::from_rgb(0.725, 0.110, 0.110),   // #b91c1c
+const LOOM_LIGHT_STATUS: StatusColors = StatusColors {
+    success: Color::from_rgb8(0x1C, 0x72, 0x57),
+    warning: Color::from_rgb8(0x7D, 0x5E, 0x00),
+    client_error: Color::from_rgb8(0xA0, 0x4A, 0x12),
+    error: Color::from_rgb8(0xB0, 0x28, 0x2F),
 };
 
-const APPLE_DARK_METHODS: MethodColors = MethodColors {
-    get: Color::from_rgb(0.188, 0.820, 0.345),    // #30d158
-    post: Color::from_rgb(0.039, 0.518, 1.000),   // #0a84ff
-    put: Color::from_rgb(1.000, 0.624, 0.039),    // #ff9f0a
-    patch: Color::from_rgb(0.749, 0.353, 0.949),  // #bf5af2
-    delete: Color::from_rgb(1.000, 0.271, 0.227), // #ff453a
-    other: Color::from_rgb(0.596, 0.596, 0.616),  // #98989d
+const LOOM_DARK_METHODS: MethodColors = MethodColors {
+    get: Color::from_rgb8(0x5C, 0xC8, 0xD4),
+    post: Color::from_rgb8(0xE3, 0xC0, 0x4F),
+    put: Color::from_rgb8(0x8D, 0xB4, 0xF5),
+    patch: Color::from_rgb8(0xDD, 0xA0, 0xDA),
+    delete: Color::from_rgb8(0xF0, 0x8A, 0x86),
+    other: Color::from_rgb8(0xA6, 0xB3, 0xC4),
 };
 
-const APPLE_DARK_STATUS: StatusColors = StatusColors {
-    success: Color::from_rgb(0.188, 0.820, 0.345), // #30d158
-    warning: Color::from_rgb(1.000, 0.839, 0.039), // #ffd60a
-    client_error: Color::from_rgb(1.000, 0.624, 0.039), // #ff9f0a
-    error: Color::from_rgb(1.000, 0.271, 0.227),   // #ff453a
-};
-
-const APPLE_LIGHT_METHODS: MethodColors = MethodColors {
-    get: Color::from_rgb(0.122, 0.478, 0.204),    // #1f7a34
-    post: Color::from_rgb(0.000, 0.384, 0.800),   // #0062cc
-    put: Color::from_rgb(0.698, 0.314, 0.000),    // #b25000
-    patch: Color::from_rgb(0.537, 0.267, 0.671),  // #8944ab
-    delete: Color::from_rgb(0.843, 0.000, 0.082), // #d70015
-    other: Color::from_rgb(0.388, 0.388, 0.400),  // #636366
-};
-
-const APPLE_LIGHT_STATUS: StatusColors = StatusColors {
-    success: Color::from_rgb(0.122, 0.478, 0.204), // #1f7a34
-    warning: Color::from_rgb(0.627, 0.353, 0.000), // #a05a00
-    client_error: Color::from_rgb(0.698, 0.314, 0.000), // #b25000
-    error: Color::from_rgb(0.843, 0.000, 0.082),   // #d70015
+const LOOM_DARK_STATUS: StatusColors = StatusColors {
+    success: Color::from_rgb8(0x6C, 0xCB, 0xA6),
+    warning: Color::from_rgb8(0xE3, 0xC0, 0x4F),
+    client_error: Color::from_rgb8(0xF0, 0xA5, 0x6B),
+    error: Color::from_rgb8(0xF0, 0x8A, 0x86),
 };
 
 pub const THEMES: &[ThemeSpec] = &[
     ThemeSpec {
-        name: "Violet",
-        dark: true,
-        background: Color::from_rgb(0.047, 0.051, 0.078),
-        surface: Color::from_rgb(0.082, 0.090, 0.133),
-        surface_high: Color::from_rgb(0.114, 0.125, 0.180),
-        surface_raised: Color::from_rgb(0.149, 0.161, 0.227),
-        row_odd: Color::from_rgb(0.066, 0.071, 0.106),
-        border: Color::from_rgb(0.243, 0.263, 0.353),
-        border_subtle: Color::from_rgb(0.145, 0.157, 0.227),
-        text: Color::from_rgb(0.953, 0.957, 0.984),
-        text_muted: Color::from_rgb(0.608, 0.635, 0.722),
-        text_subtle: Color::from_rgb(0.408, 0.435, 0.533),
-        accent: Color::from_rgb(0.541, 0.478, 1.000),
-        hover: Color::from_rgb(0.102, 0.110, 0.161),
-        chrome: Color::from_rgb(0.031, 0.035, 0.055),
-        sidebar: None,
-        methods: DARK_METHODS,
-        status: DARK_STATUS,
+        name: "Loom Light",
+        dark: false,
+        background: Color::from_rgb8(0xFF, 0xFF, 0xFF),
+        surface: Color::from_rgb8(0xFF, 0xFF, 0xFF),
+        surface_high: Color::from_rgb8(0xF4, 0xF6, 0xF9),
+        surface_raised: Color::from_rgb8(0xFF, 0xFF, 0xFF),
+        row_odd: Color::from_rgb8(0xF9, 0xFA, 0xFC),
+        border: Color::from_rgb8(0xB9, 0xC3, 0xD1),
+        border_subtle: Color::from_rgb8(0xDF, 0xE4, 0xEC),
+        text: Color::from_rgb8(0x18, 0x20, 0x2B),
+        text_muted: Color::from_rgb8(0x52, 0x60, 0x73),
+        text_subtle: Color::from_rgb8(0x5F, 0x6D, 0x82),
+        accent: Color::from_rgb8(0x4B, 0x2F, 0xD0),
+        hover: Color::from_rgb8(0xEA, 0xEE, 0xF4),
+        chrome: Color::from_rgb8(0xF4, 0xF6, 0xF9),
+        sidebar: Some(Color::from_rgb8(0xF4, 0xF6, 0xF9)),
+        methods: LOOM_LIGHT_METHODS,
+        status: LOOM_LIGHT_STATUS,
         accent_text: None,
-        syntax_theme: Some("base16-eighties.dark"),
+        accent_fill: None,
+        selection: Some(Color::from_rgb8(0xE9, 0xE5, 0xFB)),
+        syntax: [
+            Color::from_rgb8(0x1C, 0x72, 0x57),
+            Color::from_rgb8(0xA0, 0x4A, 0x12),
+            Color::from_rgb8(0x2A, 0x5D, 0xB0),
+            Color::from_rgb8(0x8A, 0x3B, 0x86),
+        ],
+        syntax_theme: Some("InspiredGitHub"),
     },
     ThemeSpec {
-        name: "Amber",
+        name: "Loom Dark",
         dark: true,
-        background: Color::from_rgb(0.071, 0.067, 0.063),
-        surface: Color::from_rgb(0.114, 0.106, 0.098),
-        surface_high: Color::from_rgb(0.161, 0.149, 0.137),
-        surface_raised: Color::from_rgb(0.208, 0.192, 0.176),
-        row_odd: Color::from_rgb(0.090, 0.084, 0.078),
-        border: Color::from_rgb(0.320, 0.293, 0.261),
-        border_subtle: Color::from_rgb(0.190, 0.176, 0.161),
-        text: Color::from_rgb(0.973, 0.965, 0.953),
-        text_muted: Color::from_rgb(0.650, 0.620, 0.580),
-        text_subtle: Color::from_rgb(0.460, 0.435, 0.405),
-        accent: Color::from_rgb(0.988, 0.580, 0.110),
-        hover: Color::from_rgb(0.145, 0.135, 0.125),
-        chrome: Color::from_rgb(0.050, 0.047, 0.043),
-        sidebar: None,
-        methods: DARK_METHODS,
-        status: DARK_STATUS,
+        background: Color::from_rgb8(0x1D, 0x27, 0x34),
+        surface: Color::from_rgb8(0x1D, 0x27, 0x34),
+        surface_high: Color::from_rgb8(0x27, 0x33, 0x44),
+        surface_raised: Color::from_rgb8(0x2C, 0x39, 0x4B),
+        row_odd: Color::from_rgb8(0x21, 0x2C, 0x3A),
+        border: Color::from_rgb8(0x47, 0x57, 0x6E),
+        border_subtle: Color::from_rgb8(0x2F, 0x3C, 0x4E),
+        text: Color::from_rgb8(0xEE, 0xF2, 0xF7),
+        text_muted: Color::from_rgb8(0xA6, 0xB3, 0xC4),
+        text_subtle: Color::from_rgb8(0x8D, 0x9B, 0xAE),
+        accent: Color::from_rgb8(0xAC, 0x9D, 0xFF),
+        hover: Color::from_rgb8(0x27, 0x32, 0x3F),
+        chrome: Color::from_rgb8(0x18, 0x20, 0x2B),
+        sidebar: Some(Color::from_rgb8(0x18, 0x20, 0x2B)),
+        methods: LOOM_DARK_METHODS,
+        status: LOOM_DARK_STATUS,
         accent_text: None,
-        syntax_theme: Some("base16-mocha.dark"),
+        accent_fill: Some(Color::from_rgb8(0x62, 0x46, 0xEA)),
+        selection: Some(Color::from_rgb8(0x33, 0x2F, 0x63)),
+        syntax: [
+            Color::from_rgb8(0x6C, 0xCB, 0xA6),
+            Color::from_rgb8(0xF0, 0xA5, 0x6B),
+            Color::from_rgb8(0x8D, 0xB4, 0xF5),
+            Color::from_rgb8(0xDD, 0xA0, 0xDA),
+        ],
+        syntax_theme: Some("base16-ocean.dark"),
     },
     ThemeSpec {
         name: "Midnight",
@@ -331,6 +345,9 @@ pub const THEMES: &[ThemeSpec] = &[
         methods: DARK_METHODS,
         status: DARK_STATUS,
         accent_text: None,
+        accent_fill: None,
+        selection: None,
+        syntax: DARK_SYNTAX,
         syntax_theme: Some("base16-ocean.dark"),
     },
     ThemeSpec {
@@ -353,6 +370,9 @@ pub const THEMES: &[ThemeSpec] = &[
         methods: DARK_METHODS,
         status: DARK_STATUS,
         accent_text: None,
+        accent_fill: None,
+        selection: None,
+        syntax: DARK_SYNTAX,
         syntax_theme: Some("base16-ocean.dark"),
     },
     ThemeSpec {
@@ -375,6 +395,9 @@ pub const THEMES: &[ThemeSpec] = &[
         methods: DARK_METHODS,
         status: DARK_STATUS,
         accent_text: None,
+        accent_fill: None,
+        selection: None,
+        syntax: DARK_SYNTAX,
         syntax_theme: Some("base16-eighties.dark"),
     },
     ThemeSpec {
@@ -397,6 +420,9 @@ pub const THEMES: &[ThemeSpec] = &[
         methods: DARK_METHODS,
         status: DARK_STATUS,
         accent_text: None,
+        accent_fill: None,
+        selection: None,
+        syntax: DARK_SYNTAX,
         syntax_theme: Some("base16-eighties.dark"),
     },
     ThemeSpec {
@@ -419,73 +445,10 @@ pub const THEMES: &[ThemeSpec] = &[
         methods: DARK_METHODS,
         status: DARK_STATUS,
         accent_text: None,
+        accent_fill: None,
+        selection: None,
+        syntax: DARK_SYNTAX,
         syntax_theme: Some("Solarized (dark)"),
-    },
-    ThemeSpec {
-        name: "Light",
-        dark: false,
-        background: Color::from_rgb(0.965, 0.972, 0.984),
-        surface: Color::from_rgb(0.996, 0.997, 1.000),
-        surface_high: Color::from_rgb(0.925, 0.941, 0.965),
-        surface_raised: Color::from_rgb(0.890, 0.914, 0.949),
-        row_odd: Color::from_rgb(0.977, 0.982, 0.991),
-        border: Color::from_rgb(0.737, 0.776, 0.835),
-        border_subtle: Color::from_rgb(0.847, 0.875, 0.918),
-        text: Color::from_rgb(0.105, 0.124, 0.158),
-        text_muted: Color::from_rgb(0.355, 0.400, 0.475),
-        text_subtle: Color::from_rgb(0.460, 0.510, 0.590),
-        accent: Color::from_rgb(0.557, 0.420, 0.965),
-        hover: Color::from_rgb(0.939, 0.950, 0.969),
-        chrome: Color::from_rgb(0.925, 0.940, 0.963),
-        sidebar: None,
-        methods: LIGHT_METHODS,
-        status: LIGHT_STATUS,
-        accent_text: Some(Color::from_rgb(0.427, 0.157, 0.851)), // #6d28d9
-        syntax_theme: Some("InspiredGitHub"),
-    },
-    ThemeSpec {
-        name: "Apple Dark",
-        dark: true,
-        background: Color::from_rgb(0.110, 0.110, 0.118), // #1c1c1e
-        surface: Color::from_rgb(0.110, 0.110, 0.118),    // #1c1c1e
-        surface_high: Color::from_rgb(0.227, 0.227, 0.235), // #3a3a3c
-        surface_raised: Color::from_rgb(0.173, 0.173, 0.180), // #2c2c2e
-        row_odd: Color::from_rgb(0.137, 0.137, 0.145),    // #232325
-        border: Color::from_rgb(0.282, 0.282, 0.290),     // #48484a
-        border_subtle: Color::from_rgb(0.220, 0.220, 0.227), // #38383a
-        text: Color::from_rgb(0.961, 0.961, 0.969),       // #f5f5f7
-        text_muted: Color::from_rgb(0.682, 0.682, 0.698), // #aeaeb2
-        text_subtle: Color::from_rgb(0.557, 0.557, 0.576), // #8e8e93
-        accent: Color::from_rgb(0.039, 0.518, 1.000),     // #0a84ff
-        hover: Color::from_rgb(0.200, 0.200, 0.212),      // #333336
-        chrome: Color::from_rgb(0.000, 0.000, 0.000),     // #000000
-        sidebar: Some(Color::from_rgb(0.173, 0.173, 0.180)), // #2c2c2e
-        methods: APPLE_DARK_METHODS,
-        status: APPLE_DARK_STATUS,
-        accent_text: None,
-        syntax_theme: Some("base16-eighties.dark"),
-    },
-    ThemeSpec {
-        name: "Apple Light",
-        dark: false,
-        background: Color::from_rgb(1.000, 1.000, 1.000), // #ffffff
-        surface: Color::from_rgb(1.000, 1.000, 1.000),    // #ffffff
-        surface_high: Color::from_rgb(0.898, 0.898, 0.918), // #e5e5ea
-        surface_raised: Color::from_rgb(1.000, 1.000, 1.000), // #ffffff
-        row_odd: Color::from_rgb(0.980, 0.980, 0.988),    // #fafafc
-        border: Color::from_rgb(0.780, 0.780, 0.800),     // #c7c7cc
-        border_subtle: Color::from_rgb(0.820, 0.820, 0.839), // #d1d1d6
-        text: Color::from_rgb(0.114, 0.114, 0.122),       // #1d1d1f
-        text_muted: Color::from_rgb(0.388, 0.388, 0.400), // #636366
-        text_subtle: Color::from_rgb(0.557, 0.557, 0.576), // #8e8e93
-        accent: Color::from_rgb(0.000, 0.478, 1.000),     // #007aff
-        hover: Color::from_rgb(0.910, 0.910, 0.929),      // #e8e8ed
-        chrome: Color::from_rgb(0.949, 0.949, 0.969),     // #f2f2f7
-        sidebar: Some(Color::from_rgb(0.949, 0.949, 0.969)), // #f2f2f7
-        methods: APPLE_LIGHT_METHODS,
-        status: APPLE_LIGHT_STATUS,
-        accent_text: Some(Color::from_rgb(0.000, 0.384, 0.800)), // #0062cc
-        syntax_theme: Some("InspiredGitHub"),
     },
 ];
 
@@ -605,8 +568,10 @@ impl Tokens {
             text_subtle: spec.text_subtle,
             accent: spec.accent,
             accent_text,
-            accent_soft: soft(spec.accent, spec.dark),
-            on_accent: if contrast(Color::WHITE, spec.accent) >= 3.0 {
+            accent_soft: spec
+                .selection
+                .unwrap_or_else(|| soft(spec.accent, spec.dark)),
+            on_accent: if contrast(Color::WHITE, spec.accent_fill.unwrap_or(spec.accent)) >= 3.0 {
                 Color::WHITE
             } else {
                 spec.chrome
@@ -674,15 +639,8 @@ const DARK_SYNTAX: [Color; 4] = [
     Color::from_rgb(0.784, 0.655, 0.961), // #c8a7f5
 ];
 
-const LIGHT_SYNTAX: [Color; 4] = [
-    Color::from_rgb(0.039, 0.420, 0.208), // #0a6b35
-    Color::from_rgb(0.706, 0.255, 0.047), // #b4410c
-    Color::from_rgb(0.114, 0.306, 0.847), // #1d4ed8
-    Color::from_rgb(0.486, 0.227, 0.929), // #7c3aed
-];
-
 fn syntax_colors(spec: &ThemeSpec, accent_text: Color) -> SyntaxColors {
-    let [string, number, literal, keyword] = if spec.dark { DARK_SYNTAX } else { LIGHT_SYNTAX };
+    let [string, number, literal, keyword] = spec.syntax;
     SyntaxColors {
         key: accent_text,
         string,
@@ -749,6 +707,9 @@ fn from_hsl(hue: f32, saturation: f32, lightness: f32) -> Color {
 }
 
 fn accent_fill(spec: &ThemeSpec) -> Color {
+    if let Some(fill) = spec.accent_fill {
+        return fill;
+    }
     if contrast(Color::WHITE, spec.accent) >= 3.0 {
         readable(spec.accent, Color::WHITE, 4.5)
     } else {
@@ -941,8 +902,7 @@ impl Palette {
     }
 
     pub fn accent_soft() -> Color {
-        let a = Self::accent();
-        Self::soft(a)
+        Self::tokens().accent_soft
     }
     /// Success green for the active theme (the `SUCCESS` constant is the
     /// dark-theme value and fails contrast on Light).
@@ -954,10 +914,6 @@ impl Palette {
     }
     pub fn error() -> Color {
         Self::tokens().status.error
-    }
-
-    fn soft(color: Color) -> Color {
-        soft(color, Self::is_dark())
     }
 
     /// Code-editor style from Palette — makes editor bg match all other panels.
@@ -1063,14 +1019,9 @@ mod contrast_tests {
     /// every theme — white failed it on four of the eight accents.
     #[test]
     fn on_accent_text_is_readable_in_every_theme() {
-        for t in THEMES {
-            let fg = if contrast(Color::WHITE, t.accent) >= 3.0 {
-                Color::WHITE
-            } else {
-                t.chrome
-            };
-            let ratio = contrast(fg, t.accent);
-            assert!(ratio >= 3.0, "{}: on-accent text {ratio:.2}:1", t.name);
+        for (name, t) in tokens() {
+            let ratio = contrast(t.on_accent, t.accent_fill);
+            assert!(ratio >= 3.0, "{name}: on-accent text {ratio:.2}:1");
         }
     }
 
@@ -1239,15 +1190,16 @@ mod contrast_tests {
         }
     }
 
-    /// Matches the approved mockup: Violet's Send fill is #6e62cc, and the
-    /// light accents keep their own color with a dark label.
+    /// Matches the approved mockups: both Loom themes fill Send with the
+    /// logo's indigo, and light accents keep their own color with a dark label.
     #[test]
     fn accent_fill_deepens_only_white_label_accents() {
         let hex = |c: Color| {
             let [r, g, b, _] = c.into_rgba8();
             format!("#{r:02x}{g:02x}{b:02x}")
         };
-        assert_eq!(hex(Tokens::for_theme(0).accent_fill), "#6e62cc");
+        assert_eq!(hex(Tokens::for_theme(LOOM_LIGHT).accent_fill), "#4b2fd0");
+        assert_eq!(hex(Tokens::for_theme(LOOM_DARK).accent_fill), "#6246ea");
         for (i, spec) in THEMES.iter().enumerate() {
             let t = Tokens::for_theme(i);
             if t.on_accent != Color::WHITE {
@@ -1280,7 +1232,7 @@ mod default_theme_tests {
 
     #[test]
     fn the_default_theme_is_light() {
-        assert_eq!(THEMES[DEFAULT_THEME].name, "Apple Light");
-        assert_eq!(THEMES[APPLE_DARK].name, "Apple Dark");
+        assert_eq!(THEMES[DEFAULT_THEME].name, "Loom Light");
+        assert_eq!(THEMES[LOOM_DARK].name, "Loom Dark");
     }
 }

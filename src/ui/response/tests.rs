@@ -37,7 +37,7 @@ pub fn view(tab: &RequestTabState) -> Element<'_, Message> {
 
     if tab.test_results.is_empty() && tab.script_logs.is_empty() {
         return kv_table::empty_state(
-            "No tests yet. Write a test script in the Scripts tab — test(\"name\", condition).",
+            "No tests yet. Add one in the Scripts tab, for example test(\"name\", condition).",
         );
     }
 

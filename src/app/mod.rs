@@ -177,6 +177,7 @@ pub struct AppState {
     /// Sidebar content width in px (the sidebar used to be a fixed
     /// 264px and could not be adjusted). Excludes the 48px icon rail.
     pub sidebar_width: f32,
+    pub reduce_motion: bool,
     /// Layout direction: false = top/bottom, true = left/right.
     pub horizontal_layout: bool,
     /// UI zoom level (0.7 – 2.0). Applied via iced scale_factor.
@@ -554,12 +555,10 @@ pub fn run() -> iced::Result {
         },
         ..iced::window::Settings::default()
     };
-    iced::application(boot::init, update::update, view)
-        .title("Loom")
-        .font(include_bytes!("../../assets/fonts/lucide.ttf").as_slice())
-        .font(include_bytes!("../../assets/fonts/JetBrainsMono-Regular.ttf").as_slice())
-        .font(include_bytes!("../../assets/fonts/NotoSans-Regular.ttf").as_slice())
-        .font(include_bytes!("../../assets/fonts/NotoSans-Medium.ttf").as_slice())
+    let application = iced::application(boot::init, update::update, view).title("Loom");
+    crate::ui::fonts::ALL
+        .into_iter()
+        .fold(application, |application, font| application.font(font))
         .default_font(crate::ui::theme::UI_FONT)
         .window(window)
         .subscription(subscription::subscription)

@@ -39,6 +39,9 @@ pub struct AppSession {
     /// Request panel share of the request/response split (1–99).
     #[serde(default = "default_panel_split")]
     pub panel_split: u16,
+    /// Show changes at once instead of animating them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reduce_motion: bool,
     /// Native decorations instead of the custom title row.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub system_title_bar: bool,
@@ -105,7 +108,7 @@ fn default_timeout_ms() -> u64 {
 
 /// Sidebar width on a fresh install.
 pub(crate) fn default_sidebar_width() -> f32 {
-    255.0
+    272.0
 }
 
 /// Sidebar width a saved session without the field was shown at.

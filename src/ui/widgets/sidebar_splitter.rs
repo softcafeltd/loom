@@ -11,8 +11,8 @@ use crate::ui::theme::{HAIRLINE, TAB_INDICATOR, Tokens};
 /// How far from the hairline, either side, a press still grabs it.
 const GRAB: f32 = 3.0;
 
-/// `width` is the whole left panel (rail included); `on_resize` receives
-/// the new value of the same measure.
+/// `width` is the whole sidebar; `on_resize` receives the new value of the
+/// same measure.
 pub fn sidebar_splitter<'a, M: Clone + 'a>(
     t: &'a Tokens,
     width: f32,

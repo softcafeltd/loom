@@ -2,7 +2,7 @@
 //! Send (or Cancel), the "…" menu for import and cURL export, and the
 //! environment chip.
 
-use iced::widget::{Space, column, container, row, text, text_editor};
+use iced::widget::{Space, column, container, row, stack, text, text_editor};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use crate::domain::environment::AppEnvironment;
@@ -15,13 +15,14 @@ use crate::ui::components::icon_button::{IconSize, icon_button_toggled};
 use crate::ui::components::menu::{self, Align, Entry, Item};
 use crate::ui::components::protection::marker;
 use crate::ui::components::tooltip::shortcut;
-use crate::ui::components::{Surface, field, status_dot, tooltip};
+use crate::ui::components::{Surface, field, shuttle, status_dot, tooltip};
 use crate::ui::icons;
 use crate::ui::request::var_card::Vars;
 use crate::ui::theme::{
-    CONTROL_XL, FOCUS_RING, HAIRLINE, MONO, RADIUS_PILL, SPACE_LG, SPACE_MD, SPACE_XS,
-    TEXT_CAPTION, TEXT_MD, TEXT_SM, Tokens,
+    CONTROL_XL, FOCUS_RING, HAIRLINE, MONO, RADIUS_PILL, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS,
+    TEXT_CAPTION, TEXT_MD, TEXT_SM, Tokens, UI_FONT_SEMIBOLD,
 };
+use crate::ui::widgets::key_target::key_target;
 use crate::ui::widgets::var_hover::{
     FieldText, VariableColors, VariableHighlighter, variable_format,
 };
@@ -54,7 +55,11 @@ pub fn view<'a>(
     let mut bar = row![url_field(lead, tab, preview_env, vars, t)]
         .spacing(SPACE_MD)
         .align_y(Alignment::Center)
-        .padding([SPACE_MD, SPACE_LG]);
+        .padding(Padding {
+            top: SPACE_MD,
+            bottom: 2.0,
+            ..Padding::from([0.0, SPACE_LG])
+        });
     match protocol {
         Protocol::Http | Protocol::Grpc => bar = bar.push(send_or_cancel(tab, t)),
         Protocol::WebSocket => bar = bar.push(ws_action(tab, t)),
@@ -76,7 +81,7 @@ pub fn view<'a>(
             ..Padding::ZERO
         }),
     );
-    let mut outer = column![in_flight(bar, tab, t)];
+    let mut outer = column![bar];
     if let Some(preview) = expanded_url(tab, preview_env, t) {
         outer = outer.push(preview);
     }
@@ -86,25 +91,27 @@ pub fn view<'a>(
     if let Some(suggestions) = completion_strip(tab, preview_env, t) {
         outer = outer.push(suggestions);
     }
-    outer.into()
+    outer.push(thread(tab, t)).into()
 }
 
-fn in_flight<'a>(
-    bar: iced::widget::Row<'a, Message>,
+fn thread<'a>(tab: &RequestTabState, t: &Tokens) -> Element<'a, Message> {
+    match tab.sent.as_ref().filter(|_| tab.is_loading) {
+        Some(sent) => shuttle::shuttle(t, sent.started.elapsed()),
+        None => Space::new().height(shuttle::HEIGHT).into(),
+    }
+}
+
+pub fn start_field<'a>(
     tab: &'a RequestTabState,
+    is_method_menu_open: bool,
+    vars: Vars<'a>,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
-    let Some(sent) = tab.sent.as_ref().filter(|_| tab.is_loading) else {
-        return bar.into();
-    };
-    let phase = crate::ui::components::progress::phase(sent.started.elapsed());
-    iced::widget::stack![
-        bar,
-        container(crate::ui::components::progress::indeterminate(t, phase))
-            .height(Length::Fill)
-            .align_y(Alignment::End),
-    ]
-    .into()
+    let lead = method_menu(tab, is_method_menu_open, t);
+    row![url_field(lead, tab, None, vars, t), send_or_cancel(tab, t)]
+        .spacing(SPACE_MD)
+        .align_y(Alignment::Center)
+        .into()
 }
 
 fn url_field<'a>(
@@ -121,11 +128,6 @@ fn url_field<'a>(
         .collect();
     let editor = text_editor(&tab.url_editor)
         .id(URL_EDITOR_ID)
-        .placeholder(if tab.protocol == Protocol::Grpc {
-            "localhost:50051, or grpcs://host for an encrypted connection"
-        } else {
-            "Enter a URL, or paste a cURL command"
-        })
         .on_action(|action| Message::Request(RequestMsg::UrlEdited(action)))
         .font(MONO)
         .size(TEXT_MD)
@@ -159,7 +161,9 @@ fn url_field<'a>(
     let field = container(
         row![
             lead,
-            container(editor).center_y(Length::Fill).width(Length::Fill)
+            container(stack![editor, url_hint(tab, t)])
+                .center_y(Length::Fill)
+                .width(Length::Fill)
         ]
         .align_y(Alignment::Center)
         .height(Length::Fill),
@@ -185,6 +189,27 @@ fn url_field<'a>(
     })
 }
 
+fn url_hint<'a>(tab: &RequestTabState, t: &Tokens) -> Element<'a, Message> {
+    let hint = if !tab.url.is_empty() {
+        ""
+    } else if tab.protocol == Protocol::Grpc {
+        "localhost:50051, or grpcs://host for an encrypted connection"
+    } else {
+        "Enter a URL or paste cURL"
+    };
+    container(
+        text(hint)
+            .font(MONO)
+            .size(TEXT_MD)
+            .color(t.text_subtle)
+            .wrapping(iced_core::text::Wrapping::None),
+    )
+    .padding([0.0, SPACE_LG])
+    .width(Length::Fill)
+    .clip(true)
+    .into()
+}
+
 fn editor_style(t: &Tokens) -> text_editor::Style {
     text_editor::Style {
         background: Background::Color(Color::TRANSPARENT),
@@ -196,14 +221,12 @@ fn editor_style(t: &Tokens) -> text_editor::Style {
 }
 
 fn method_menu<'a>(tab: &'a RequestTabState, open: bool, t: &'a Tokens) -> Element<'a, Message> {
-    let (fg, bg) = status_dot::pill_colors(t.surface, t.method_color(tab.method.as_str()));
     let trigger = iced::widget::button(
         row![
-            status_dot::badge(
-                text(tab.method.as_str()).font(MONO).size(TEXT_SM).color(fg),
-                bg,
-                SPACE_MD - 2.0
-            ),
+            text(tab.method.as_str())
+                .font(UI_FONT_SEMIBOLD)
+                .size(TEXT_MD)
+                .color(t.method_color(tab.method.as_str())),
             Space::new().width(Length::Fill),
             icons::chevron_down().size(TEXT_SM).color(t.text_muted),
         ]
@@ -214,7 +237,7 @@ fn method_menu<'a>(tab: &'a RequestTabState, open: bool, t: &'a Tokens) -> Eleme
     .width(METHOD_WIDTH)
     .height(Length::Fill)
     .padding(Padding {
-        left: SPACE_MD,
+        left: SPACE_XL - 2.0,
         right: SPACE_MD,
         ..Padding::ZERO
     })
@@ -257,7 +280,7 @@ fn method_entries<'a>(tab: &RequestTabState, t: &'a Tokens) -> Vec<Entry<'a, Mes
                 m.as_str(),
                 Message::Request(RequestMsg::MethodChanged(m.clone())),
             )
-            .styled(t.on_raised.methods.for_method(m.as_str()), MONO)
+            .styled(t.on_raised.methods.for_method(m.as_str()), UI_FONT_SEMIBOLD)
             .checked(&tab.method == m)
             .into()
         })
@@ -265,14 +288,19 @@ fn method_entries<'a>(tab: &RequestTabState, t: &'a Tokens) -> Vec<Entry<'a, Mes
 }
 
 fn protocol_badge<'a>(badge: &'static str, t: &'a Tokens) -> Element<'a, Message> {
-    container(text(badge).font(MONO).size(TEXT_SM).color(t.accent_text))
-        .center_y(Length::Fill)
-        .width(METHOD_WIDTH)
-        .padding(Padding {
-            left: SPACE_LG,
-            ..Padding::ZERO
-        })
-        .into()
+    container(
+        text(badge)
+            .font(UI_FONT_SEMIBOLD)
+            .size(TEXT_MD)
+            .color(t.accent_text),
+    )
+    .center_y(Length::Fill)
+    .width(METHOD_WIDTH)
+    .padding(Padding {
+        left: SPACE_LG,
+        ..Padding::ZERO
+    })
+    .into()
 }
 
 fn send_or_cancel<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
@@ -292,16 +320,25 @@ fn send_or_cancel<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Me
         };
         return tooltip(
             t,
-            hero(label, Variant::Secondary).on_press(Message::Request(RequestMsg::Abort)),
+            key_target(
+                t,
+                hero(label, Variant::Secondary).on_press(Message::Request(RequestMsg::Abort)),
+                Some(Message::Request(RequestMsg::Abort)),
+                RADIUS_PILL,
+            ),
             label,
             Some("Esc".to_owned()),
         );
     }
-    let ready = !tab.url.trim().is_empty();
+    let send = (!tab.url.trim().is_empty()).then_some(Message::Request(RequestMsg::Send));
     tooltip(
         t,
-        hero("Send", Variant::Primary)
-            .on_press_maybe(ready.then_some(Message::Request(RequestMsg::Send))),
+        key_target(
+            t,
+            hero("Send", Variant::Primary).on_press_maybe(send.clone()),
+            send,
+            RADIUS_PILL,
+        ),
         "Send",
         Some(shortcut("Enter")),
     )

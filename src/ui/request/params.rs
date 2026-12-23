@@ -77,7 +77,14 @@ pub fn view<'a>(tab: &'a RequestTabState, vars: Vars<'a>, t: &'a Tokens) -> Elem
             }
         })
         .collect();
-    let query = kv_table(t, rows, ACTIONS, "Add parameter", Some(HELP));
+    let query = kv_table(
+        t,
+        rows,
+        ACTIONS,
+        "Add parameter",
+        Some(HELP),
+        Some(super::tabs::bulk_edit(t, RequestMsg::ParamsBulkToggle)),
+    );
     if tab.path_variables.is_empty() {
         return scroll::vertical(t, query).into();
     }
@@ -99,7 +106,7 @@ pub fn view<'a>(tab: &'a RequestTabState, vars: Vars<'a>, t: &'a Tokens) -> Elem
             wrap_value: None,
         })
         .collect();
-    let path = kv_table(t, path_rows, PATH_ACTIONS, "", None);
+    let path = kv_table(t, path_rows, PATH_ACTIONS, "", None, None);
     let heading = container(text(PATH_HEADING).size(TEXT_SM).color(t.text_muted)).padding(SPACE_LG);
     scroll::vertical(t, column![query, heading, path]).into()
 }

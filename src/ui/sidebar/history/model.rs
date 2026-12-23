@@ -148,7 +148,7 @@ fn entry_line(entry: &HistorySummary, width: f32) -> EntryLine {
         host,
         path,
         summary: format!(
-            "{} {}\n{status} · {} · {time}",
+            "{} {}\n{status}, {}, {time}",
             entry.method,
             entry.url,
             duration(entry.duration_ms)

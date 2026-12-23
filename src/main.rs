@@ -10,6 +10,8 @@ mod state;
 mod ui;
 
 #[cfg(test)]
+mod gallery;
+#[cfg(test)]
 mod golden_tests;
 #[cfg(test)]
 mod test_support;

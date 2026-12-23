@@ -729,11 +729,7 @@ mod tests {
 
     #[test]
     fn every_state_of_the_screen_is_drawn() {
-        for theme in [
-            crate::ui::theme::APPLE_LIGHT,
-            crate::ui::theme::APPLE_DARK,
-            0,
-        ] {
+        for theme in [crate::ui::theme::LOOM_LIGHT, crate::ui::theme::LOOM_DARK, 2] {
             let (mut state, _dir, id) = state_with("http://x.test");
             state.theme_idx = theme;
             let shot = |state: &AppState, name: &str| {

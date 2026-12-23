@@ -30,7 +30,7 @@ pub fn bulk_panel<'a>(
 ) -> Element<'a, Message> {
     let toolbar = container(
         row![
-            text("Key: Value per line · prefix # to disable")
+            text("One \"Key: Value\" per line. Start a line with # to turn it off.")
                 .size(TEXT_CAPTION)
                 .color(Palette::text_subtle()),
             Space::new().width(Length::Fill),

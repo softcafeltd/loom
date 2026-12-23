@@ -1,5 +1,5 @@
 use iced::widget::{Space, column, container, hover, row, text, text_input};
-use iced::{Alignment, Background, Element, Length, Padding};
+use iced::{Alignment, Background, Border, Element, Length, Padding};
 
 use crate::app::AppState;
 use crate::message::{GitMsg, Message, RepoHealth};
@@ -9,11 +9,12 @@ use crate::ui::components::icon_button::{IconSize, icon_button};
 use crate::ui::components::{field, status_dot, tooltip};
 use crate::ui::icons;
 use crate::ui::theme::{
-    CONTROL_SM, ICON_SM, MONO, ROW_HEIGHT, SPACE_LG, SPACE_MD, SPACE_XS, TEXT_CAPTION, TEXT_MD,
-    TEXT_SM, Tokens,
+    CONTROL_SM, ICON_SM, MONO, RADIUS_SM, ROW_HEIGHT, SPACE_LG, SPACE_MD, SPACE_XS, TEXT_CAPTION,
+    TEXT_MD, TEXT_SM, Tokens,
 };
 
 use super::section;
+use crate::ui::sidebar::collections::row::GUTTER;
 
 const BRANCHES_SHOWN: usize = 20;
 
@@ -152,6 +153,15 @@ pub fn repositories<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, 
         Size::Compact,
     )
     .on_press_maybe(idle.then_some(Message::Git(GitMsg::OpenFolder)));
+    let only_local = state.git_repos.iter().all(|repo| repo.id == LOCAL_ID);
+    if only_local {
+        let about = text(
+            "Clone or open a Git repository to share collections with your team. Secrets are left out.",
+        )
+        .size(TEXT_SM)
+        .color(t.text_muted);
+        list = list.push(container(about).padding([SPACE_XS, SPACE_LG]));
+    }
     list.push(
         container(
             column![
@@ -173,13 +183,13 @@ fn selectable_row<'a>(
     content: impl Into<Element<'a, Message>>,
     on_press: Option<Message>,
 ) -> Element<'a, Message> {
-    iced::widget::button(container(content).center_y(Length::Fill))
+    let button = iced::widget::button(container(content).center_y(Length::Fill))
         .on_press_maybe(on_press)
         .width(Length::Fill)
         .height(ROW_HEIGHT)
         .padding(Padding {
-            left: SPACE_MD,
-            right: SPACE_LG,
+            left: SPACE_MD - GUTTER,
+            right: SPACE_LG - GUTTER,
             ..Padding::ZERO
         })
         .style(move |_, status| {
@@ -188,8 +198,12 @@ fn selectable_row<'a>(
                 background: matches!(status, Status::Hovered | Status::Pressed)
                     .then_some(Background::Color(t.hover)),
                 text_color: t.text,
+                border: Border {
+                    radius: RADIUS_SM.into(),
+                    ..Border::default()
+                },
                 ..Default::default()
             }
-        })
-        .into()
+        });
+    container(button).padding([0.0, GUTTER]).into()
 }

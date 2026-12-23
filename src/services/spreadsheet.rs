@@ -130,10 +130,10 @@ fn layout(name: &str, grid: &Grid, total_rows: u32) -> ParsedSheet {
     let shown = grid.rows.len();
     let summary = if grid.cut {
         format!(
-            "{name} · first {shown} of {total_rows} rows, up to {MAX_COLUMNS} columns · save the file for the rest"
+            "{name}: first {shown} of {total_rows} rows, up to {MAX_COLUMNS} columns. Save the file for the rest."
         )
     } else {
-        format!("{name} · {shown} row{}", if shown == 1 { "" } else { "s" })
+        format!("{name}: {shown} row{}", if shown == 1 { "" } else { "s" })
     };
     let mut lines = grid.rows.iter().map(|cells| line(cells));
     let header = lines.next().unwrap_or_default();
@@ -225,7 +225,7 @@ mod tests {
 
         let sheet = parse_first_sheet(&xlsx).expect("should parse as a spreadsheet");
 
-        assert_eq!(sheet.summary, "Sheet1 · 2 rows");
+        assert_eq!(sheet.summary, "Sheet1: 2 rows");
         assert_eq!(
             sheet.header,
             format!("Name{}Age", " ".repeat(CELL_CHARS - 4 + COLUMN_GAP))
@@ -251,7 +251,7 @@ mod tests {
         assert_eq!(grid.rows, [vec!["a".to_owned()]]);
         let sheet = layout("Big", &grid, 1_048_576);
         assert!(
-            sheet.summary.starts_with("Big · first 1 of 1048576 rows"),
+            sheet.summary.starts_with("Big: first 1 of 1048576 rows"),
             "{}",
             sheet.summary
         );

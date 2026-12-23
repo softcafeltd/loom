@@ -1,6 +1,7 @@
 pub mod animated_width;
 pub mod focus_nav;
 pub mod key_guard;
+pub mod key_target;
 pub mod kv_table;
 pub mod motion;
 pub mod overlay;

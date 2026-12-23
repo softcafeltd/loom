@@ -93,6 +93,8 @@ cargo test --no-default-features -p loom -p loom-cli
 
 **Wire tests.** `crates/loom-http/tests/` sends requests to local servers and checks the bytes. `crates/loom-cli/tests/cli.rs` runs collections, flows, load tests and mocks from end to end.
 
+**Screenshots.** `src/gallery.rs` draws every main screen in Loom Light and Loom Dark, at 1280 x 800 and 960 x 700. Set `LOOM_BENCH_SHOTS` to an existing folder and run `cargo test -p loom --bin loom -- --ignored gallery`. Review the PNG files after a visual change.
+
 **Offline guard.** `tests/offline_guard.rs` fails on unapproved outside hosts, git dependencies, and updater or telemetry crates.
 
 ## Releases

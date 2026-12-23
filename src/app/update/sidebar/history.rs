@@ -47,7 +47,7 @@ pub(super) fn loaded(
                 notes.push("Credentials aren't kept in history: enter them again".to_owned());
             }
             if !notes.is_empty() {
-                state.status_message = Some(notes.join(" · "));
+                state.status_message = Some(notes.join(". "));
             }
             if save.as_deref() == Some(entry.id.as_str()) {
                 return crate::app::update::save_dialog::save(state);
@@ -330,7 +330,7 @@ mod tests {
         assert_eq!(
             state.status_message,
             Some(format!(
-                "Body omitted from history ({}) · File 'avatar' omitted from history ({})",
+                "Body omitted from history ({}). File 'avatar' omitted from history ({})",
                 size(14_200_000),
                 size(2048)
             ))

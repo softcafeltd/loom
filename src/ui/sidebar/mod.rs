@@ -3,4 +3,5 @@ pub mod environments;
 pub mod git;
 pub mod history;
 pub mod mocks;
+pub mod nav;
 pub mod undo;

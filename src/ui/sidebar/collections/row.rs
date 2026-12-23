@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 use iced::widget::{Space, container, hover, row, stack, text, text_input};
-use iced::{Alignment, Background, Element, Length, Padding};
+use iced::{Alignment, Background, Border, Element, Length, Padding};
 
 use crate::app::tree::{DropZones, NodeKind, drop_zones};
 use crate::domain::request::HttpMethod;
@@ -10,12 +10,11 @@ use crate::message::{Message, SidebarMsg};
 use crate::state::sidebar::{Rename, TreeDrag, rename_input_id};
 use crate::ui::components::icon_button::{IconSize, icon_button_toggled};
 use crate::ui::components::menu::{self, Align};
-use crate::ui::components::status_dot::BADGE_INLINE;
 use crate::ui::components::{button, field};
 use crate::ui::icons;
 use crate::ui::theme::{
-    CONTROL_SM, ICON_LG, ICON_SM, MONO, ROW_HEIGHT, SPACE_MD, SPACE_XS, TAB_INDICATOR,
-    TEXT_CAPTION, TEXT_MD, Tokens,
+    CONTROL_SM, ICON_LG, ICON_SM, RADIUS_SM, ROW_HEIGHT, SPACE_MD, SPACE_XS, TEXT_CAPTION, TEXT_MD,
+    Tokens, UI_FONT_SEMIBOLD,
 };
 use crate::ui::tree_label::{Face, Measured};
 use loom_core::domain::protocol::Protocol;
@@ -25,6 +24,8 @@ use super::drag_row::drag_row;
 use super::menu::row_menu;
 use super::model::{Row, RowKind};
 
+/// Space between the sidebar's edges and the rounded rows.
+pub const GUTTER: f32 = SPACE_MD - 2.0;
 /// The chevron box in front of collection and folder names.
 const DISCLOSURE: f32 = ICON_LG;
 /// One level of nesting: children start under their parent's name.
@@ -37,10 +38,9 @@ const ACTIONS: f32 = CONTROL_SM + SPACE_MD;
 pub static METHOD_COLUMN: LazyLock<f32> = LazyLock::new(|| {
     let widest = HttpMethod::all()
         .iter()
-        .map(|m| Measured::new(m.as_str(), TEXT_CAPTION, Face::Mono).width())
+        .map(|m| Measured::new(m.as_str(), TEXT_CAPTION, Face::SemiBold).width())
         .fold(0.0, f32::max);
-    ((widest + 2.0 * crate::ui::components::status_dot::BADGE_INLINE + SPACE_MD) / SPACE_XS).ceil()
-        * SPACE_XS
+    ((widest + SPACE_MD) / SPACE_XS).ceil() * SPACE_XS
 });
 
 /// What the rows of one frame share.
@@ -147,23 +147,15 @@ fn draggable(
                 ..Padding::ZERO
             })
     };
-    let inner: Element<'static, Message> = if selected {
-        let bar =
-            container(Space::new().width(TAB_INDICATOR).height(Length::Fill)).style(move |_| {
-                container::Style {
-                    background: Some(Background::Color(t.accent)),
-                    ..Default::default()
-                }
-            });
-        row![bar, padded(indent - TAB_INDICATOR)].into()
-    } else {
-        padded(indent).into()
-    };
-    let content = container(inner)
+    let content = container(padded(indent))
         .width(Length::Fill)
         .height(ROW_HEIGHT)
         .style(move |_| container::Style {
             background: fill.map(Background::Color),
+            border: Border {
+                radius: RADIUS_SM.into(),
+                ..Default::default()
+            },
             ..Default::default()
         });
 
@@ -174,7 +166,7 @@ fn draggable(
         )
         .on_drag_start(Message::Sidebar(SidebarMsg::ItemDragStarted(id.clone())))
         .on_right_press(Message::Sidebar(SidebarMsg::ContextMenuOpened(id.clone())))
-        .hover_background((!selected).then_some(t.hover), 0.0)
+        .hover_background((!selected).then_some(t.hover), RADIUS_SM)
         .indicator_colors(t.accent, t.accent_soft);
     if let (Some(drag), Some(row_kind)) = (&cx.drag, row_kind) {
         gesture = gesture.dragging(true).indicator(
@@ -230,7 +222,7 @@ pub fn face(row: &Row) -> Face {
 
 /// Room for the label of `row` in a tree `width` px wide.
 pub fn label_budget(row: &Row, width: f32) -> f32 {
-    width - SPACE_MD - row.depth as f32 * INDENT - lead_width(row) - ACTIONS
+    width - 2.0 * GUTTER - SPACE_MD - row.depth as f32 * INDENT - lead_width(row) - ACTIONS
 }
 
 fn lead_width(row: &Row) -> f32 {
@@ -243,7 +235,7 @@ fn lead_width(row: &Row) -> f32 {
 fn body(t: &'static Tokens, line: &Line) -> Element<'static, Message> {
     let lead: Element<'static, Message> = match &line.row.kind {
         RowKind::Request { method, .. } => {
-            crate::ui::components::status_dot::method_badge(t, method, *METHOD_COLUMN)
+            crate::ui::components::status_dot::method_cell(t, method, *METHOD_COLUMN)
         }
         RowKind::Collection { expanded, .. } | RowKind::Folder { expanded } => {
             let chevron = if *expanded {
@@ -259,15 +251,12 @@ fn body(t: &'static Tokens, line: &Line) -> Element<'static, Message> {
             ]
             .into()
         }
-        RowKind::Flow => container(
-            text("FLOW")
-                .size(TEXT_CAPTION)
-                .font(MONO)
-                .color(t.text_muted),
-        )
-        .padding([0.0, BADGE_INLINE])
-        .width(*METHOD_COLUMN)
-        .into(),
+        RowKind::Flow => text("FLOW")
+            .size(TEXT_CAPTION)
+            .font(UI_FONT_SEMIBOLD)
+            .color(t.text_muted)
+            .width(*METHOD_COLUMN)
+            .into(),
         RowKind::Empty { .. } => Space::new().into(),
     };
     let label = line.label.view(line.fitted.as_deref(), t.text, t);
@@ -352,7 +341,7 @@ mod tests {
     #[test]
     fn the_method_column_leaves_a_gap_after_the_longest_method() {
         for method in HttpMethod::all() {
-            let label = Measured::new(method.as_str(), TEXT_CAPTION, Face::Mono).width();
+            let label = Measured::new(method.as_str(), TEXT_CAPTION, Face::SemiBold).width();
             assert!(
                 *METHOD_COLUMN - label >= SPACE_MD,
                 "{} leaves {:.1}px",

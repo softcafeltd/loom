@@ -178,7 +178,7 @@ fn paging_bar<'a>(tab: &RequestTabState, resp: &HttpResponse) -> Option<Element<
     let page_count = tab.viewer_page_count();
     let (start, end) = tab.viewer_page_span();
     let mut note = format!(
-        "Page {} of {} · showing {} of {}",
+        "Page {} of {}, showing {} of {}",
         tab.viewer_page + 1,
         page_count,
         human_bytes(end - start),
@@ -555,7 +555,7 @@ fn binary_view(resp: &HttpResponse) -> Element<'static, Message> {
     binary_view_with_note(
         resp,
         if is_pdf {
-            "PDFs aren't rendered in the app — save the response and open it in your PDF viewer."
+            "Loom doesn't show PDFs. Save the response and open it in your PDF viewer."
         } else {
             "This response isn't valid text, so it can't be shown in the editor. Save it to open it with the right app."
         },
@@ -584,7 +584,7 @@ fn binary_view_with_note(resp: &HttpResponse, note: &str) -> Element<'static, Me
             .color(Palette::text())
             .font(crate::ui::theme::UI_FONT_MEDIUM),
         Space::new().height(4),
-        text(format!("{content_type} · {size_str}"))
+        text(format!("{content_type}, {size_str}"))
             .size(TEXT_SM)
             .color(Palette::text_muted()),
         Space::new().height(2),

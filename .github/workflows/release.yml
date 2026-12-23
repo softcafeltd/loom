@@ -200,17 +200,8 @@ jobs:
           </plist>
           EOF
 
-      - name: Convert icon to .icns
-        run: |
-          mkdir -p AppIcon.iconset
-          sips -z 16   16   public/icon.png --out AppIcon.iconset/icon_16x16.png
-          sips -z 32   32   public/icon.png --out AppIcon.iconset/icon_16x16@2x.png
-          sips -z 32   32   public/icon.png --out AppIcon.iconset/icon_32x32.png
-          sips -z 64   64   public/icon.png --out AppIcon.iconset/icon_32x32@2x.png
-          sips -z 128  128  public/icon.png --out AppIcon.iconset/icon_128x128.png
-          sips -z 256  256  public/icon.png --out AppIcon.iconset/icon_128x128@2x.png
-          sips -z 256  256  public/icon.png --out AppIcon.iconset/icon_256x256.png
-          iconutil -c icns AppIcon.iconset -o Loom.app/Contents/Resources/AppIcon.icns
+      - name: Add the application icon
+        run: cp public/icon.icns Loom.app/Contents/Resources/AppIcon.icns
 
       - name: Import signing certificate
         if: env.SIGN == 'true'

@@ -162,7 +162,7 @@ fn capture_row<'a>(
         .unwrap_or_default();
     let method_width = 68.0;
     let content = row![
-        status_dot::method_badge(t, &capture.method, method_width),
+        status_dot::method_cell(t, &capture.method, method_width),
         cell(capture.host(), HOST, t.text, MONO),
         cell(
             target,

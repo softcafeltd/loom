@@ -14,6 +14,14 @@ pub fn field(t: &Tokens, status: Status) -> Style {
     field_on(t, status, Surface::Canvas)
 }
 
+/// A field on the window frame, filled like the page so it stands out there.
+pub fn on_frame(t: &Tokens, status: Status) -> Style {
+    Style {
+        background: Background::Color(t.canvas),
+        ..field(t, status)
+    }
+}
+
 /// A standalone field on `surface` (dialog inputs sit on raised).
 pub fn field_on(t: &Tokens, status: Status, surface: Surface) -> Style {
     let is_locked = surface == Surface::Raised && status == Status::Disabled;

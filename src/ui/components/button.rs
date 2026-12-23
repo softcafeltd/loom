@@ -200,7 +200,11 @@ pub fn style_on(
     let hovered = matches!(status, Status::Hovered | Status::Pressed);
     let (background, text_color, border_color) = match variant {
         Variant::Primary => (
-            Some(if hovered { t.accent } else { t.accent_fill }),
+            Some(if hovered {
+                crate::ui::animation::mix(t.accent_fill, away_from(t.on_accent), PRIMARY_HOVER)
+            } else {
+                t.accent_fill
+            }),
             t.on_accent,
             Color::TRANSPARENT,
         ),
@@ -295,6 +299,15 @@ pub fn gloss(fill: Color, pressed: bool) -> Background {
 }
 
 const GLOSS: f32 = 0.16;
+const PRIMARY_HOVER: f32 = 0.12;
+
+fn away_from(label: Color) -> Color {
+    if label == Color::WHITE {
+        Color::BLACK
+    } else {
+        Color::WHITE
+    }
+}
 
 #[cfg(test)]
 mod tests {

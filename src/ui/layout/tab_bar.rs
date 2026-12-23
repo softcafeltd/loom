@@ -25,6 +25,7 @@ use crate::ui::theme::{
     SPACE_XS, TAB_STRIP_HEIGHT, TEXT_CAPTION, TEXT_MD, TEXT_SM, Tokens,
 };
 use crate::ui::tree_label::{Face, Measured};
+use crate::ui::widgets::key_target::key_target;
 
 /// Widget id of the strip's scrollable, so the active tab can be revealed.
 pub const TAB_STRIP_ID: &str = "tab-strip";
@@ -102,7 +103,7 @@ pub(crate) fn sync_strip_labels(tabs: &mut TabManager) {
         if tab.strip_label.key == key && key != 0 {
             continue;
         }
-        let method = Measured::new(method_text(tab), TEXT_CAPTION, Face::Mono).width();
+        let method = Measured::new(method_text(tab), TEXT_CAPTION, Face::SemiBold).width();
         let title = Measured::new(tab_label(tab), TEXT_SM, Face::Regular);
         let (width, budget) = tab_geometry(method, title.width());
         let fitted = title.fitted(budget);
@@ -125,7 +126,12 @@ pub(super) fn multi_tab_bar<'a>(
         Space::new().height(TAB_STRIP_HEIGHT - HAIRLINE),
         hairline(t)
     ];
-    let mut strip = row![strip_tabs(state, t)]
+    let mut strip = row![];
+    if show_search {
+        strip = strip.push(sidebar_toggle(t));
+    }
+    let mut strip = strip
+        .push(strip_tabs(state, t))
         .align_y(Alignment::Center)
         .height(TAB_STRIP_HEIGHT);
     if !state.tabs.shows_start() {
@@ -134,15 +140,15 @@ pub(super) fn multi_tab_bar<'a>(
     if show_search {
         strip = strip.push(compact_search(t, window_width < SEARCH_COLLAPSE_BELOW));
     }
-    stack![
+    let layers = stack![
         base,
         strip.padding(Padding {
             right: SPACE_MD,
             ..Padding::ZERO
         })
     ]
-    .width(Length::Fill)
-    .into()
+    .width(Length::Fill);
+    container(layers).style(super::style::frame_style).into()
 }
 
 /// The scrolling row of tabs plus the new-request button, with a fade over
@@ -209,7 +215,13 @@ fn strip_tabs<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
 
 /// A fade over one edge of the strip; `rightward` fades toward the right.
 fn fade(t: &Tokens, rightward: bool) -> Element<'_, Message> {
-    let (from, to) = (Color { a: 0.0, ..t.canvas }, t.canvas);
+    let (from, to) = (
+        Color {
+            a: 0.0,
+            ..t.sidebar
+        },
+        t.sidebar,
+    );
     let (start, end) = if rightward { (from, to) } else { (to, from) };
     container(Space::new().width(FADE).height(TAB_STRIP_HEIGHT - HAIRLINE))
         .style(move |_| container::Style {
@@ -276,7 +288,7 @@ fn estimated_viewport(state: &AppState) -> f32 {
     } else {
         state.sidebar_width + HAIRLINE
     };
-    window - crate::ui::theme::RAIL_WIDTH - sidebar - CONTROL_MD - SPACE_MD - SPACE_XS - CONTROL_MD
+    window - sidebar - CONTROL_MD - SPACE_MD - SPACE_XS - CONTROL_MD
 }
 
 fn tab_view<'a>(
@@ -287,13 +299,9 @@ fn tab_view<'a>(
     t: &'a Tokens,
 ) -> Element<'a, Message> {
     let label = &tab.strip_label;
-    let method_color = t.method_color(method_text(tab));
     let content = |end: Element<'a, Message>| {
         row![
-            text(method_text(tab))
-                .font(MONO)
-                .size(TEXT_CAPTION)
-                .color(method_color),
+            status_dot::method_text(t, method_text(tab)),
             text(label.text.as_str())
                 .size(TEXT_SM)
                 .wrapping(iced_core::text::Wrapping::None)
@@ -327,10 +335,11 @@ fn tab_view<'a>(
     .height(TAB_STRIP_HEIGHT)
     .padding(Padding {
         top: SPACE_XS,
-        bottom: SPACE_XS,
         left: TAB_GAP,
         right: TAB_GAP,
+        ..Padding::ZERO
     });
+    let card = stack![card, page_edge(t, active)];
     let card: Element<'a, Message> = if label.cut || is_named(tab) {
         tooltip(t, card, tab_hover_text(tab), None)
     } else {
@@ -404,35 +413,50 @@ fn close_button<'a>(id: &str, t: &'a Tokens) -> Element<'a, Message> {
 }
 
 const TAB_GAP: f32 = 2.0;
+const TAB_RADIUS: f32 = 8.0;
+
+fn page_edge<'a>(t: &'a Tokens, active: bool) -> Element<'a, Message> {
+    let edge = container(Space::new().width(Length::Fill).height(HAIRLINE)).style(move |_| {
+        container::Style {
+            background: active.then_some(Background::Color(t.canvas)),
+            ..Default::default()
+        }
+    });
+    container(edge)
+        .height(Length::Fill)
+        .align_y(Alignment::End)
+        .padding([0.0, TAB_GAP + HAIRLINE])
+        .into()
+}
 
 fn tab_style(t: &Tokens, active: bool, hovered: bool) -> container::Style {
-    let pill = crate::ui::components::segmented::Colors::from_tokens(t);
-    let background = if active {
-        Some(crate::ui::components::button::gloss(pill.pill, false))
-    } else if hovered {
-        Some(Background::Color(t.hover))
+    let fill = if active {
+        Some(t.canvas)
     } else {
-        None
+        hovered.then_some(t.hover)
     };
     container::Style {
-        background,
+        background: fill.map(Background::Color),
         text_color: Some(if active { t.text } else { t.text_muted }),
         border: Border {
             color: if active { t.border } else { Color::TRANSPARENT },
             width: if active { HAIRLINE } else { 0.0 },
-            radius: RADIUS_SM.into(),
-        },
-        shadow: if active {
-            iced::Shadow {
-                color: t.shadow,
-                offset: iced::Vector::new(0.0, 1.0),
-                blur_radius: 4.0,
-            }
-        } else {
-            iced::Shadow::default()
+            radius: iced::border::Radius::default().top(TAB_RADIUS),
         },
         snap: true,
+        ..Default::default()
     }
+}
+
+fn sidebar_toggle(t: &Tokens) -> Element<'_, Message> {
+    let toggle = Message::Sidebar(crate::message::SidebarMsg::ToggleCollapsed);
+    let button = icon_button(t, icons::panel_left(), IconSize::Medium).on_press(toggle.clone());
+    tooltip(
+        t,
+        key_target(t, button, Some(toggle), RADIUS_SM),
+        "Toggle sidebar",
+        None,
+    )
 }
 
 fn new_tab_button(t: &Tokens) -> Element<'_, Message> {

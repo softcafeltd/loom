@@ -39,7 +39,7 @@ pub struct ResponseView {
     pub elapsed_tip: Option<String>,
     /// "1.4 KB"; a failure has none.
     pub size: Option<String>,
-    /// "1.4 KB · 380 B on the wire", when the body arrived compressed.
+    /// "1.4 KB, 380 B on the wire", when the body arrived compressed.
     pub size_tip: Option<String>,
     /// The redirects followed on the way, when there were any.
     pub redirects: Option<Redirects>,
@@ -146,7 +146,7 @@ fn wire_size_tip(resp: &HttpResponse) -> Option<String> {
     let wire = usize::try_from(resp.wire_size?).ok()?;
     (wire != resp.body_size).then(|| {
         format!(
-            "{} · {} on the wire",
+            "{}, {} on the wire",
             loom_core::text::human_size(resp.body_size),
             loom_core::text::human_size(wire)
         )
@@ -522,7 +522,7 @@ mod tests {
             ..Default::default()
         };
         let view = ResponseView::of(&resp, None, Duration::ZERO, 30_000);
-        assert_eq!(view.size_tip.as_deref(), Some("1.4 KB · 380 B on the wire"));
+        assert_eq!(view.size_tip.as_deref(), Some("1.4 KB, 380 B on the wire"));
         assert_eq!(
             view.size.as_deref(),
             Some("1.4 KB"),

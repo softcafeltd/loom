@@ -68,9 +68,9 @@ impl WsMessage {
     /// A binary frame: its size and its first bytes in hex.
     pub fn binary(data: &[u8]) -> Self {
         use std::fmt::Write as _;
-        let mut text = format!("binary · {}", loom_core::text::human_size(data.len()));
+        let mut text = format!("Binary, {}", loom_core::text::human_size(data.len()));
         for (i, byte) in data.iter().take(HEX_PREVIEW_BYTES).enumerate() {
-            let _ = write!(text, "{}{byte:02x}", if i == 0 { " · " } else { " " });
+            let _ = write!(text, "{}{byte:02x}", if i == 0 { ": " } else { " " });
         }
         if data.len() > HEX_PREVIEW_BYTES {
             text.push_str(" …");

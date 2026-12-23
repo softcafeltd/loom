@@ -48,7 +48,8 @@ pub(super) fn handle(state: &mut AppState, msg: ImportMsg) -> Task<Message> {
                 .map(|c| crate::app::tree::collection_from_state(state, c))
                 .collect();
             if all.is_empty() {
-                state.status_message = Some("Nothing to export — no collections yet".to_owned());
+                state.status_message =
+                    Some("Nothing to export yet. Create or import a collection first.".to_owned());
                 return Task::none();
             }
             let json = crate::services::import::native_export_all(
@@ -317,7 +318,7 @@ fn import_environment(
         }
     );
     for warning in &imported.warnings {
-        let _ = write!(summary, " · {warning}");
+        let _ = write!(summary, ". {warning}");
     }
     state.environments.push(environment);
     state.status_message = Some(summary);
@@ -344,7 +345,7 @@ fn import_globals(
         if count == 1 { "" } else { "s" }
     );
     for warning in &imported.warnings {
-        let _ = write!(summary, " · {warning}");
+        let _ = write!(summary, ". {warning}");
     }
     state.status_message = Some(summary);
 }
@@ -519,7 +520,7 @@ fn pick_collection_file(har: loom_formats::har::HarOptions, keeps_spec: bool) ->
 /// Warnings listed in the import summary; the rest are counted.
 const WARNINGS_LISTED: usize = 3;
 
-/// "Imported 12 requests · 2 warnings: …", naming what didn't carry over.
+/// "Imported 12 requests, 2 warnings: …", naming what didn't carry over.
 fn import_summary(requests: usize, warnings: &[String]) -> String {
     let mut summary = format!(
         "Imported {requests} request{}",
@@ -529,7 +530,7 @@ fn import_summary(requests: usize, warnings: &[String]) -> String {
         return summary;
     }
     let s = if warnings.len() == 1 { "" } else { "s" };
-    let _ = write!(summary, " · {} warning{s}: ", warnings.len());
+    let _ = write!(summary, ", {} warning{s}: ", warnings.len());
     summary.push_str(
         &warnings
             .iter()
@@ -633,7 +634,7 @@ mod tests {
         assert_eq!(
             import_summary(requests, &warnings),
             format!(
-                "Imported {requests} requests · 2 warnings: PROPFIND imported as GET; Digest auth isn't supported"
+                "Imported {requests} requests, 2 warnings: PROPFIND imported as GET; Digest auth isn't supported"
             )
         );
         let many: Vec<String> = (1..=5).map(|i| format!("w{i}")).collect();

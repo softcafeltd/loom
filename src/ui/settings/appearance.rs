@@ -7,18 +7,18 @@ use crate::message::{AppMsg, MenuId, Message, SettingsMsg};
 use crate::ui::components::menu::{self, Align, Item};
 use crate::ui::icons;
 use crate::ui::theme::{
-    APPLE_DARK, APPLE_LIGHT, CONTROL_LG, CONTROL_MD, HAIRLINE, ICON_SM, RADIUS_SM, SPACE_2XL,
+    CONTROL_LG, CONTROL_MD, HAIRLINE, ICON_SM, LOOM_DARK, LOOM_LIGHT, RADIUS_SM, SPACE_2XL,
     SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS, TEXT_SM, THEMES, Tokens,
 };
+use crate::ui::widgets::key_target::key_target;
 
-use super::{rule, section, setting_row};
+use super::{rule, section, setting_row, switch};
 
 const COLUMNS: usize = 4;
 const GAP: f32 = SPACE_LG;
 /// The preview fill; with the hairline under it the preview is 68 px.
 const PREVIEW_HEIGHT: f32 = 67.0;
-const PREVIEW_RAIL: f32 = 10.0;
-const PREVIEW_SIDEBAR: f32 = 34.0;
+const PREVIEW_SIDEBAR: f32 = 40.0;
 const PREVIEW_URL: f32 = 12.0;
 const PREVIEW_SEND: f32 = 18.0;
 const BAR: f32 = 3.0;
@@ -45,13 +45,22 @@ pub fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message>
         layout_card(t, "Top / Bottom", false, !state.horizontal_layout),
     ]);
     column![
-        section(t, "Theme", "Automatic follows the system between Apple Light and Apple Dark. Every theme keeps method and status colors readable.", themes),
+        section(t, "Theme", "Automatic follows the system between Loom Light and Loom Dark. Every theme keeps method and status colors readable.", themes),
         Space::new().height(SPACE_2XL),
         section(t, "Layout", "Where the response goes. Side by side is the default from 1280 px wide.", layouts),
         Space::new().height(SPACE_2XL),
         rule(t),
         Space::new().height(SPACE_XL),
         setting_row(t, "Interface zoom", "Ctrl = and Ctrl − to change, Ctrl 0 to reset", zoom(state, t)),
+        Space::new().height(SPACE_XL),
+        rule(t),
+        Space::new().height(SPACE_XL),
+        setting_row(
+            t,
+            "Reduce motion",
+            "Panels and menus appear at once, and the sending line stays still.",
+            switch(t, state.reduce_motion, Message::Settings(SettingsMsg::ReduceMotionToggled)),
+        ),
     ]
     .into()
 }
@@ -111,7 +120,7 @@ fn card<'a>(
         }
     });
     let button = iced::widget::button(column![preview, label])
-        .on_press(message)
+        .on_press(message.clone())
         .width(Length::Fill)
         .padding(HAIRLINE)
         .style(move |_, status| {
@@ -133,7 +142,7 @@ fn card<'a>(
                 ..Default::default()
             }
         });
-    stack![button, ring].into()
+    key_target(t, stack![button, ring], Some(message), RADIUS_SM)
 }
 
 /// The preview area: the given fill, rounded only at the card's top, with
@@ -180,10 +189,10 @@ fn theme_card<'a>(
 
 fn automatic_card<'a>(t: &'static Tokens, on: bool) -> Element<'a, Message> {
     let halves = row![
-        container(theme_preview(t, APPLE_LIGHT))
+        container(theme_preview(t, LOOM_LIGHT))
             .width(Length::Fill)
             .clip(true),
-        container(theme_preview(t, APPLE_DARK))
+        container(theme_preview(t, LOOM_DARK))
             .width(Length::Fill)
             .clip(true),
     ];
@@ -262,10 +271,15 @@ fn theme_preview<'a>(t: &'static Tokens, index: usize) -> Element<'a, Message> {
             t.on_raised.border,
             row![
                 divided(
-                    Space::new().width(PREVIEW_RAIL).height(Length::Fill).into(),
-                    PREVIEW_RAIL
+                    container(side.width(PREVIEW_SIDEBAR))
+                        .height(Length::Fill)
+                        .style(move |_| container::Style {
+                            background: Some(Background::Color(p.sidebar)),
+                            ..Default::default()
+                        })
+                        .into(),
+                    PREVIEW_SIDEBAR
                 ),
-                divided(side.width(PREVIEW_SIDEBAR).into(), PREVIEW_SIDEBAR),
                 main,
             ]
         ),

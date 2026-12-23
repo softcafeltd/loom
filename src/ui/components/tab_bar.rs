@@ -1,25 +1,26 @@
-//! The 32 px tab bar used by each pane: tabs on the left as a segmented
-//! control, an optional trailing area (status, actions, a body-type menu)
+//! The tab bar used by each pane: tabs on the left as plain text with an
+//! accent line under the open one, an optional trailing area (status, actions, a body-type menu)
 //! on the right, a hairline along the bottom. The trailing area gets a line
 //! of its own when it doesn't fit beside the tabs. A bar of captions only
 //! ("Response") keeps the plain label.
 
-use iced::widget::{button, container, row, text};
+use iced::widget::{Space, button, container, row, stack, text};
 use iced::{Alignment, Color, Element, Length};
 
-use crate::ui::components::segmented::{self, segmented};
 use crate::ui::components::{scroll, status_dot};
 use crate::ui::theme::{
-    CONTROL_SM, HAIRLINE, RADIUS_PILL, SEGMENT_INSET, SPACE_LG, SPACE_MD, SPACE_XL, TAB_BAR_HEIGHT,
-    TEXT_CAPTION, TEXT_SM, Tokens,
+    HAIRLINE, RADIUS_XS, SPACE_LG, SPACE_MD, SPACE_XL, TAB_BAR_HEIGHT, TAB_INDICATOR, TEXT_CAPTION,
+    TEXT_SM, Tokens, UI_FONT, UI_FONT_MEDIUM,
 };
+use crate::ui::widgets::key_target::key_target;
 use crate::ui::widgets::wrapping_bar::{Frame, wrapping_bar};
 
 /// Tight enough for a request's eight tabs in a pane of the default width.
-const SEGMENT_PADDING: f32 = SPACE_LG - 2.0;
+const TAB_GAP: f32 = SPACE_XL - 2.0;
 
 pub struct Tab<'a, M> {
     label: &'a str,
+    size: f32,
     count: Option<usize>,
     dot: Option<Color>,
     active: bool,
@@ -30,6 +31,7 @@ impl<'a, M> Tab<'a, M> {
     pub fn new(label: &'a str, on_press: M) -> Self {
         Tab {
             label,
+            size: TEXT_SM,
             count: None,
             dot: None,
             active: false,
@@ -41,6 +43,7 @@ impl<'a, M> Tab<'a, M> {
     pub fn caption(label: &'a str) -> Self {
         Tab {
             label,
+            size: TEXT_SM,
             count: None,
             dot: None,
             active: false,
@@ -50,6 +53,11 @@ impl<'a, M> Tab<'a, M> {
 
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
+        self
+    }
+
+    pub fn size(mut self, size: f32) -> Self {
+        self.size = size;
         self
     }
 
@@ -93,29 +101,17 @@ impl<'a, M: Clone + 'a> TabBar<'a, M> {
 
     fn view(self) -> Element<'a, M> {
         let t = self.tokens;
-        let tabs: Element<'a, M> = if self.tabs.iter().any(|tab| tab.on_press.is_some()) {
-            let active = self.tabs.iter().position(|tab| tab.active);
-            let segments = self.tabs.into_iter().fold(
-                row![].padding(SEGMENT_INSET).align_y(Alignment::Center),
-                |segments, tab| segments.push(segment_view(t, tab)),
-            );
-            segmented(
-                segments,
-                active,
-                segmented::Colors::from_tokens(t),
-                RADIUS_PILL,
-            )
-        } else {
-            self.tabs
-                .into_iter()
-                .fold(row![].spacing(SPACE_XL), |captions, tab| {
-                    captions.push(caption_view(t, tab))
-                })
-                .into()
+        let tabs = self
+            .tabs
+            .into_iter()
+            .fold(row![].spacing(TAB_GAP), |tabs, tab| {
+                tabs.push(tab_view(t, tab, TAB_BAR_HEIGHT))
+            });
+        let line = |content: Element<'a, M>| {
+            scroll::horizontal(t, container(content).center_y(TAB_BAR_HEIGHT))
         };
-        let line = |content| scroll::horizontal(t, container(content).center_y(TAB_BAR_HEIGHT));
         wrapping_bar(
-            line(tabs),
+            line(tabs.into()),
             self.trailing.map(line),
             Frame {
                 line_height: TAB_BAR_HEIGHT,
@@ -140,7 +136,11 @@ fn tab_label<'a, M: 'a>(t: &'a Tokens, tab: &Tab<'a, M>) -> iced::widget::Row<'a
     if let Some(color) = tab.dot {
         label = label.push(status_dot::dot(color));
     }
-    label = label.push(text(tab.label).size(TEXT_SM));
+    label = label.push(text(tab.label).size(tab.size).font(if tab.active {
+        UI_FONT_MEDIUM
+    } else {
+        UI_FONT
+    }));
     if let Some(n) = tab.count {
         label = label.push(
             text(crate::ui::format::count(n))
@@ -151,34 +151,32 @@ fn tab_label<'a, M: 'a>(t: &'a Tokens, tab: &Tab<'a, M>) -> iced::widget::Row<'a
     label
 }
 
-fn segment_view<'a, M: Clone + 'a>(t: &'a Tokens, tab: Tab<'a, M>) -> Element<'a, M> {
-    let active = tab.active;
-    let segment = button(container(tab_label(t, &tab)).center_y(Length::Fill))
-        .height(CONTROL_SM)
-        .padding([0.0, SEGMENT_PADDING])
-        .on_press_maybe(tab.on_press)
-        .style(move |_, status| style(t, status, active));
-    crate::ui::components::hover_box::hover_box(segment, move |hovered| container::Style {
-        background: (hovered && !active).then_some(iced::Background::Color(
-            segmented::Colors::from_tokens(t).hover,
-        )),
-        border: iced::Border {
-            radius: RADIUS_PILL.into(),
+pub fn tab_view<'a, M: Clone + 'a>(t: &'a Tokens, tab: Tab<'a, M>, height: f32) -> Element<'a, M> {
+    let label = container(tab_label(t, &tab)).center_y(height);
+    let Some(on_press) = tab.on_press else {
+        return label
+            .style(move |_| container::Style {
+                text_color: Some(t.text_muted),
+                ..Default::default()
+            })
+            .into();
+    };
+    let is_active = tab.active;
+    let trigger = button(label)
+        .padding(0)
+        .on_press(on_press.clone())
+        .style(move |_, status| style(t, status, is_active));
+    let line = container(Space::new().width(Length::Fill).height(TAB_INDICATOR)).style(move |_| {
+        container::Style {
+            background: is_active.then_some(iced::Background::Color(t.accent)),
             ..Default::default()
-        },
-        ..Default::default()
-    })
-}
-
-fn caption_view<'a, M: Clone + 'a>(t: &'a Tokens, tab: Tab<'a, M>) -> Element<'a, M> {
-    let label = tab_label(t, &tab);
-    container(label)
-        .center_y(TAB_BAR_HEIGHT)
-        .style(move |_| container::Style {
-            text_color: Some(t.text_muted),
-            ..Default::default()
-        })
-        .into()
+        }
+    });
+    let marked = stack![
+        trigger,
+        container(line).height(Length::Fill).align_y(Alignment::End)
+    ];
+    key_target(t, marked, Some(on_press), RADIUS_XS)
 }
 
 fn style(

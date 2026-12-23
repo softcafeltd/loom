@@ -4,7 +4,7 @@ use iced::widget::{Space, container, text};
 use iced::{Background, Border, Color, Element};
 
 use crate::ui::theme::{
-    DOT, MONO, RADIUS_PILL, SPACE_MD, SPACE_XS, TEXT_CAPTION, TEXT_SM, Tokens, UI_FONT_MEDIUM,
+    DOT, RADIUS_PILL, SPACE_MD, TEXT_CAPTION, TEXT_SM, Tokens, UI_FONT_MEDIUM, UI_FONT_SEMIBOLD,
     readable,
 };
 
@@ -35,21 +35,21 @@ pub fn status_text<'a, M: 'a>(
     .into()
 }
 
-pub fn method_badge<'a, M: 'a>(t: &Tokens, method: &str, width: f32) -> Element<'a, M> {
-    let (fg, bg) = pill_colors(t.sidebar, t.method_color(method));
-    container(badge(
-        text(method.to_owned())
-            .size(TEXT_CAPTION)
-            .font(MONO)
-            .color(fg),
-        bg,
-        BADGE_INLINE,
-    ))
-    .width(width)
-    .into()
+pub fn method_text<'a>(t: &Tokens, method: &'a str) -> text::Text<'a> {
+    text(method)
+        .size(TEXT_CAPTION)
+        .font(UI_FONT_SEMIBOLD)
+        .color(t.method_color(method))
 }
 
-pub const BADGE_INLINE: f32 = SPACE_XS;
+pub fn method_cell<'a, M: 'a>(t: &Tokens, method: &str, width: f32) -> Element<'a, M> {
+    text(method.to_owned())
+        .size(TEXT_CAPTION)
+        .font(UI_FONT_SEMIBOLD)
+        .color(t.method_color(method))
+        .width(width)
+        .into()
+}
 
 pub fn pill_colors(under: Color, color: Color) -> (Color, Color) {
     let bg = over(

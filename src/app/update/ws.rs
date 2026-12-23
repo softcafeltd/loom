@@ -137,7 +137,7 @@ mod tests {
         let binary = WsMessage::binary(&png);
         assert_eq!(binary.frame, WsFrame::Binary);
         assert!(
-            binary.text.starts_with("binary · 20 B · 89 50 4e 47"),
+            binary.text.starts_with("Binary, 20 B: 89 50 4e 47"),
             "{}",
             binary.text
         );

@@ -14,15 +14,13 @@ use crate::ui::components::{hairline, tooltip};
 use crate::ui::icons;
 use crate::ui::theme::{
     CONTROL_MD, ICON_LG, RADIUS_SM, SPACE_LG, SPACE_MD, SPACE_XS, TAB_STRIP_HEIGHT, TEXT_MD,
-    TEXT_SM, Tokens, UI_FONT_MEDIUM,
+    TEXT_SM, Tokens, UI_FONT_SEMIBOLD,
 };
 
 /// The row's height without its bottom hairline.
 const HEIGHT: f32 = TAB_STRIP_HEIGHT - 1.0;
 /// Width of the centered search field.
 const SEARCH_WIDTH: f32 = 280.0;
-/// The logo cell lines up with the 48 px rail below it.
-const LOGO_CELL: f32 = 48.0;
 /// Room left for the macOS traffic lights.
 #[cfg(target_os = "macos")]
 const TRAFFIC_LIGHTS: f32 = 72.0;
@@ -48,13 +46,13 @@ fn brand(t: &Tokens) -> Element<'_, Message> {
     #[cfg(target_os = "macos")]
     let lead: Element<'_, Message> = row![Space::new().width(TRAFFIC_LIGHTS), logo].into();
     #[cfg(not(target_os = "macos"))]
-    let lead: Element<'_, Message> = container(logo).center_x(LOGO_CELL).into();
+    let lead: Element<'_, Message> = row![Space::new().width(SPACE_LG), logo].into();
     row![
         lead,
-        Space::new().width(SPACE_LG),
+        Space::new().width(SPACE_MD),
         text("Loom")
             .size(TEXT_MD)
-            .font(UI_FONT_MEDIUM)
+            .font(UI_FONT_SEMIBOLD)
             .color(t.text),
     ]
     .align_y(Alignment::Center)
@@ -96,7 +94,7 @@ pub fn search_style(
 ) -> iced::widget::button::Style {
     use iced::widget::button::Status;
     iced::widget::button::Style {
-        background: Some(Background::Color(t.surface)),
+        background: Some(Background::Color(t.canvas)),
         text_color: t.text_muted,
         border: Border {
             color: if matches!(status, Status::Hovered | Status::Pressed) {

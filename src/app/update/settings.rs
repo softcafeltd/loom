@@ -33,8 +33,8 @@ fn apply_theme(state: &mut AppState, idx: usize) {
 
 fn theme_for_mode(mode: iced::theme::Mode) -> usize {
     match mode {
-        iced::theme::Mode::Dark => crate::ui::theme::APPLE_DARK,
-        iced::theme::Mode::Light | iced::theme::Mode::None => crate::ui::theme::APPLE_LIGHT,
+        iced::theme::Mode::Dark => crate::ui::theme::LOOM_DARK,
+        iced::theme::Mode::Light | iced::theme::Mode::None => crate::ui::theme::LOOM_LIGHT,
     }
 }
 
@@ -71,6 +71,10 @@ pub(super) fn handle(state: &mut AppState, msg: SettingsMsg) -> Task<Message> {
             }
         }
         SettingsMsg::LayoutDirectionToggled => state.horizontal_layout = !state.horizontal_layout,
+        SettingsMsg::ReduceMotionToggled => {
+            state.reduce_motion = !state.reduce_motion;
+            crate::ui::animation::set_reduced(state.reduce_motion);
+        }
         SettingsMsg::ZoomSelected(scale) => state.ui_scale = scale.clamp(MIN_ZOOM, MAX_ZOOM),
         SettingsMsg::DefaultTimeoutChanged(v) => {
             state.default_timeout_ms = v.trim().parse().unwrap_or(0);
@@ -270,14 +274,14 @@ mod tests {
 
     #[test]
     fn automatic_appearance_follows_the_system_until_a_theme_is_picked() {
-        use crate::ui::theme::{APPLE_DARK, APPLE_LIGHT};
+        use crate::ui::theme::{LOOM_DARK, LOOM_LIGHT};
         use iced::theme::Mode;
         let (mut state, dir) = app();
         assert!(state.appearance_auto, "a first launch follows the system");
         let _ = send(&mut state, SettingsMsg::SystemThemeChanged(Mode::Dark));
-        assert_eq!(state.theme_idx, APPLE_DARK);
+        assert_eq!(state.theme_idx, LOOM_DARK);
         let _ = send(&mut state, SettingsMsg::SystemThemeChanged(Mode::None));
-        assert_eq!(state.theme_idx, APPLE_LIGHT, "no preference reads as light");
+        assert_eq!(state.theme_idx, LOOM_LIGHT, "no preference reads as light");
 
         crate::app::session::persist_session(&mut state);
         drop(state);
@@ -291,6 +295,20 @@ mod tests {
         let _ = send(&mut state, SettingsMsg::AppearanceAutomatic);
         assert!(state.appearance_auto);
         crate::ui::theme::Palette::set_theme_idx(crate::ui::theme::DEFAULT_THEME);
+    }
+
+    #[test]
+    fn reduced_motion_survives_a_restart() {
+        let (mut state, dir) = app();
+        assert!(!state.reduce_motion);
+        let _ = send(&mut state, SettingsMsg::ReduceMotionToggled);
+        assert!(crate::ui::animation::is_reduced());
+        crate::app::session::persist_session(&mut state);
+        drop(state);
+        crate::ui::animation::set_reduced(false);
+        let state = crate::app::boot::load(dir.path().to_path_buf());
+        assert!(state.reduce_motion && crate::ui::animation::is_reduced());
+        crate::ui::animation::set_reduced(false);
     }
 
     #[test]

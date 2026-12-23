@@ -2,14 +2,13 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-23 · **2 / 7 phases done** · L0 and L1 are done, L4.1 mockups wait for the owner's approval (G2) · committed on `loom-foundation`, not pushed
+Last updated: 2026-12-23 · **3 / 7 phases done** · L0, L1 and L4 are done and committed on `loom-foundation`, not pushed
 
 ## Resume here
 
-L0 and L1 are done and committed on branch `loom-foundation`. Further commits and any push wait until the owner asks.
+L0, L1 and L4 are done and committed on branch `loom-foundation`. Further commits and any push wait until the owner asks.
 
-1. The L4.1 mockups were drawn on 2026-12-23 and wait for the owner's approval (G2). No screen changes before that. Record the approved palette, typeface and sidebar layout here once G2 is met.
-2. L2 is unblocked and can start when the owner says so.
+L4 is done and verified on Windows. L2 is the next unblocked phase and starts when the owner says so.
 
 ## Progress dashboard
 
@@ -19,14 +18,14 @@ L0 and L1 are done and committed on branch `loom-foundation`. Further commits an
 | L1 | Rebrand and identity purge | DONE | L2 to L6 | L0 |
 | L2 | Audit and cleanup | NOT STARTED | L3, L5 | L1 |
 | L3 | Performance | NOT STARTED | L6 | L2 |
-| L4 | "Dye house" signature look | IN REVIEW | L6 | L1, G2 |
+| L4 | "Dye house" signature look | DONE | L6 | L1, G2 |
 | L5 | GraphQL explorer, import and export | NOT STARTED | L6 | L2 |
 | L6 | Release readiness | NOT STARTED | release | L3, L4, L5 |
 
 | Gate | Condition | Status |
 |---|---|---|
 | G1 | Old-name search (contents, file names and built programs) returns zero | met for L1 on 2026-12-23 (debug builds); repeat on release builds in L6 |
-| G2 | You approve the mockups before any screen changes | not met: mockups ready for review |
+| G2 | You approve the mockups before any screen changes | met: approved by the owner on 2026-12-23 |
 | G3 | MIT notice present in `THIRD_PARTY_NOTICES.md` | met |
 | G4 | You approve any new dependency; `cargo deny check` passes | met for L1: no dependency added, check passes |
 | G5 | Trademark check on the name "Loom" before public launch (yours) | not met |
@@ -86,6 +85,9 @@ Measured on Windows 11 with Rust 1.100.1 and debug builds. macOS and Linux have 
 | 13 | Keep Git (Source Control): it gives collections version history and team sharing through any Git host, without a Loom account | You asked to keep it if useful | AGREED |
 | 14 | No tool or request type is removed | No section was named for removal | AGREED |
 | 15 | `loom-cli` is a separate, small download for each platform | CI machines need it without the desktop app | AGREED |
+| 16 | Interface typeface is Atkinson Hyperlegible Next, bundled in three weights | You approved it with the mockups. It keeps similar letters and digits apart, and its licence (OFL 1.1) allows bundling | AGREED |
+| 17 | No icon rail: text tabs for Collections, History and Environments, labelled rows for the tools | You approved it with the mockups. Every panel stays one click away and has a name | AGREED |
+| 18 | PUT and PATCH have their own colours, and Send has a deeper fill in Loom Dark | You approved it with the mockups. White text on Send stays readable | AGREED |
 
 **Approaches considered.** *Import then transform* (chosen) keeps about 70k lines of tested behaviour. *Clean-room rewrite* would remove the MIT notice, but discards that work. *Import with git history* keeps the old name in every past commit.
 
@@ -194,27 +196,68 @@ Save-full-response action with progress and cancel.
 - [ ] 100 MB response: no frame over 32 ms and memory stays bounded.
 
 # Phase L4: "Dye house" signature look
-Status: IN REVIEW · Blocks: L6 · Depends on: L1, G2 · Est: large
+Status: DONE · Blocks: L6 · Depends on: L1, G2 · Est: large
 
-- [ ] L4.1 Mock up the main request screen, Start screen and logo in light and dark. **Stop for your approval (G2).**
-- [ ] L4.2 Redraw the supplied logo (`loom.jpeg`, 1024 x 1024, no transparency) as SVG, then produce PNG, ICO, macOS icon and wordmark. Simplify the gradients for 16 and 32 px sizes. Move the original to `assets/brand/`.
-- [ ] L4.3 "Loom Light" and "Loom Dark" as defaults. Keep Midnight, Nord, Dracula, Kanagawa and Solarized. Remove Violet, Amber, Light and the two "Apple" themes.
-- [ ] L4.4 Make the interface calmer without removing tools: the mockups separate everyday panels (Collections, History, Environments) from tools (Mocks, Capture, Source Control), and Source Control's empty state explains in one sentence what it is for. Apply tokens and type to every screen; rewrite empty and error states to say what happened and what to do next.
-- [ ] L4.5 Loading motion: a shuttle crossing one thread under the URL bar. Honour a reduced-motion setting.
-- [ ] L4.6 Keyboard pass: visible focus and full reach for new and changed controls; shortcut list matches behaviour.
+- [x] L4.1 Mock up the main request screen, Start screen and logo in light and dark. **Stop for your approval (G2).**
+- [x] L4.2 Redraw the supplied logo (`loom.jpeg`, 1024 x 1024, no transparency) as SVG, then produce PNG, ICO, macOS icon and wordmark. Simplify the gradients for 16 and 32 px sizes. Move the original to `assets/brand/`.
+- [x] L4.3 "Loom Light" and "Loom Dark" as defaults. Keep Midnight, Nord, Dracula, Kanagawa and Solarized. Remove Violet, Amber, Light and the two "Apple" themes.
+- [x] L4.4 Make the interface calmer without removing tools: the mockups separate everyday panels (Collections, History, Environments) from tools (Mocks, Capture, Source Control), and Source Control's empty state explains in one sentence what it is for. Apply tokens and type to every screen; rewrite empty and error states to say what happened and what to do next.
+- [x] L4.5 Loading motion: a shuttle crossing one thread under the URL bar. Honour a reduced-motion setting.
+- [x] L4.6 Keyboard pass: visible focus and full reach for new and changed controls; shortcut list matches behaviour.
 
-Starting palette, estimated by eye from the logo and to be tuned in the mockups:
+What was built, and what is left:
 
-| Role | Light | Dark |
+| Task | Built | Left |
 |---|---|---|
-| Canvas | cotton `#F4F6F9` | logo ground `#18202B` |
-| Raised surface | `#FFFFFF` | `#222C3A` |
-| Accent | indigo `#4B2FD0` | `#A08CFF` |
-| Second thread, for brand moments only | orange `#FF6F3C` | `#FF6F3C` |
-| GET / POST | teal `#0F7480` / weld `#7D5E00` | `#5CC8D4` / `#E3C04F` |
-| DELETE and errors / success | madder `#B0282F` / verdigris `#1C7257` | `#F08A86` / `#6CCBA6` |
+| L4.2 | Vector mark, small mark, wordmarks and app icons in `assets/brand/`; new PNG, ICO and ICNS files in `public/`; the release workflow uses the ICNS file. The original is `assets/brand/original.jpeg` | The macOS icon has not been seen on a Mac (L6) |
+| L4.3 | Both Loom themes, new typeface, old theme choices keep their index. Contrast tests pass for both themes | Nothing |
+| L4.4 | Sidebar tabs and tool rows, calmer title bar and tab strip, plain pane tabs, response toolbar, Start screen with a URL field, new empty and error texts. Failure and "Not sent" cards scroll in small windows. Source Control always has a built-in local repository, so its explanation sits above the clone field instead of in an empty state | Nothing |
+| L4.5 | Shuttle under the URL bar; "Reduce motion" switch under Settings, Appearance, saved with the session | Nothing |
+| L4.6 | Focus ring, Tab reach, and Enter or Space for the new and changed controls (`src/ui/widgets/key_target.rs`); the shortcut list has six more entries | Nothing |
 
-Colour carries meaning; everything around it stays quiet. The shuttle is the only decorative motion. Interface typeface is chosen in the mockups; JetBrains Mono stays for code and Noto Sans as language fallback.
+### L4 verification
+
+Run on 2026-12-23 on Windows 11 with debug builds. macOS and Linux have not been built.
+
+| Check | Status |
+|---|---|
+| Full app tests, default features | Passes: 667 passed, 0 failed, 17 ignored (13 benchmarks and 4 screenshot runs), after the last fixes |
+| `cargo test --no-default-features -p loom -p loom-cli` | Passes: 707 passed, 0 failed, 17 ignored, after the last fixes |
+| `cargo test --workspace --all-targets` | Passes: 1,718 passed, 0 failed, 18 ignored, after the last fixes |
+| `cargo clippy` on `crates/*` with `-D warnings` | Passes |
+| `cargo clippy -p loom --all-targets` | 34 warnings in the app, against 35 before L4 (L2.4) |
+| `cargo fmt --all --check` and `cargo deny check` | Pass |
+| Screenshots in both themes at 1280 x 800 and 960 x 700 | Reviewed: 43 screens in each of the four sets |
+
+The screenshot review found five faults, all fixed and checked in a new set:
+
+- The URL placeholder wrapped and ran out of its field at 960 px. iced ignores the no-wrap setting for editor placeholders, so the hint is now a separate clipped line with shorter text (`url_hint` in `src/ui/request/url_bar.rs`).
+- The "Import cURL / Postman / OpenAPI" menu entry showed the shortcut of a different command.
+- The switches in the Import dialog had no space between them.
+- The SoftCafe logo had white lines at its top and bottom edge, visible in dark themes.
+- The Source Control panel heading was capitalised differently from its sidebar row.
+
+Approved palette (2026-12-23):
+
+| Role | Loom Light | Loom Dark |
+|---|---|---|
+| Frame: title bar, sidebar, tab strip, status bar | `#F4F6F9` | `#18202B` |
+| Page: request and response panes | `#FFFFFF` | `#1D2734` |
+| Field / raised surface | `#F4F6F9` / `#FFFFFF` | `#273344` / `#2C394B` |
+| Line / strong line | `#DFE4EC` / `#B9C3D1` | `#2F3C4E` / `#47576E` |
+| Text / muted / subtle | `#18202B` / `#526073` / `#5F6D82` | `#EEF2F7` / `#A6B3C4` / `#8D9BAE` |
+| Accent / Send fill / selection | `#4B2FD0` / `#4B2FD0` / `#E9E5FB` | `#AC9DFF` / `#6246EA` / `#332F63` |
+| GET / POST | `#0E6F7A` / `#7D5E00` | `#5CC8D4` / `#E3C04F` |
+| PUT / PATCH | `#2A5DB0` / `#8A3B86` | `#8DB4F5` / `#DDA0DA` |
+| DELETE and errors / success | `#B0282F` / `#1C7257` | `#F08A86` / `#6CCBA6` |
+| Client errors and JSON numbers | `#A04A12` | `#F0A56B` |
+| Brand orange, for the logo, shuttle and warp threads only | `#FF6F3C` | `#FF6F3C` |
+
+Approved typeface: Atkinson Hyperlegible Next (SIL Open Font License 1.1).
+
+Approved layout: no icon rail. The sidebar has text tabs for Collections, History and Environments at the top, and labelled rows for Mocks, Capture, Source Control and Settings at the bottom. Pane tabs are plain text with an accent underline. Method names are coloured text without a tinted box.
+
+Colour carries meaning; everything around it stays quiet. The shuttle is the only decorative motion. JetBrains Mono stays for code and Noto Sans as language fallback.
 
 ## 1. Backend Architecture
 None.
@@ -224,8 +267,8 @@ None; theme choice is already in the session.
 Work through existing tokens in `src/ui/theme.rs` and `src/ui/components/`, not per-screen colours.
 
 **Exit criteria**
-- [ ] G2 met; theme contrast tests pass for both Loom themes.
-- [ ] Screenshots of every main screen reviewed in both themes, at 1280 px and at a narrow width.
+- [x] G2 met; theme contrast tests pass for both Loom themes.
+- [x] Screenshots of every main screen reviewed in both themes, at 1280 px and at a narrow width.
 
 # Phase L5: GraphQL explorer, import and export
 Status: NOT STARTED · Blocks: L6 · Depends on: L2 · Est: large
@@ -279,13 +322,13 @@ Run after every phase and report failures as they are. Build tests once, then ru
 
 | Claim | How | Status |
 |---|---|---|
-| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1 |
-| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1 |
-| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | IN PROGRESS: formatting passes, 35 clippy warnings and 3 manifest warnings left (L2.4) |
-| Dependencies and licences | `cargo deny check` | DONE for L1 |
+| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1 and L4 |
+| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1 and L4 |
+| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | IN PROGRESS: formatting passes, 34 clippy warnings in the app and 3 manifest warnings left (L2.4) |
+| Dependencies and licences | `cargo deny check` | DONE for L1 and L4 |
 | No old name | G1 search | DONE for L1 |
 | Company links open only on click; licences view shows the MIT notice | app tests and smoke check | DONE for L1: app tests and rendered screens pass, both links clicked by hand on 2026-12-23 |
-| No hidden traffic | `tests/offline_guard.rs` | DONE for L1 (source and dependency check only) |
+| No hidden traffic | `tests/offline_guard.rs` | DONE for L1 and L4 (source and dependency check only) |
 
 **Manual smoke checklist** (release build, empty data directory)
 - [ ] First launch creates `com.softcafesolution.loom/loom.db`; a second window opens read-only.
@@ -300,4 +343,4 @@ Run after every phase and report failures as they are. Build tests once, then ru
 
 ## Critical files
 
-Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request.rs`, `src/state/tabs.rs`, `src/ui/theme.rs`, `src/ui/start.rs`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,response,transport}.rs`, `crates/loom-formats/src/import/{registry,swagger,postman}.rs`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`.
+Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request.rs`, `src/state/tabs.rs`, `src/ui/theme.rs`, `src/ui/fonts.rs`, `src/ui/start/`, `src/ui/sidebar/nav/`, `src/ui/components/shuttle/`, `src/ui/widgets/key_target.rs`, `src/gallery.rs`, `assets/brand/`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,response,transport}.rs`, `crates/loom-formats/src/import/{registry,swagger,postman}.rs`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`.

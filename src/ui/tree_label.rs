@@ -11,7 +11,8 @@ use iced::{Color, Element, Font, Length};
 use crate::consts::{HOVER_TIP_BYTES, LABEL_RENDER_LIMIT, OVERFLOW_SLACK_PX};
 use crate::services::format::head_capped;
 use crate::ui::components::tooltip::tooltip_at;
-use crate::ui::theme::{MONO, Tokens, UI_FONT, UI_FONT_MEDIUM};
+use crate::ui::fonts;
+use crate::ui::theme::{MONO, Tokens, UI_FONT, UI_FONT_MEDIUM, UI_FONT_SEMIBOLD};
 
 const ELLIPSIS: char = '…';
 /// JetBrains Mono advances every glyph by exactly this many em.
@@ -23,6 +24,7 @@ const FALLBACK_ADVANCE_EM: f32 = 0.55;
 pub enum Face {
     Regular,
     Medium,
+    SemiBold,
     Mono,
 }
 
@@ -33,6 +35,7 @@ impl Face {
         match self {
             Face::Regular => UI_FONT,
             Face::Medium => UI_FONT_MEDIUM,
+            Face::SemiBold => UI_FONT_SEMIBOLD,
             Face::Mono => MONO,
         }
     }
@@ -40,15 +43,11 @@ impl Face {
     fn parsed(self) -> Option<&'static ttf_parser::Face<'static>> {
         static REGULAR: std::sync::OnceLock<ParsedFace> = std::sync::OnceLock::new();
         static MEDIUM: std::sync::OnceLock<ParsedFace> = std::sync::OnceLock::new();
+        static SEMIBOLD: std::sync::OnceLock<ParsedFace> = std::sync::OnceLock::new();
         let (cell, data): (&std::sync::OnceLock<ParsedFace>, &'static [u8]) = match self {
-            Face::Regular => (
-                &REGULAR,
-                include_bytes!("../../assets/fonts/NotoSans-Regular.ttf"),
-            ),
-            Face::Medium => (
-                &MEDIUM,
-                include_bytes!("../../assets/fonts/NotoSans-Medium.ttf"),
-            ),
+            Face::Regular => (&REGULAR, fonts::ATKINSON_REGULAR),
+            Face::Medium => (&MEDIUM, fonts::ATKINSON_MEDIUM),
+            Face::SemiBold => (&SEMIBOLD, fonts::ATKINSON_SEMIBOLD),
             Face::Mono => return None,
         };
         cell.get_or_init(|| ttf_parser::Face::parse(data, 0).ok())
