@@ -1,0 +1,211 @@
+[package]
+name = "loom"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+description = "Fast, native desktop API client"
+publish = false
+authors = ["SoftCafe IT Solution Ltd."]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/softcafeltd/loom"
+homepage = "https://softcafesolution.com/"
+
+[[bin]]
+name = "loom"
+path = "src/main.rs"
+
+[workspace]
+members = ["crates/*"]
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+authors = ["SoftCafe IT Solution Ltd."]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/softcafeltd/loom"
+homepage = "https://softcafesolution.com/"
+publish = false
+
+[workspace.dependencies]
+loom-core = { path = "crates/loom-core" }
+loom-formats = { path = "crates/loom-formats" }
+loom-git = { path = "crates/loom-git" }
+loom-http = { path = "crates/loom-http" }
+loom-js = { path = "crates/loom-js" }
+loom-load = { path = "crates/loom-load" }
+loom-serve = { path = "crates/loom-serve" }
+loom-store = { path = "crates/loom-store" }
+loom-testkit = { path = "crates/loom-testkit" }
+
+# loom-http decodes response bodies itself, so the wire headers and size
+# survive and the size cap applies to the decoded body.
+async-compression = { version = "0.4", features = ["tokio", "gzip", "zlib", "brotli", "zstd"] }
+base64 = "0.23"
+boa_engine = "0.22"
+# Seals secrets at rest; the key comes from the OS keyring.
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "getrandom", "zeroize"] }
+bytes = "1"
+# The store reqwest's own cookie jar wraps; used directly so the app can list and edit cookies.
+cookie_store = { version = "0.22", default-features = false }
+dirs = "6"
+futures-util = "0.3"
+git2 = { version = "0.21", features = ["vendored-libgit2", "vendored-openssl"] }
+hmac = "0.13"
+http-body-util = "0.1"
+# The local listeners; reqwest already links hyper's client side.
+hyper = { version = "1", features = ["http1", "http2", "server"] }
+hyper-util = { version = "0.1", features = ["http1", "http2", "server-auto", "server-graceful", "service", "tokio"] }
+keyring = { version = "3.6", features = [
+    "apple-native",
+    "windows-native",
+    "linux-native-sync-persistent",
+    "crypto-rust",
+    "vendored",
+] }
+md-5 = "0.11"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = [
+    "json",
+    "query",
+    "form",
+    "cookies",
+    "multipart",
+    "stream",
+    "rustls",
+    "rustls-native-certs",
+] }
+# aws-lc is the one crypto provider linked in; reqwest and tungstenite share it.
+rustls = { version = "0.23.43", default-features = false, features = ["aws_lc_rs"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+sha1 = "0.11"
+sha2 = "0.11"
+similar = { version = "3.2.1", default-features = false, features = ["text"] }
+thiserror = "2"
+# Members pick the runtime features they use.
+time = { version = "0.3", default-features = false }
+tokio = { version = "1", default-features = false }
+tokio-rustls = { version = "0.26", default-features = false }
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-native-roots"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v4"] }
+zeroize = "1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+assigning_clones = "warn"
+cast_lossless = "warn"
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+cloned_instead_of_copied = "warn"
+doc_markdown = "warn"
+explicit_into_iter_loop = "warn"
+explicit_iter_loop = "warn"
+flat_map_option = "warn"
+implicit_clone = "warn"
+inefficient_to_string = "warn"
+items_after_statements = "warn"
+manual_let_else = "warn"
+manual_string_new = "warn"
+map_unwrap_or = "warn"
+match_wildcard_for_single_variants = "warn"
+needless_pass_by_value = "warn"
+redundant_closure_for_method_calls = "warn"
+redundant_else = "warn"
+ref_option = "warn"
+semicolon_if_nothing_returned = "warn"
+too_many_lines = "warn"
+trivially_copy_pass_by_ref = "warn"
+uninlined_format_args = "warn"
+unnested_or_patterns = "warn"
+unused_self = "warn"
+
+[dependencies]
+# GUI
+iced = { version = "0.14", features = ["tokio", "advanced", "image", "svg", "canvas"] }
+iced_core = "0.14"
+# Glyph advances for label overflow prediction (see ui/tree_label.rs)
+ttf-parser = "0.25"
+# Full-featured code editor widget (line numbers, syntect highlight, selection,
+# undo), vendored in vendor/iced-code-editor from LuDog71's widget (v0.3.13).
+iced-code-editor = { path = "vendor/iced-code-editor" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# HTTP client
+reqwest.workspace = true
+
+# Async runtime (trimmed: task/select/sync/fs only — net, io, signal and
+# process come transitively only if someone actually needs them)
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time", "fs"] }
+# Cooperative cancellation for background jobs (CancellationToken)
+tokio-util.workspace = true
+futures-util.workspace = true
+
+# Domain model and templating, import/export formats, git-backed
+# collections, the HTTP/WebSocket transport and SQLite storage
+loom-core.workspace = true
+loom-formats.workspace = true
+loom-git.workspace = true
+loom-http.workspace = true
+loom-load.workspace = true
+loom-serve.workspace = true
+loom-store.workspace = true
+
+# Serialisation
+serde.workspace = true
+serde_json.workspace = true
+
+# The SQLite connection the app holds
+rusqlite.workspace = true
+
+# Inline file data in form fields
+base64.workspace = true
+
+# Misc
+uuid.workspace = true
+chrono = { version = "0.4", features = ["serde"] }
+dirs.workspace = true
+open = "5"
+rfd = "0.17"
+
+# Response preview: spreadsheet (pure Rust). HTML responses are converted to
+# readable text instead of embedding a native web engine.
+calamine = "0.39"
+
+# Pre-request and test scripts, in JavaScript through boa.
+loom-js = { workspace = true, optional = true }
+
+[features]
+default = ["js-scripts", "mqtt", "grpc"]
+js-scripts = ["dep:loom-js"]
+mqtt = ["loom-http/mqtt"]
+grpc = ["loom-http/grpc"]
+
+[dev-dependencies]
+tokio-tungstenite.workspace = true
+loom-testkit = { workspace = true, features = ["grpc"] }
+# Tests drive the app's tasks to completion.
+iced_runtime = "0.14"
+
+# The spreadsheet tests hand-build a minimal .xlsx at runtime.
+zip.workspace = true
+
+[profile.release]
+opt-level = 'z'
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[target."cfg(windows)".build-dependencies]
+winresource = "0.1.31"

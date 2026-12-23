@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Loom
+GenericName=API Client
+Comment=Fast, native API client
+Exec=loom %U
+TryExec=loom
+Icon=com.softcafesolution.loom
+Terminal=false
+Categories=Development;
+Keywords=API;REST;HTTP;WebSocket;testing;client;curl;
+StartupNotify=true
+StartupWMClass=com.softcafesolution.loom

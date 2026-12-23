@@ -1,0 +1,435 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Stable version to release (e.g. 1.2.3). Empty uses Cargo.toml."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+      prerelease: ${{ steps.ver.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine version and tag
+        id: ver
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -euo pipefail
+
+          BASE=$(grep -m1 '^version' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          BASE="$(printf '%s' "$BASE" | sed 's/^v*//')"
+
+          if [[ -n "${INPUT_VERSION:-}" ]]; then
+            VERSION="$(printf '%s' "$INPUT_VERSION" | sed 's/^v*//')"
+            PRERELEASE=false
+          elif git ls-remote --exit-code --tags origin "refs/tags/v$BASE" > /dev/null; then
+            VERSION="$BASE-build.$GITHUB_RUN_NUMBER"
+            PRERELEASE=true
+          else
+            VERSION="$BASE"
+            PRERELEASE=false
+          fi
+
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$VERSION' is not a valid Cargo version. Pass a bare semver like 0.4.1 (no leading 'v')." >&2
+            exit 1
+          fi
+
+          TAG="v$VERSION"
+          echo "Version: $VERSION / Tag: $TAG / Prerelease: $PRERELEASE"
+          {
+            echo "version=$VERSION"
+            echo "tag=$TAG"
+            echo "prerelease=$PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Test on Linux x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            libxkbcommon-dev libxkbcommon-x11-dev libxi-dev libx11-dev \
+            libxcb1-dev libxcb-xkb-dev libdbus-1-dev pkg-config cmake build-essential
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache build artefacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --locked --workspace --all-targets
+
+  build-linux:
+    name: Build on Linux x86_64
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Patch version in Cargo.toml
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: sed -i "s/^version = \".*\"/version = \"$VERSION\"/" Cargo.toml
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            libxkbcommon-dev libxkbcommon-x11-dev libxi-dev libx11-dev \
+            libxcb1-dev libxcb-xkb-dev libdbus-1-dev pkg-config cmake build-essential
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache build artefacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build (release)
+        run: cargo build --release
+
+      - name: Package binary
+        run: |
+          mkdir -p dist/loom
+          cp target/release/loom dist/loom/
+          cp public/icon.png LICENSE THIRD_PARTY_NOTICES.md dist/loom/
+          cp packaging/linux/com.softcafesolution.loom.desktop dist/loom/
+          cp packaging/linux/install-desktop-entry.sh dist/loom/
+          chmod +x dist/loom/install-desktop-entry.sh dist/loom/loom
+          tar czf loom-linux-x86_64.tar.gz -C dist loom
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loom-linux-x86_64
+          path: loom-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  build-macos:
+    name: Build on macOS universal
+    needs: version
+    runs-on: macos-15-intel
+    outputs:
+      signed: ${{ steps.notarize.outputs.signed || 'false' }}
+    env:
+      SIGN: ${{ vars.APPLE_TEAM_ID != '' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Patch version in Cargo.toml
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: sed -i '' "s/^version = \".*\"/version = \"$VERSION\"/" Cargo.toml
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache build artefacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build arm64
+        run: cargo build --release --target aarch64-apple-darwin
+
+      - name: Build x86_64
+        run: cargo build --release --target x86_64-apple-darwin
+
+      - name: Build .app bundle
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p Loom.app/Contents/MacOS Loom.app/Contents/Resources
+          cp LICENSE THIRD_PARTY_NOTICES.md Loom.app/Contents/Resources/
+          lipo -create \
+            target/aarch64-apple-darwin/release/loom \
+            target/x86_64-apple-darwin/release/loom \
+            -output Loom.app/Contents/MacOS/loom
+
+          cat > Loom.app/Contents/Info.plist << EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>loom</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.softcafesolution.loom</string>
+            <key>CFBundleName</key>
+            <string>Loom</string>
+            <key>CFBundleDisplayName</key>
+            <string>Loom</string>
+            <key>CFBundleVersion</key>
+            <string>${VERSION}</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VERSION}</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleIconFile</key>
+            <string>AppIcon</string>
+            <key>NSHumanReadableCopyright</key>
+            <string>© 2026 SoftCafe IT Solution Ltd. and contributors</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+            <key>LSMinimumSystemVersion</key>
+            <string>11.0</string>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Convert icon to .icns
+        run: |
+          mkdir -p AppIcon.iconset
+          sips -z 16   16   public/icon.png --out AppIcon.iconset/icon_16x16.png
+          sips -z 32   32   public/icon.png --out AppIcon.iconset/icon_16x16@2x.png
+          sips -z 32   32   public/icon.png --out AppIcon.iconset/icon_32x32.png
+          sips -z 64   64   public/icon.png --out AppIcon.iconset/icon_32x32@2x.png
+          sips -z 128  128  public/icon.png --out AppIcon.iconset/icon_128x128.png
+          sips -z 256  256  public/icon.png --out AppIcon.iconset/icon_128x128@2x.png
+          sips -z 256  256  public/icon.png --out AppIcon.iconset/icon_256x256.png
+          iconutil -c icns AppIcon.iconset -o Loom.app/Contents/Resources/AppIcon.icns
+
+      - name: Import signing certificate
+        if: env.SIGN == 'true'
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          printf '%s' "$APPLE_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+      - name: Sign .app bundle
+        if: env.SIGN == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          codesign --force --options runtime --timestamp --keychain "$KEYCHAIN" \
+            --sign "Developer ID Application" Loom.app
+          codesign --verify --strict --verbose=2 Loom.app
+          TEAM="$(codesign -dv Loom.app 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+          if [[ "$TEAM" != "$APPLE_TEAM_ID" ]]; then
+            echo "::error::Signed with team '$TEAM', expected '$APPLE_TEAM_ID'." >&2
+            exit 1
+          fi
+
+      - name: Create DMG
+        run: |
+          brew install create-dmg
+          create-dmg \
+            --volname "Loom" \
+            --volicon "Loom.app/Contents/Resources/AppIcon.icns" \
+            --window-size 800 400 \
+            --icon-size 120 \
+            --icon "Loom.app" 200 185 \
+            --app-drop-link 600 185 \
+            --hide-extension "Loom.app" \
+            "Loom-macos-universal.dmg" \
+            "Loom.app"
+
+      - name: Sign, notarize and staple DMG
+        id: notarize
+        if: env.SIGN == 'true'
+        env:
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          DMG=Loom-macos-universal.dmg
+          codesign --timestamp --keychain "$KEYCHAIN" --sign "Developer ID Application" "$DMG"
+          printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool submit "$DMG" \
+            --key "$RUNNER_TEMP/notary.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" \
+            --wait --output-format json > notary.json || true
+          cat notary.json
+          STATUS="$(jq -r '.status // "Failed"' notary.json 2>/dev/null || echo Failed)"
+          SUBMISSION="$(jq -r '.id // empty' notary.json 2>/dev/null || true)"
+          if [[ "$STATUS" != "Accepted" ]]; then
+            echo "::error::Notarization status: $STATUS" >&2
+            if [[ -n "$SUBMISSION" ]]; then
+              xcrun notarytool log "$SUBMISSION" \
+                --key "$RUNNER_TEMP/notary.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" || true
+            fi
+            exit 1
+          fi
+          xcrun stapler staple "$DMG"
+          spctl --assess --type open --context context:primary-signature -v "$DMG"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/notary.p8"
+          if [[ -n "${KEYCHAIN:-}" ]]; then security delete-keychain "$KEYCHAIN" || true; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loom-macos-universal
+          path: Loom-macos-universal.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows:
+    name: Build on Windows x86_64
+    needs: version
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      signed: ${{ steps.verify.outputs.signed || 'false' }}
+    env:
+      SIGN: ${{ vars.AZURE_SIGNING_ACCOUNT != '' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Patch version in Cargo.toml
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: (Get-Content Cargo.toml) -replace '^version = ".*"', "version = `"$env:VERSION`"" | Set-Content Cargo.toml
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache build artefacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build (release)
+        run: cargo build --release
+
+      - name: Azure login
+        if: env.SIGN == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign loom.exe
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERT_PROFILE }}
+          files: ${{ github.workspace }}\target\release\loom.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: true
+
+      - name: Verify signature
+        id: verify
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $signature = Get-AuthenticodeSignature target\release\loom.exe
+          if ($signature.Status -ne 'Valid') { throw "Signature status: $($signature.Status)" }
+          if ($signature.SignerCertificate.Subject -notmatch 'SoftCafe') { throw "Unexpected signer: $($signature.SignerCertificate.Subject)" }
+          if ($null -eq $signature.TimeStamperCertificate) { throw "Signature has no timestamp" }
+          "signed=true" >> $env:GITHUB_OUTPUT
+
+      - name: Package binary
+        shell: pwsh
+        run: Compress-Archive -Path target\release\loom.exe, LICENSE, THIRD_PARTY_NOTICES.md -DestinationPath loom-windows-x86_64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loom-windows-x86_64
+          path: loom-windows-x86_64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish release
+    needs: [version, test, build-linux, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Write release notes
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          WINDOWS_SIGNED: ${{ needs.build-windows.outputs.signed }}
+          MACOS_SIGNED: ${{ needs.build-macos.outputs.signed }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+        run: |
+          set -euo pipefail
+          signed_label() { [[ "$1" == "true" ]] && echo "Signed by SoftCafe IT Solution Ltd" || echo "Unsigned build"; }
+          hash_of() { sha256sum "dist/$1" | cut -d' ' -f1; }
+          {
+            echo "**Loom $TAG**"
+            echo
+            echo "Built from commit [\`${GITHUB_SHA::7}\`]($COMMIT_URL)."
+            if [[ "$PRERELEASE" == "true" ]]; then
+              echo
+              echo "Preview build. For the latest stable version, see the release marked **Latest**."
+            fi
+            echo
+            echo "Loom does not update itself. Install new versions from this page. See CHANGELOG.md for what changed."
+            echo
+            echo "| File | Signature | SHA-256 |"
+            echo "|---|---|---|"
+            echo "| \`loom-windows-x86_64.zip\` | $(signed_label "$WINDOWS_SIGNED") | \`$(hash_of loom-windows-x86_64.zip)\` |"
+            echo "| \`Loom-macos-universal.dmg\` | $(signed_label "$MACOS_SIGNED") | \`$(hash_of Loom-macos-universal.dmg)\` |"
+            echo "| \`loom-linux-x86_64.tar.gz\` | Not applicable | \`$(hash_of loom-linux-x86_64.tar.gz)\` |"
+          } > notes.md
+          cat notes.md
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: "Loom ${{ needs.version.outputs.tag }}"
+          body_path: notes.md
+          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.version.outputs.prerelease == 'true' && 'false' || 'true' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/loom-windows-x86_64.zip
+            dist/Loom-macos-universal.dmg
+            dist/loom-linux-x86_64.tar.gz

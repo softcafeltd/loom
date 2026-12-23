@@ -1,0 +1,91 @@
+<p align="center"><img src="public/icon.png" width="112" alt="Loom logo"></p>
+
+# Loom
+
+A fast, native desktop API client written in Rust. No account, no telemetry, no browser engine.
+
+Loom keeps your collections, environments and history on your own machine, and opens the Postman collections, cURL commands and OpenAPI files you already have.
+
+It comes as a desktop app and as `loom-cli`, which runs the same collections in a terminal or CI.
+
+Made by [SoftCafe IT Solution Ltd.](https://softcafesolution.com/)
+
+> Loom is at version 0.1.0 and under active development. There is no packaged release yet; [build it from source](#build-from-source).
+
+## What it does
+
+**Send requests.** HTTP, GraphQL, WebSocket, Socket.IO, MQTT, gRPC (including streaming) and Server-Sent Events. Per-request timeouts, proxies, custom certificate authorities and mutual TLS.
+
+**Stay organised.** Collections with folders, environments, global and collection variables, request history, and tabs that come back when you reopen the app. Ctrl/Cmd+K searches requests and runs any command.
+
+**Authenticate.** Bearer, Basic, API key, cookie, JWT, OAuth 2.0 (existing token, client credentials, password), Digest and AWS Signature v4. Requests can inherit auth from their folder or collection.
+
+**Keep secrets safe.** Saved credentials are encrypted with a key held by your operating system's keyring. Loom warns before a secret would leave in a URL or go to an unexpected host, and asks before changing data in an environment you marked as protected.
+
+**Test.** Write checks without code, or JavaScript with the `pm.*` API ([guide](docs/scripting.md)). Run whole collections, repeat them over a CSV or JSON file, compare with recorded responses, and check responses against an OpenAPI contract.
+
+**Go further.** Local mock servers, a capture proxy ([HTTPS guide](docs/https-capture.md)), visual request flows and load tests.
+
+**Automate.** `loom-cli` runs collections, flows, load tests and mock servers without the app, with JSON, JUnit and HTML reports ([guide](docs/cli.md)).
+
+**Share with Git.** Commit collections to any Git repository from the Source Control panel. Credentials are removed from the files first.
+
+**Move your work.** Import Postman, OpenAPI/Swagger, HAR, cURL and HTTPie. Export Postman, HAR, cURL and Loom's own format, or generate code in several languages.
+
+## Privacy
+
+Loom sends the requests you ask for, and nothing else: no account, no analytics, no update check. A link opens your browser only when you click it. The test `tests/offline_guard.rs` fails if a telemetry library or an unapproved outside host is added to the code. See the [security audit](docs/SECURITY_AUDIT.md).
+
+## Build from source
+
+You need [Rust](https://www.rust-lang.org/tools/install) 1.91 or newer and a C compiler (on Windows, the MSVC build tools). Linux and macOS also need CMake.
+
+```sh
+git clone https://github.com/softcafeltd/loom
+cd loom
+cargo run --release
+```
+
+Build the command-line tool with `cargo build --release -p loom-cli`.
+
+On Debian or Ubuntu, install these first:
+
+```sh
+sudo apt-get install -y \
+  libxkbcommon-dev libxkbcommon-x11-dev libxi-dev libx11-dev \
+  libxcb1-dev libxcb-xkb-dev libdbus-1-dev \
+  pkg-config cmake build-essential
+```
+
+`cargo build --release --no-default-features` leaves out JavaScript scripting, MQTT and gRPC.
+
+## Keyboard
+
+Use Ctrl on Windows and Linux, Cmd on macOS. Settings, Shortcuts has the full list.
+
+| Action | Keys |
+|---|---|
+| Send | Ctrl/Cmd+Enter |
+| Command palette | Ctrl/Cmd+K |
+| New tab, close tab | Ctrl/Cmd+T, Ctrl/Cmd+W |
+| Save | Ctrl/Cmd+S |
+| Focus the URL | Ctrl/Cmd+L |
+| Copy as cURL | Ctrl/Cmd+E |
+| Import cURL from the clipboard | Ctrl/Cmd+I |
+| Filter a JSON response | Ctrl/Cmd+J |
+
+## Learn more
+
+- [Command line](docs/cli.md) and [scripting](docs/scripting.md)
+- [Development guide](docs/DEVELOPMENT.md): architecture, storage and testing
+- [Contributing](CONTRIBUTING.md) and [Roadmap](ROADMAP.md)
+- [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
+
+## Licence
+
+Copyright (c) 2026 SoftCafe IT Solution Ltd. and contributors.
+
+Loom is free software under the [GNU General Public License, version 3 or later](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The Loom and SoftCafe names and logos are covered by [TRADEMARKS.md](TRADEMARKS.md).
+
+"Postman" is a trademark of Postman, Inc. Loom is independent and is not affiliated with or endorsed by Postman, Inc.

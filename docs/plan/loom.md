@@ -1,0 +1,303 @@
+# Loom: product plan
+
+*Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
+
+Last updated: 2026-12-23 · **2 / 7 phases done** · L0 and L1 are done, L4.1 mockups wait for the owner's approval (G2) · committed on `loom-foundation`, not pushed
+
+## Resume here
+
+L0 and L1 are done and committed on branch `loom-foundation`. Further commits and any push wait until the owner asks.
+
+1. The L4.1 mockups were drawn on 2026-12-23 and wait for the owner's approval (G2). No screen changes before that. Record the approved palette, typeface and sidebar layout here once G2 is met.
+2. L2 is unblocked and can start when the owner says so.
+
+## Progress dashboard
+
+| Phase | Name | Status | Blocks | Depends on |
+|---|---|---|---|---|
+| L0 | Clean import and baseline | DONE | all | plan approval |
+| L1 | Rebrand and identity purge | DONE | L2 to L6 | L0 |
+| L2 | Audit and cleanup | NOT STARTED | L3, L5 | L1 |
+| L3 | Performance | NOT STARTED | L6 | L2 |
+| L4 | "Dye house" signature look | IN REVIEW | L6 | L1, G2 |
+| L5 | GraphQL explorer, import and export | NOT STARTED | L6 | L2 |
+| L6 | Release readiness | NOT STARTED | release | L3, L4, L5 |
+
+| Gate | Condition | Status |
+|---|---|---|
+| G1 | Old-name search (contents, file names and built programs) returns zero | met for L1 on 2026-12-23 (debug builds); repeat on release builds in L6 |
+| G2 | You approve the mockups before any screen changes | not met: mockups ready for review |
+| G3 | MIT notice present in `THIRD_PARTY_NOTICES.md` | met |
+| G4 | You approve any new dependency; `cargo deny check` passes | met for L1: no dependency added, check passes |
+| G5 | Trademark check on the name "Loom" before public launch (yours) | not met |
+
+## Context
+
+Loom is a new, standalone, premium API client: a native Rust desktop app and `loom-cli`, a command-line runner for the same collections. Offline-first, no account, no telemetry. It starts from an existing codebase, but must read as a fresh product with no trace of the old name. Outcome: a clean `loom` repository that builds, passes tests and lints without warnings, has its own visual identity, and adds a GraphQL explorer and wider import/export.
+
+### Audit findings
+
+| Finding | Evidence | Effect |
+|---|---|---|
+| Working directory is not a copy | Only `LICENSE` (Apache-2.0) and `.gitignore` | L0 imports the code |
+| Source is large and mostly complete | 661 tracked files, 10 crates, about 70k lines of Rust | Improve it; no rewrite |
+| Old name is everywhere | 10 crates; data directory, database and lock file names; keyring service (`crates/loom-store/src/vault.rs:29`); User-Agent (`crates/loom-http/src/client.rs:8`); HAR creator; multipart boundary; app ID (`src/app/mod.rs:531`); environment variables; export file names; CI; logos | L1 |
+| Source is MIT with outside copyright | `LICENSE`, `NOTICE.md` | Decision 2 |
+| CLI shares the app's engine | About 2,000 lines in one crate that does not depend on iced: `run`, `load`, `flow` and `mock`. Its 1,937-line test file is the only end-to-end cover for contracts, per-request timeouts, `pm.sendRequest`, flows, script order and gRPC in runs | Keep; rename in L1, package in L6 |
+| Panic risk is low | About 30 `unwrap`/`expect`/`unreachable` in production code, mostly for cases that cannot fail; no TODOs | L2 is targeted |
+| Lints do not gate the app | The imported CI workflow used `continue-on-error`; root package lacks `[workspace.lints]` | Main lint work in L2 |
+| 19 migrations live in Rust code | `crates/loom-store/src/schema.rs` | One numbered SQL baseline |
+| Release build favours size | `opt-level = 'z'`; LTO, strip and one codegen unit already set | Measure speed settings in L3 |
+| Bodies stop at 10 MB | `crates/loom-core/src/run.rs:36` | Stream full responses to disk in L3 |
+| Highlighting runs in the editor's draw path | `vendor/iced-code-editor/src/canvas_editor/canvas_impl.rs` | Measure before changing |
+| Large files | `import/postman.rs` 3167 lines, `update/request.rs` 3102, `state/tabs.rs` 2240, `update/runner.rs` 1703, `message.rs` 1553 (some include tests) | Split in L2 |
+
+Line counts come from reading.
+
+### Results so far
+
+| Check | Original code | After the rename |
+|---|---|---|
+| Tests, default features | 1,713 passed, 0 failed, 14 ignored | 1,715 passed, 0 failed, 14 ignored (2 new) |
+| Tests, `--no-default-features`, app and `loom-cli` | not run | 704 passed, 0 failed, 13 ignored (all benchmarks) |
+| Formatting | 635 differences, all in the vendored editor | clean; the vendored editor is excluded with its own `rustfmt.toml` |
+| Clippy, all features | no errors, 35 code warnings, all in the app | no errors, the same 35 warnings, matched by lint, file and source line |
+| `cargo deny check` | not run | passes; warns about 5 withdrawn (yanked) dependency versions |
+| Old name in `loom.exe` and `loom-cli.exe` | not applicable | 0 matches |
+
+Measured on Windows 11 with Rust 1.100.1 and debug builds. macOS and Linux have not been built. Linking several test programs at once ran this 32 GB computer out of memory, so builds here use at most 5 parallel jobs.
+
+## Decisions log
+
+| # | Decision | Rationale | Status |
+|---|---|---|---|
+| 1 | Import tracked files only, without git history | Old history carries the old name and authors | AGREED |
+| 2 | Old product name, URLs and fork story appear nowhere. `THIRD_PARTY_NOTICES.md` keeps the MIT text and its two original copyright lines | MIT requires this notice while substantial portions of that code remain, however much is added. It names a person, not the old product. Removing it needs the copyright holders' written permission, or replacing all of that code | AGREED |
+| 3 | Licence is GPL-3.0-or-later, with `TRADEMARKS.md` and a contributor licence agreement | Your answer. Published versions of Loom that others change must stay open; names and logos stay yours; MIT code may be included with its notice. A lawyer should review the agreement text | AGREED |
+| 4 | Ship two programs: the Loom desktop app and `loom-cli` | Your answer on 2026-12-23, replacing the earlier "desktop only". The CLI runs collections, flows, load tests and mock servers in a terminal or CI | AGREED |
+| 5 | No old data support | Your answer. Migrations collapse and old-format readers go | AGREED |
+| 6 | Look: "Dye house". `loom.jpeg` is the final logo and may be adapted to fit the app (vector redraw, transparent background, simpler small sizes); its shape and colours stay recognisable | Your answer | AGREED |
+| 7 | New features: GraphQL explorer, more import/export | Your answer. Workspaces and OAuth2 browser login are out of scope | AGREED |
+| 8 | Publisher is SoftCafe IT Solution Ltd; repository `softcafeltd/loom`; version `0.1.0`. App ID `com.softcafesolution.loom` is used for the macOS bundle, Linux desktop entry, Windows installer, keyring entry and data folder | Your choice of ID. The data folder uses the full ID so it cannot clash with another application named Loom | AGREED |
+| 9 | Cargo package and binary are `loom`, library crates `loom-core`, `loom-http` and so on; display name "Loom"; none published to crates.io | Cargo package names cannot contain dots, so the app ID cannot be the package name; `loom` is taken on crates.io | AGREED |
+| 10 | New code has no comments. Existing doc comments stay unless stale or branded | Your code rules; bulk stripping would lose useful knowledge | AGREED |
+| 11 | Work on branch `loom-foundation`. Nothing is committed or pushed until you ask | You review before anything is public | AGREED |
+| 12 | About page shows company name, logo, copyright, website and support email | Your answer. Address and phone are left out because changing them would need an app release | AGREED |
+| 13 | Keep Git (Source Control): it gives collections version history and team sharing through any Git host, without a Loom account | You asked to keep it if useful | AGREED |
+| 14 | No tool or request type is removed | No section was named for removal | AGREED |
+| 15 | `loom-cli` is a separate, small download for each platform | CI machines need it without the desktop app | AGREED |
+
+**Approaches considered.** *Import then transform* (chosen) keeps about 70k lines of tested behaviour. *Clean-room rewrite* would remove the MIT notice, but discards that work. *Import with git history* keeps the old name in every past commit.
+
+---
+
+# Phase L0: Clean import and baseline
+Status: DONE · Blocks: all · Depends on: plan approval · Est: small
+
+- [x] L0.1 Create the branch. Export the source's committed `HEAD` with `git archive`; the source folder stays untouched.
+- [x] L0.2 Leave out old `docs/plan/*`, `NOTICE.md`, `CHANGELOG.md`, `docs/github-action.md`, and the old logos and artwork. `vendor-crates`, `target` and `.opencode` are untracked, so they do not come across.
+- [x] L0.3 Set `LICENSE` to GPL-3.0; merge the two `.gitignore` files; write `THIRD_PARTY_NOTICES.md` (MIT notice, editor widget, fonts, icons, and the missing JetBrains Mono licence text).
+- [x] L0.4 Record baseline test, clippy and fmt results. Do not commit the import until L1 is done, so the old name never enters history. Binary size and cold start moved to L3.1, where they are first needed.
+
+## 1. Backend Architecture
+No behaviour change.
+## 2. Database Schema & Flyway Migrations
+None.
+## 3. Frontend Integration Requirements
+None.
+
+**Exit criteria**
+- [x] Workspace builds; existing test failures, if any, are listed (there are none).
+- [x] G3 met.
+
+# Phase L1: Rebrand and identity purge
+Status: DONE · Blocks: L2 to L6 · Depends on: L0 · Est: medium
+
+- [x] L1.1 Keep the command-line tool as `loom-cli`: rename its crate, binary, help text, report titles and tests. Commands and exit codes stay `run`, `load`, `flow`, `mock` and 0, 1, 2. It reads the same data directory, `loom.db` and keyring entry as the app. Write `docs/cli.md`, including use in CI.
+- [x] L1.2 Rename all ten crate folders, packages, imports and lockfile entries.
+- [x] L1.3 Rename runtime identifiers: `com.softcafesolution.loom` data directory and keyring service, `loom.db`, `loom.lock`, User-Agent, HAR creator, generated multipart boundary, app ID, log prefixes, temp names, export names (`*.loom.json`, `loom-ca.pem`). Test and tooling variables become `LOOM_*`; benchmark variables become `LOOM_BENCH_*`.
+- [x] L1.4 Rename text in UI copy, test names, fixtures, `build.rs`, Linux packaging, release workflow, issue templates and the vendored editor's README and comments. Its author credit and licence stay.
+- [x] L1.5 Write fresh `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `ROADMAP.md`, `SECURITY.md`, `CLAUDE.md` and `docs/`. State only what is verified; remove unmeasured comparison claims.
+- [x] L1.6 Replace all old artwork with PNG and ICO icons made from `loom.jpeg`. L4 replaces them with clean vector versions.
+- [x] L1.7 Rebuild the About page (layout below). Website and email open only on click, and a failed open shows a message with the address to copy. Add `softcafesolution.com` to the allowed hosts in `tests/offline_guard.rs`; the app itself never contacts it.
+- [x] L1.8 Add an "Open-source licences" view in About that shows `THIRD_PARTY_NOTICES.md`, embedded in the binary. The notice must reach people who only download the app.
+- [x] L1.9 Set company name and copyright in the Windows file details, macOS bundle, Linux package and `Cargo.toml` authors.
+
+## 1. Backend Architecture
+Same crate boundaries: `cli`, `core`, `formats`, `git`, `http`, `js`, `load`, `serve`, `store`, `testkit`.
+
+Risk: changing the boundary or User-Agent length alters byte counts and signatures expected by tests. Each such fixture is reviewed by hand, never bulk-accepted.
+## 2. Database Schema & Flyway Migrations
+Database file name only.
+## 3. Frontend Integration Requirements
+Window title, Start card, dialogs and error text say "Loom". About page:
+
+```
+[Loom logo]  Loom 0.1.0
+             A native API client. Everything stays on this machine.
+
+[SC logo]    Made by SoftCafe IT Solution Ltd.
+             softcafesolution.com    info@softcafesolution.com
+
+(c) 2026 SoftCafe IT Solution Ltd.          Open-source licences
+```
+
+The website's SC logo is only 180 x 180 px. An SVG or larger original is needed from SoftCafe for a sharp result; the 180 px file is used until then.
+
+**Exit criteria**
+- [x] G1 met: case-insensitive search for the name and its space, hyphen and underscore variants, over contents, file names and strings in the built binary. The search is run by hand, since a committed test would itself contain the old name.
+- [x] Old organisation, author and URL search matches only `THIRD_PARTY_NOTICES.md` and vendored credit.
+- [x] Check, tests and clippy are no worse than the L0 baseline.
+
+# Phase L2: Audit and cleanup
+Status: NOT STARTED · Blocks: L3, L5 · Depends on: L1 · Est: large
+
+- [ ] L2.1 Replace the 19 migrations with a baseline SQL file. The existing golden schema test proves the columns, indexes and foreign keys match.
+- [ ] L2.2 Remove readers for old saved formats (session split, legacy goldens) and the saved setting `auto_check_updates`, which nothing uses. Keep "legacy" handling that belongs to Postman compatibility, such as old `postman.*` script globals and form-data imports.
+- [ ] L2.3 Delete unused store functions after confirming no caller, including tests: `update_collection`, `update_group`, `update_group_placement`, `set_active_environment`, `delete_requests_for_collection`, `raw_content_type`.
+- [ ] L2.4 Put the app package on `[workspace.lints]`, fix all warnings, and make CI fail on them. Also fix the unused `repository` and `homepage` fields in `[workspace.package]`, which Cargo warns about. Formatting already passes and is required by CI.
+- [ ] L2.5 Replace production `unwrap`/`expect` that input or the environment can reach with typed errors. For the rest, restructure so no panic is needed. Return `thiserror` types where the store and HTTP APIs still return `Result<_, String>`.
+- [ ] L2.6 Split the large files by responsibility, moving tests beside them. Behaviour stays the same. UI components follow one folder per component where files are touched.
+- [ ] L2.7 Check dependencies with `cargo machete` or an equivalent. A manual search found none clearly unused. Replace the 5 yanked versions that `cargo deny` reports (`serde`, `serde_core`, `serde_derive`, `pin-project-lite`, `owned_ttf_parser`).
+
+## 1. Backend Architecture
+UI depends on state, state on services, services on crates; `loom-core` does no I/O.
+## 2. Database Schema & Flyway Migrations
+`crates/loom-store/migrations/1__baseline.sql`, embedded with `include_str!`. The current runner stays: ordered, one transaction per file, tracked in `PRAGMA user_version`.
+## 3. Frontend Integration Requirements
+None visible.
+
+**Exit criteria**
+- [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings` and `cargo fmt --all --check` pass.
+- [ ] All tests pass with default features and with `--no-default-features`.
+- [ ] No reachable panic remains in production code.
+
+# Phase L3: Performance
+Status: NOT STARTED · Blocks: L6 · Depends on: L2 · Est: medium
+
+- [ ] L3.1 Extend the existing harness (`src/app/boot/bench.rs`): release binary size, cold start, idle memory, 1/10/100 MB responses, typing in a large JSON body, 5,000-request sidebar.
+- [ ] L3.2 Compare `opt-level` 3, `s` and `z` on speed, size and build time, then choose. Keep LTO, strip, one codegen unit and `panic = "abort"`.
+- [ ] L3.3 Stream full responses to a file, so bodies over 10 MB can be saved whole while the viewer shows the first part. Cancelling removes the partial file.
+- [ ] L3.4 Add a separate connect timeout and review idle-pool settings. Whole-request deadline and cancellation already exist.
+- [ ] L3.5 Move highlighting and font setup off the UI thread if measurements show blocked frames.
+- [ ] L3.6 Remove clones on hot paths only, starting with `state/tabs.rs` (108), `update/runner.rs` (79) and `update/request.rs` (64).
+
+## 1. Backend Architecture
+`SendOptions` gains a connect timeout and an optional body destination; `loom-http/src/response.rs` writes chunks to it.
+## 2. Database Schema & Flyway Migrations
+None.
+## 3. Frontend Integration Requirements
+Save-full-response action with progress and cancel.
+
+**Exit criteria**
+- [ ] Before and after figures recorded in `docs/PERFORMANCE.md`; no benchmark regresses.
+- [ ] 100 MB response: no frame over 32 ms and memory stays bounded.
+
+# Phase L4: "Dye house" signature look
+Status: IN REVIEW · Blocks: L6 · Depends on: L1, G2 · Est: large
+
+- [ ] L4.1 Mock up the main request screen, Start screen and logo in light and dark. **Stop for your approval (G2).**
+- [ ] L4.2 Redraw the supplied logo (`loom.jpeg`, 1024 x 1024, no transparency) as SVG, then produce PNG, ICO, macOS icon and wordmark. Simplify the gradients for 16 and 32 px sizes. Move the original to `assets/brand/`.
+- [ ] L4.3 "Loom Light" and "Loom Dark" as defaults. Keep Midnight, Nord, Dracula, Kanagawa and Solarized. Remove Violet, Amber, Light and the two "Apple" themes.
+- [ ] L4.4 Make the interface calmer without removing tools: the mockups separate everyday panels (Collections, History, Environments) from tools (Mocks, Capture, Source Control), and Source Control's empty state explains in one sentence what it is for. Apply tokens and type to every screen; rewrite empty and error states to say what happened and what to do next.
+- [ ] L4.5 Loading motion: a shuttle crossing one thread under the URL bar. Honour a reduced-motion setting.
+- [ ] L4.6 Keyboard pass: visible focus and full reach for new and changed controls; shortcut list matches behaviour.
+
+Starting palette, estimated by eye from the logo and to be tuned in the mockups:
+
+| Role | Light | Dark |
+|---|---|---|
+| Canvas | cotton `#F4F6F9` | logo ground `#18202B` |
+| Raised surface | `#FFFFFF` | `#222C3A` |
+| Accent | indigo `#4B2FD0` | `#A08CFF` |
+| Second thread, for brand moments only | orange `#FF6F3C` | `#FF6F3C` |
+| GET / POST | teal `#0F7480` / weld `#7D5E00` | `#5CC8D4` / `#E3C04F` |
+| DELETE and errors / success | madder `#B0282F` / verdigris `#1C7257` | `#F08A86` / `#6CCBA6` |
+
+Colour carries meaning; everything around it stays quiet. The shuttle is the only decorative motion. Interface typeface is chosen in the mockups; JetBrains Mono stays for code and Noto Sans as language fallback.
+
+## 1. Backend Architecture
+None.
+## 2. Database Schema & Flyway Migrations
+None; theme choice is already in the session.
+## 3. Frontend Integration Requirements
+Work through existing tokens in `src/ui/theme.rs` and `src/ui/components/`, not per-screen colours.
+
+**Exit criteria**
+- [ ] G2 met; theme contrast tests pass for both Loom themes.
+- [ ] Screenshots of every main screen reviewed in both themes, at 1280 px and at a narrow width.
+
+# Phase L5: GraphQL explorer, import and export
+Status: NOT STARTED · Blocks: L6 · Depends on: L2 · Est: large
+
+- [ ] L5.1 New `loom-graphql` crate: schema from introspection JSON or SDL, type lookup, completion at cursor, validation. Queries containing `{{variables}}` must still work.
+- [ ] L5.2 Choose the parser: compare maintained crates with a small in-house parser. Ask before adding a dependency (G4).
+- [ ] L5.3 Fetch a schema only when asked, through the normal send path, so auth, proxy, protected-environment and secret-leak checks apply. Load from file for servers with introspection off.
+- [ ] L5.4 Explorer panel (search, types, fields, insert field), editor autocomplete and inline validation.
+- [ ] L5.5 Insomnia import (v4 JSON, v5 YAML) and Bruno import (exported JSON, `.bru` folder).
+- [ ] L5.6 Map OpenAPI security schemes to Bearer, Basic, API key and OAuth2 settings, using variables for secrets.
+- [ ] L5.7 Export a collection as OpenAPI 3 (JSON or YAML), listing anything that cannot be represented. Secrets are never written.
+- [ ] L5.8 `loom-cli` accepts Insomnia and Bruno sources wherever it accepts a collection file.
+
+## 1. Backend Architecture
+Importers implement the existing `Importer` trait and join `FormatRegistry` (`import/registry.rs`); Bruno folders need one extra entry point that reads a directory. Security mapping extends `import/swagger.rs`. Unsupported items become warnings that name the item, as today.
+## 2. Database Schema & Flyway Migrations
+`2__graphql_schemas.sql`: `graphql_schemas(id TEXT PRIMARY KEY, collection_id TEXT REFERENCES collections(id) ON DELETE CASCADE, endpoint TEXT NOT NULL, source TEXT NOT NULL, fetched_at INTEGER NOT NULL)`, plus a unique index on `(IFNULL(collection_id, ''), endpoint)`.
+## 3. Frontend Integration Requirements
+Schema states: none, loading, ready with fetch time, failed with reason. Stale results are dropped through the existing `JobManager`. The vendored editor's completion overlay is reused if it can work without its language-server feature.
+
+**Exit criteria**
+- [ ] Fixtures from real Insomnia and Bruno exports import with expected results.
+- [ ] Seeded fuzz tests show the new parsers never panic.
+- [ ] An exported OpenAPI file imports back with the same methods, paths, parameters and auth types.
+- [ ] Explorer, completion and validation work against a local test server.
+
+# Phase L6: Release readiness
+Status: NOT STARTED · Blocks: release · Depends on: L3, L4, L5 · Est: medium
+
+- [ ] L6.1 Run the verification table and smoke checklist; add tests for gaps in variables, serialisation and request/response handling.
+- [ ] L6.2 Windows, macOS and Linux packages named Loom. The release workflow is manual at first, not on every push.
+- [ ] L6.5 Generate licence notices for every Rust dependency and include them in the licences view and in both downloads. The current file covers the application code, the editor and the fonts only. Ask before adding a tool such as `cargo-about`.
+- [ ] L6.4 Build, sign and publish `loom-cli` for the same platforms, with the licence files, and test its download in a CI job.
+- [ ] L6.3 Update `docs/SECURITY_AUDIT.md`, screenshots and changelog.
+
+## 1. Backend Architecture
+Fixes only.
+## 2. Database Schema & Flyway Migrations
+None.
+## 3. Frontend Integration Requirements
+Fixes only.
+
+**Exit criteria**
+- [ ] Every verification row passes and G1 to G4 are met. G5 is yours before public launch.
+
+---
+
+## Verification
+
+Run after every phase and report failures as they are. Build tests once, then run independent suites at the same time.
+
+| Claim | How | Status |
+|---|---|---|
+| Compiles | `cargo check --workspace --all-targets --all-features` | DONE for L1 |
+| Tests pass | `cargo test --workspace --all-targets`; again with `--no-default-features -p loom -p loom-cli` | DONE for L1 |
+| No warnings | clippy with `-D warnings`; `cargo fmt --all --check` | IN PROGRESS: formatting passes, 35 clippy warnings and 3 manifest warnings left (L2.4) |
+| Dependencies and licences | `cargo deny check` | DONE for L1 |
+| No old name | G1 search | DONE for L1 |
+| Company links open only on click; licences view shows the MIT notice | app tests and smoke check | DONE for L1: app tests and rendered screens pass, both links clicked by hand on 2026-12-23 |
+| No hidden traffic | `tests/offline_guard.rs` | DONE for L1 (source and dependency check only) |
+
+**Manual smoke checklist** (release build, empty data directory)
+- [ ] First launch creates `com.softcafesolution.loom/loom.db`; a second window opens read-only.
+- [ ] About page shows company details; both links and the licences view work.
+- [ ] Send GET and POST; cancel a slow request; save a response over 10 MB.
+- [ ] Bearer, Basic, API key and OAuth2 client credentials reach a local server correctly.
+- [ ] Variables, secrets and environments survive a restart; secrets are encrypted on disk.
+- [ ] Import and export Postman, cURL, OpenAPI, Insomnia and Bruno.
+- [ ] Collection runner, mock server, capture proxy, flow and load test each run once.
+- [ ] `loom-cli` runs a collection saved in the app and one from a file; `load`, `flow` and `mock` each run once; exit codes are 0, 1 and 2 as documented.
+- [ ] Main workflow works by keyboard only, in both themes.
+
+## Critical files
+
+Paths after rename: `Cargo.toml`, `build.rs`, `src/app/mod.rs`, `src/app/boot.rs`, `src/app/update/request.rs`, `src/state/tabs.rs`, `src/ui/theme.rs`, `src/ui/start.rs`, `src/ui/splash.rs`, `crates/loom-cli/`, `crates/loom-store/src/{schema,data_dir,vault}.rs`, `crates/loom-http/src/{client,response,transport}.rs`, `crates/loom-formats/src/import/{registry,swagger,postman}.rs`, `vendor/iced-code-editor/`, `.github/workflows/`, `packaging/linux/`, `THIRD_PARTY_NOTICES.md`.
