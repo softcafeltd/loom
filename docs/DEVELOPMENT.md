@@ -5,7 +5,7 @@ How Loom is built, and what to know before a non-trivial change. Read it togethe
 ## Toolchain
 
 - Rust 1.91 or newer.
-- A C compiler. SQLite, libgit2 and, on Linux and macOS, OpenSSL are built from source. OpenSSL is not used for HTTP; that is rustls.
+- A C compiler. SQLite and libgit2 are built from source. TLS is rustls; Loom does not contain OpenSSL.
 - CMake on Linux and macOS.
 - On Linux, the packages listed in [README.md](../README.md#build-from-source).
 

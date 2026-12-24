@@ -165,7 +165,7 @@ mod tests {
                 );
             }
         }
-        for library in ["iced 0", "reqwest 0", "rusqlite 0", "openssl-src "] {
+        for library in ["iced 0", "reqwest 0", "rusqlite 0", "libgit2-sys 0"] {
             let is_listed = |licence: &Licence| licence.libraries.contains(library);
             assert!(LICENCES.iter().any(is_listed), "{library} is missing");
         }

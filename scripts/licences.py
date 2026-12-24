@@ -14,16 +14,14 @@ PLATFORMS = (
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
 )
-COMPILED_IN_BY_BUILD_SCRIPT = ("openssl-src",)
 BUNDLED_C_LIBRARIES = {
     "libdbus-sys": ["vendor/dbus/COPYING"],
     "libgit2-sys": [
         "libgit2/COPYING",
         "libgit2/deps/llhttp/LICENSE-MIT",
-        "libgit2/deps/pcre/LICENCE",
+        "libgit2/deps/pcre2/LICENCE.md",
     ],
     "libz-sys": ["src/zlib/LICENSE"],
-    "openssl-src": ["openssl/LICENSE.txt"],
     "zstd-sys": ["zstd/LICENSE"],
 }
 SAME_AUTHOR_SAME_LICENCE = {"alloc-stdlib": "alloc-no-stdlib", "clipboard-win": "error-code"}
@@ -67,31 +65,29 @@ def metadata():
     return json.loads(done.stdout)
 
 
+def linked():
+    found = set()
+    for platform in PLATFORMS:
+        command = ["cargo", "tree", "--locked", "--target", platform]
+        command += ["--edges", "normal,no-proc-macro", "--prefix", "none", "--format", "{p}"]
+        for program in PROGRAMS:
+            command += ["--package", program]
+        done = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, check=True, encoding="utf-8")
+        for line in done.stdout.splitlines():
+            if line.strip():
+                name, version = line.split()[:2]
+                found.add((name, version.removeprefix("v")))
+    return found
+
+
 def shipped(data):
-    packages = {package["id"]: package for package in data["packages"]}
-    nodes = {node["id"]: node for node in data["resolve"]["nodes"]}
-    waiting = [
-        package["id"]
+    wanted = linked()
+    found = [
+        package
         for package in data["packages"]
-        if package["source"] is None and package["name"] in PROGRAMS
+        if package["source"] and (package["name"], package["version"]) in wanted
     ]
-    seen = set()
-    while waiting:
-        current = waiting.pop()
-        if current in seen or is_macro(packages[current]):
-            continue
-        seen.add(current)
-        for dependency in nodes[current]["deps"]:
-            is_linked = any(kind["kind"] is None for kind in dependency["dep_kinds"])
-            name = packages[dependency["pkg"]]["name"]
-            if is_linked or name in COMPILED_IN_BY_BUILD_SCRIPT:
-                waiting.append(dependency["pkg"])
-    found = [packages[package] for package in seen if packages[package]["source"]]
     return sorted(found, key=lambda package: (package["name"], package["version"]))
-
-
-def is_macro(package):
-    return any("proc-macro" in target["kind"] for target in package["targets"])
 
 
 def folder_of(package):

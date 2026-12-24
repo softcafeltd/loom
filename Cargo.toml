@@ -52,7 +52,7 @@ bytes = "1"
 cookie_store = { version = "0.22", default-features = false }
 dirs = "6"
 futures-util = "0.3"
-git2 = { version = "0.21", features = ["vendored-libgit2", "vendored-openssl"] }
+git2 = { version = "0.21", default-features = false, features = ["vendored-libgit2"] }
 hmac = "0.13"
 http-body-util = "0.1"
 # The local listeners; reqwest already links hyper's client side.
