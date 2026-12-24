@@ -899,6 +899,7 @@ mod tests {
             Some("Imported environment \"Staging\" with 1 variable")
         );
 
+        drop(state);
         let reloaded = crate::app::boot::load(dir.path().to_path_buf());
         assert_eq!(reloaded.environments.len(), 2, "saved to the database");
     }
