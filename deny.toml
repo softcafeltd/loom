@@ -36,6 +36,10 @@ ignore = true
 [bans]
 multiple-versions = "allow"
 wildcards = "allow"
+deny = [
+    { crate = "libdbus-sys", reason = "bundles an old libdbus (CVE-2026-143951); the keyring uses zbus" },
+    { crate = "openssl-sys", reason = "all TLS goes through rustls" },
+]
 
 [sources]
 unknown-registry = "deny"

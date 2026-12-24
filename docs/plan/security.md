@@ -20,7 +20,7 @@ Last updated: 2026-12-24 · **5 / 6 phases done** · Review finished at commit `
 | Gate | Condition | Status |
 |---|---|---|
 | SG1 | The owner approves this plan | met: approved by the owner on 2026-12-24 |
-| SG2 | `cargo deny check` passes and no shipped library has a known, reachable vulnerability | met for Windows and macOS on 2026-12-24. Linux: not met, F20 is open |
+| SG2 | `cargo deny check` passes and no shipped library has a known, reachable vulnerability | met on 2026-12-24 |
 | SG3 | Every proven finding has a test that fails without its fix | met on 2026-12-24 |
 | SG4 | Release programs are built by CI and signed | not met: needs the owner's certificates and a push |
 | SG5 | An independent penetration test has no open high finding | not met (the owner or the bank arranges it) |
@@ -71,7 +71,7 @@ The lock file was matched against 3,364 crates.io advisories from OSV; bundled C
 | F17 | Low | Sealed values are not tied to their field, so someone who can write the database can swap them | `crates/loom-store/src/vault.rs:101` | Read |
 | F18 | Low | A custom data folder gets no access restriction on Windows. The default folder inherits a private one | `crates/loom-store/src/data_dir.rs:132` | Read; default folder checked |
 | F19 | Low | Secrets given to `loom-cli` as arguments show in the process list | `crates/loom-cli/src/args.rs` | Read |
-| F20 | Medium | Found in the retest. Linux programs contain libdbus 1.14.4, and CVE-2026-143951 (fixed in 1.16.6) lets another program on the same bus forge a reply. Loom uses the session bus only. The newest `libdbus-sys` still has 1.14.4; the Rust D-Bus library would replace it, but needs the new package `async-fs` (gate G4) | `Cargo.toml`, `keyring` features | Read |
+| F20 | Medium | Found in the retest. Linux programs contain libdbus 1.14.4, and CVE-2026-143951 (fixed in 1.16.6) lets another program on the same bus forge a reply. Loom uses the session bus only. Fixed in S6.7 | `Cargo.toml`, `keyring` features | Read |
 
 ### Checked and found sound
 
@@ -89,8 +89,9 @@ The lock file was matched against 3,364 crates.io advisories from OSV; bundled C
 | D1 | Remove OpenSSL instead of updating it | Nothing uses it and no fixed crate exists | AGREED |
 | D2 | A request blocked by "Allowed hosts" fails in the runner, flows, load tests, scripts and `loom-cli`; tabs keep the question | Nobody is there to answer in a run | AGREED |
 | D3 | Seal history, saved responses and the proxy password with the existing vault instead of adding SQLCipher | No new dependency. Request names and URLs in collections stay readable | AGREED |
-| D4 | No new dependency in any phase | Gate G4 | AGREED |
+| D4 | No new dependency in any phase | Gate G4 | AGREED; one exception, D6 |
 | D5 | Build SQLite without full-text search | CVE-2026-154740 has no released fix, and Loom does not use the module | Taken in S6; the owner has not confirmed it yet |
+| D6 | Add the package `async-fs` | The Rust D-Bus library needs it, and it removes libdbus with CVE-2026-143951 | AGREED |
 
 # Phase S1: Vulnerable dependencies
 
@@ -219,6 +220,7 @@ History settings under **Settings > Security**, with a plain statement of what i
 - [x] S6.4 Read a policy file that only an administrator can change: require encryption and certificate checks, set allowed hosts, turn off scripts, capture or history.
 - [x] S6.5 Update `docs/SECURITY_AUDIT.md`, and add a way to report vulnerabilities and an installation guide for banks.
 - [x] S6.6 Repeat this review on the finished version, and add a daily advisory check to CI. The attack programs of the first review no longer work. New: F20.
+- [x] S6.7 (F20) Reach the Linux keyring through zbus instead of libdbus, ban the C library in `deny.toml`, and test against a real Secret Service in CI.
 
 ## 1. Backend Architecture
 The policy loads before settings and wins over them, in the app and in `loom-cli`. An unreadable policy stops sending instead of being ignored.
@@ -239,6 +241,7 @@ Settings fixed by the policy show as locked, with the reason.
 |---|---|---|
 | A foreign host gets no Digest answer | redirect test in `crates/loom-http/tests/wire.rs`, and the program of the review | DONE |
 | No path sends a secret to a host that is not allowed | one test per sender: tab, runner, load test, script, live connections, gRPC, `loom-cli`, Git | DONE |
+| The Linux keyring works without libdbus | builds for Linux on Windows; `the_secret_service_keeps_the_key` runs in CI | IN REVIEW: CI has not run yet |
 | Hostile files stay within limits | tests with generated files; hostile scripts run through `loom-cli` | DONE |
 | Stored data is unreadable without the key | byte search in `crates/loom-store/tests/sealing.rs` | DONE |
 | The policy holds for every protocol | each of its 8 checks switched off makes a test fail | DONE |

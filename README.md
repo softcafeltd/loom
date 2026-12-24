@@ -60,7 +60,7 @@ On Debian or Ubuntu, install these first:
 ```sh
 sudo apt-get install -y \
   libxkbcommon-dev libxkbcommon-x11-dev libxi-dev libx11-dev \
-  libxcb1-dev libxcb-xkb-dev libdbus-1-dev \
+  libxcb1-dev libxcb-xkb-dev \
   pkg-config cmake build-essential
 ```
 

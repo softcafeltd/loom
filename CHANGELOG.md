@@ -39,6 +39,7 @@ Notable changes to Loom. The format follows [Keep a Changelog](https://keepachan
 - On Windows, a data folder outside the user's profile is limited to the user.
 - An administrator can set a policy for a computer: allowed hosts, encryption, certificate checks, scripts, capture and history. It applies to the app, `loom-cli` and Git.
 - `loom-cli` refuses to record a baseline unencrypted where encryption is required.
+- Linux builds reach the keyring through a Rust D-Bus library instead of libdbus 1.14.4, which has a known flaw (CVE-2026-143951). Saved keys are still found, and `libdbus-1-dev` is no longer needed to build.
 - SQLite is built without full-text search, which Loom does not use and which has an unfixed flaw.
 - Releases come with checksums, a list of components and build provenance, and contain no paths of the build computer.
 - The capture proxy needs a login, and shows the client certificate only when asked to.

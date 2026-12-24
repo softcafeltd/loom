@@ -15,7 +15,6 @@ CARGO_HOME = pathlib.Path(os.environ.get("CARGO_HOME") or pathlib.Path.home() / 
 VERSION = re.compile(r"\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?")
 C_LIBRARY_VERSIONS = {
     "aws-lc-sys": ("AWS-LC", "aws-lc/include/openssl/base.h", r'AWSLC_VERSION_NUMBER_STRING "([^"]+)"'),
-    "libdbus-sys": ("D-Bus", "vendor/dbus/NEWS", r"^dbus ([\d.]+)"),
     "libgit2-sys": ("libgit2", "libgit2/include/git2/version.h", r'LIBGIT2_VERSION\s+"([^"]+)"'),
     "libsqlite3-sys": ("SQLite", "sqlite3/sqlite3.h", r'SQLITE_VERSION\s+"([^"]+)"'),
     "libz-sys": ("zlib", "src/zlib/zlib.h", r'ZLIB_VERSION "([^"]+)"'),

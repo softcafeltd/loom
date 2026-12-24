@@ -15,7 +15,6 @@ PLATFORMS = (
     "aarch64-unknown-linux-gnu",
 )
 BUNDLED_C_LIBRARIES = {
-    "libdbus-sys": ["vendor/dbus/COPYING"],
     "libgit2-sys": [
         "libgit2/COPYING",
         "libgit2/deps/llhttp/LICENSE-MIT",

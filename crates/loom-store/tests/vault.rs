@@ -359,6 +359,32 @@ fn without_a_keyring_secrets_stay_plaintext_and_sealed_data_locks() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a Secret Service, which CI starts"]
+fn the_secret_service_keeps_the_key() {
+    let entry = keyring::secret_service::default_credential_builder()
+        .build(None, "loom-test", "round-trip")
+        .unwrap();
+    entry.set_secret(&[7; 32]).unwrap();
+    assert_eq!(entry.get_secret().unwrap(), [7; 32]);
+    entry.delete_credential().unwrap();
+    assert!(matches!(entry.get_secret(), Err(keyring::Error::NoEntry)));
+
+    let dir = TempDir::new("vault-secret-service");
+    let conn = loom_store::open(dir.path()).unwrap();
+    seed(&conn);
+    for newly in [true, false] {
+        let keys = vault::OsKeyring::for_data_dir(dir.path()).unwrap();
+        let status = vault::unlock(&conn, dir.path(), &keys, true).unwrap();
+        assert!(
+            matches!(status, VaultStatus::Sealed { newly_sealed, .. } if newly_sealed == newly),
+            "{status:?}"
+        );
+        assert_secrets_readable(&conn);
+    }
+}
+
 #[test]
 fn a_read_only_window_does_not_seal() {
     let dir = TempDir::new("vault-read-only");

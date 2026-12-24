@@ -15,7 +15,7 @@ concurrency:
 env:
   LINUX_PACKAGES: >-
     libxkbcommon-dev libxkbcommon-x11-dev libxi-dev libx11-dev
-    libxcb1-dev libxcb-xkb-dev libdbus-1-dev pkg-config cmake build-essential
+    libxcb1-dev libxcb-xkb-dev pkg-config cmake build-essential
 
 jobs:
   build:
@@ -54,6 +54,7 @@ jobs:
         include:
           - name: all features
             command: cargo test --locked --workspace --all-targets
+            keyring: true
           - name: no optional features
             command: cargo test --locked --no-default-features -p loom -p loom-cli
     runs-on: ubuntu-latest
@@ -67,6 +68,14 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Test
         run: ${{ matrix.command }}
+      - name: Test with a real Secret Service
+        if: matrix.keyring
+        run: |
+          sudo apt-get install -y dbus-daemon gnome-keyring
+          dbus-run-session -- bash -euo pipefail -c '
+            printf test | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            cargo test --locked -p loom-store --test vault -- --ignored the_secret_service_keeps_the_key
+          '
 
   lint:
     name: Lint
