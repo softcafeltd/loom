@@ -14,7 +14,7 @@ use loom_core::domain::request::{
 };
 use loom_core::domain::response::{HttpResponse, MASKED, Redirect, SentHeader, SentRequest};
 use loom_core::run::{Runner, SendOptions};
-use loom_http::{ReqwestTransport, TlsOptions, build_client_with};
+use loom_http::{ReqwestTransport, TlsOptions, try_build_client};
 
 struct Captured {
     head: String,
@@ -156,7 +156,7 @@ fn file(key: &str, name: &str, bytes: &[u8], mime: &str) -> FormField {
 }
 
 async fn send(req: &SavedRequest) -> HttpResponse {
-    let transport = ReqwestTransport::new(build_client_with(TlsOptions::default()).unwrap());
+    let transport = ReqwestTransport::new(try_build_client(TlsOptions::default()).unwrap());
     let options = SendOptions {
         timeout: Duration::from_secs(5),
         ..SendOptions::default()
@@ -883,7 +883,7 @@ fn allowing(hosts: &str) -> AppEnvironment {
 }
 
 async fn send_in(env: &AppEnvironment, req: &SavedRequest) -> HttpResponse {
-    let transport = ReqwestTransport::new(build_client_with(TlsOptions::default()).unwrap());
+    let transport = ReqwestTransport::new(try_build_client(TlsOptions::default()).unwrap());
     Runner::new(transport, SendOptions::default())
         .execute(req.resolve(Some(env)))
         .await

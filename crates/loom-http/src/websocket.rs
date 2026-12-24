@@ -1,15 +1,19 @@
 //! WebSocket connections: frames in as [`WsEvent`]s, text out via [`WsHandle`].
 
-use std::io;
-
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
-use tokio_tungstenite::connect_async;
+use tokio_tungstenite::client_async;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+use tokio_tungstenite::tungstenite::error::UrlError;
+use tokio_tungstenite::tungstenite::http::Uri;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message as WsMessage};
 
-use crate::client::CONNECT_TIMEOUT;
+use crate::client::ClientOptions;
+use crate::connect::{self, Address};
+use crate::error::ConnectError;
+use crate::proxy::EnvProxies;
 
 const EVENT_BUFFER: usize = 256;
 const OUTGOING_BUFFER: usize = 64;
@@ -38,17 +42,39 @@ impl WsHandle {
 
 /// Why a socket couldn't be opened.
 #[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct WebSocketError(Box<tokio_tungstenite::tungstenite::Error>);
+pub enum WebSocketError {
+    #[error(transparent)]
+    Connect(#[from] ConnectError),
+    #[error("{0}")]
+    Protocol(Box<WsError>),
+}
 
-/// Opens a socket to `url`, returning its sender and its event stream.
-pub async fn connect(url: String) -> Result<(WsHandle, mpsc::Receiver<WsEvent>), WebSocketError> {
-    ensure_crypto_provider();
+impl From<WsError> for WebSocketError {
+    fn from(error: WsError) -> Self {
+        Self::Protocol(Box::new(error))
+    }
+}
 
-    let (stream, _) = timeout(CONNECT_TIMEOUT, connect_async(url))
-        .await
-        .unwrap_or_else(|_| Err(io::Error::from(io::ErrorKind::TimedOut).into()))
-        .map_err(|e| WebSocketError(Box::new(e)))?;
+/// Opens a socket to `url` with the certificates, TLS versions and proxy of
+/// `options`, returning its sender and its event stream.
+pub async fn connect(
+    url: &str,
+    options: &ClientOptions,
+) -> Result<(WsHandle, mpsc::Receiver<WsEvent>), WebSocketError> {
+    let request = url.into_client_request()?;
+    let address = address_of(request.uri())?;
+    let after = options.connect_timeout();
+    let opening = async {
+        let stream = connect::open(&address, options, &[]).await?;
+        Ok::<_, WebSocketError>(client_async(request, stream).await?.0)
+    };
+    let stream = timeout(after, opening).await.unwrap_or_else(|_| {
+        Err(ConnectError::TimedOut {
+            address: address.to_string(),
+            after,
+        }
+        .into())
+    })?;
     let (write, read) = stream.split();
     let (events, event_rx) = mpsc::channel(EVENT_BUFFER);
     let (sender, outgoing) = mpsc::channel::<String>(OUTGOING_BUFFER);
@@ -57,6 +83,26 @@ pub async fn connect(url: String) -> Result<(WsHandle, mpsc::Receiver<WsEvent>),
     tokio::spawn(send_frames(write, outgoing, events, reader));
 
     Ok((WsHandle { sender }, event_rx))
+}
+
+fn address_of(uri: &Uri) -> Result<Address, WsError> {
+    let is_encrypted = match uri.scheme_str() {
+        Some("ws") => false,
+        Some("wss") => true,
+        _ => return Err(UrlError::UnsupportedUrlScheme.into()),
+    };
+    let host = uri
+        .host()
+        .filter(|host| !host.is_empty())
+        .ok_or(UrlError::NoHostName)?;
+    Ok(Address {
+        host: host.trim_matches(['[', ']']).to_owned(),
+        port: uri
+            .port_u16()
+            .unwrap_or(if is_encrypted { 443 } else { 80 }),
+        is_encrypted,
+        env_proxies: EnvProxies::Web,
+    })
 }
 
 /// Sends the queued text until the handle is dropped, then closes the
@@ -106,14 +152,4 @@ async fn forward_frames(
 /// A listener that already hung up has nothing left to be told.
 async fn report_closed(events: &mpsc::Sender<WsEvent>) {
     let _ = events.send(WsEvent::Disconnected).await;
-}
-
-/// rustls needs a process-wide crypto provider before the first handshake.
-/// aws-lc is the only one linked in; installing fails only when one is
-/// already in place, which is just as good.
-fn ensure_crypto_provider() {
-    static INSTALL: std::sync::Once = std::sync::Once::new();
-    INSTALL.call_once(|| {
-        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    });
 }

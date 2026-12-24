@@ -2,7 +2,6 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll};
-use std::time::Duration;
 
 use hyper::body::Incoming;
 use hyper::http::uri::Authority;
@@ -10,12 +9,9 @@ use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use loom_core::capture::Capture;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::TcpStream;
 
 use super::recorder::Recording;
 use super::{ProxyBody, Running, boxed, refusal};
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 impl Running {
     /// Answers `CONNECT` and passes bytes both ways, unread unless the host is
@@ -72,27 +68,23 @@ impl Running {
         Response::new(boxed(""))
     }
 
-    async fn connect(&self, target: &Authority) -> Result<TcpStream, String> {
-        let host = target.host().trim_matches(['[', ']']);
+    async fn connect(
+        &self,
+        target: &Authority,
+    ) -> Result<impl AsyncRead + AsyncWrite + Send + Unpin + 'static, String> {
         let port = target.port_u16().unwrap_or(443);
-        let connecting = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((host, port)));
         tokio::select! {
             () = self.cancel.cancelled() => Err("The proxy was stopped".to_owned()),
-            connected = connecting => match connected {
-                Ok(Ok(stream)) => Ok(stream),
-                Ok(Err(error)) => Err(format!("Connecting to {target} failed: {error}")),
-                Err(_) => Err(format!(
-                    "Connecting to {target} took longer than {} seconds",
-                    CONNECT_TIMEOUT.as_secs()
-                )),
-            },
+            connected = loom_http::dial(target.host(), port, &self.server.options) => {
+                connected.map_err(|error| format!("Connecting to {target} failed: {error}"))
+            }
         }
     }
 }
 
 async fn pass_bytes(
     request: Request<Incoming>,
-    upstream: TcpStream,
+    upstream: impl AsyncRead + AsyncWrite + Unpin,
     recording: &mut Option<Recording>,
 ) {
     let upgraded = match hyper::upgrade::on(request).await {

@@ -4,7 +4,7 @@ use iced::{Subscription, keyboard, window};
 
 use crate::{
     message::{Message, PaletteMsg, RequestMsg, WsMsg},
-    services::websocket,
+    services::{http::ClientOptions, websocket},
 };
 
 use super::AppState;
@@ -42,6 +42,7 @@ pub(crate) fn subscription(state: &AppState) -> Subscription<Message> {
                 WsConn {
                     tab_id: t.id.clone(),
                     url: t.ws.url.clone(),
+                    client: state.network.client_options(state.tls_options),
                 },
                 ws_stream,
             )
@@ -107,20 +108,36 @@ pub(crate) fn subscription(state: &AppState) -> Subscription<Message> {
 
 /// Identity + inputs for a tab's WebSocket subscription. `Hash` drives subscription
 /// identity, so the stream is kept alive while a tab stays connected.
-#[derive(Hash)]
 struct WsConn {
     tab_id: String,
     url: String,
+    /// Not part of the identity: changed settings apply from the next
+    /// connection on.
+    client: Result<ClientOptions, String>,
+}
+
+impl std::hash::Hash for WsConn {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.tab_id.hash(state);
+        self.url.hash(state);
+    }
 }
 
 fn ws_stream(conn: &WsConn) -> impl iced::futures::Stream<Item = Message> + use<> {
     let url = conn.url.clone();
+    let client = conn.client.clone();
     let tab_id = conn.tab_id.clone();
     iced::stream::channel(
         256,
         move |mut output: iced::futures::channel::mpsc::Sender<Message>| async move {
             use crate::services::websocket::WsEvent;
-            match websocket::connect(url).await {
+            let connected = match client {
+                Ok(client) => websocket::connect(&url, &client)
+                    .await
+                    .map_err(|e| e.to_string()),
+                Err(problem) => Err(problem),
+            };
+            match connected {
                 Ok((handle, mut rx)) => {
                     let (out_tx, mut out_rx) = tokio::sync::mpsc::channel::<String>(64);
                     let _ = output
@@ -155,12 +172,9 @@ fn ws_stream(conn: &WsConn) -> impl iced::futures::Stream<Item = Message> + use<
                         }
                     }
                 }
-                Err(e) => {
+                Err(error) => {
                     let _ = output
-                        .send(Message::WebSocket(WsMsg::Error {
-                            tab_id,
-                            error: e.to_string(),
-                        }))
+                        .send(Message::WebSocket(WsMsg::Error { tab_id, error }))
                         .await;
                 }
             }

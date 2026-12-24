@@ -31,7 +31,7 @@ pub(crate) fn mock(args: &MockArgs) -> Result<(), String> {
     let options = MockOptions {
         base_path: args.base_path.clone().unwrap_or(saved.options.base_path),
         latency: args.latency.unwrap_or(saved.options.latency),
-        cors: saved.options.cors && args.cors,
+        cors: args.cors.unwrap_or(saved.options.cors),
         use_spec: saved.options.use_spec && args.run.contract,
         validate: saved.options.validate || args.validate,
         matchers: saved.options.matchers,

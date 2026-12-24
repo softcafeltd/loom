@@ -59,7 +59,7 @@ impl Default for MockOptions {
         Self {
             base_path: String::new(),
             latency: Latency::default(),
-            cors: true,
+            cors: false,
             use_spec: true,
             validate: false,
             matchers: BTreeMap::new(),
@@ -137,10 +137,10 @@ mod tests {
     fn options_missing_from_stored_json_take_their_defaults() {
         let options: MockOptions = serde_json::from_str("{}").unwrap();
         assert_eq!(options, MockOptions::default());
-        assert!(options.cors);
+        assert!(!options.cors, "web pages are let in only when asked");
         assert_eq!(
             serde_json::to_string(&options).unwrap(),
-            r#"{"cors":true,"use_spec":true,"validate":false}"#
+            r#"{"cors":false,"use_spec":true,"validate":false}"#
         );
     }
 }

@@ -2,7 +2,7 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-24 · **3 / 6 phases done** · Review finished at commit `f35053f`; S1 to S3 are done, S4 is next
+Last updated: 2026-12-24 · **4 / 6 phases done** · Review finished at commit `f35053f`; S1 to S4 are done, S5 is next
 
 **This file describes flaws that are not fixed yet. Do not publish it before phases S1 to S3 are released.**
 
@@ -13,7 +13,7 @@ Last updated: 2026-12-24 · **3 / 6 phases done** · Review finished at commit `
 | S1 | Vulnerable dependencies | DONE | S6 | plan approval |
 | S2 | Credential leaks | DONE | S6 | plan approval |
 | S3 | Untrusted repositories and files | DONE | S6 | S1 |
-| S4 | Network settings and local servers | NOT STARTED | S6 | S2 |
+| S4 | Network settings and local servers | DONE | S6 | S2 |
 | S5 | Data at rest | NOT STARTED | S6 | plan approval, D3 |
 | S6 | Build chain, managed policy and retest | NOT STARTED | bank rollout | S1 to S5 |
 
@@ -163,26 +163,26 @@ The Git panel lists the settings and offers "Cancel" and "Trust and continue"; `
 
 # Phase S4: Network settings and local servers
 
-`Status: NOT STARTED` · Blocks S6 · Depends on S2 · Est: medium
+`Status: DONE` · Blocks S6 · Depends on S2 · Est: medium
 
-- [ ] S4.1 (F10) Give WebSocket and Socket.IO the app's CA, client certificate, TLS version and proxy.
-- [ ] S4.2 (F10) Send gRPC and MQTT through the proxy, or refuse with a clear message when one is set.
-- [ ] S4.3 (F15) Fail instead of falling back when TLS options cannot be used.
-- [ ] S4.4 (F11) Require a random login on the capture proxy, and do not lend it the client certificate by default.
-- [ ] S4.5 (F14) Turn cross-origin access off by default in new mocks, and check the Host header.
+- [x] S4.1 (F10) Give WebSocket and Socket.IO the app's CA, client certificate, TLS version and proxy.
+- [x] S4.2 (F10) Send gRPC and MQTT through the proxy, and refuse with a clear message a proxy of a kind that cannot be used. Undecrypted HTTPS connections through the capture proxy went around the company proxy too; they no longer do.
+- [x] S4.3 (F15) Fail instead of falling back when TLS options cannot be used.
+- [x] S4.4 (F11) Require a random login on the capture proxy, and do not lend it the client certificate by default.
+- [x] S4.5 (F14) Turn cross-origin access off by default in new mocks, and check the Host header.
 
 ## 1. Backend Architecture
-One connector in `loom-http` for every protocol.
+One connector in `loom-http` (`connect.rs`, `proxy.rs`) for every protocol that reqwest does not speak. It asks the proxy with `CONNECT`, and decides with the matcher that reqwest uses which hosts go direct.
 
 ## 2. Database Schema & Flyway Migrations
-None. Saved mock settings keep their value.
+None. Saved mock settings keep their value; a mock without saved settings gets the new default.
 
 ## 3. Frontend Integration Requirements
-Show the capture proxy login with a copy button; show TLS errors on send.
+"Copy proxy settings" has the login in every form. **Hosts** has a switch for the client certificate when one is set. TLS and proxy errors appear on send.
 
 **Exit criteria**
-- [ ] Each protocol refuses an untrusted, expired and wrong-host certificate in a test
-- [ ] No protocol goes around a configured proxy in a test
+- [x] Each protocol refuses an untrusted, expired and wrong-host certificate in a test
+- [x] No protocol goes around a configured proxy in a test
 
 # Phase S5: Data at rest
 

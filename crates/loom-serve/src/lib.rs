@@ -8,6 +8,6 @@ mod proxy;
 pub use listener::{Listener, MAX_CONNECTIONS};
 pub use mock::{MAX_BODY, MockServer, ServeEvent};
 pub use proxy::{
-    CertificateAuthority, HELD_FOR, Interception, ProxyEvent, ProxyServer, Rewrites, fingerprint,
-    generate_ca,
+    CertificateAuthority, HELD_FOR, Interception, PROXY_USER, ProxyEvent, ProxyServer, Rewrites,
+    fingerprint, generate_ca,
 };

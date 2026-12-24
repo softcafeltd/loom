@@ -9,6 +9,7 @@ use tokio::time::{Instant, timeout};
 use super::{MqttCommand, MqttError, MqttEvent, MqttHandle, check_filter, check_topic, v3, v5};
 use crate::client::ClientOptions;
 use crate::connect::{self, Schemes, Stream};
+use crate::proxy::EnvProxies;
 
 const EVENT_BUFFER: usize = 256;
 const COMMAND_BUFFER: usize = 64;
@@ -87,6 +88,7 @@ const SCHEMES: Schemes = Schemes {
     encrypted: &["mqtts", "ssl", "tls"],
     plain_port: 1883,
     encrypted_port: 8883,
+    env_proxies: EnvProxies::All,
 };
 
 pub(super) async fn connect(

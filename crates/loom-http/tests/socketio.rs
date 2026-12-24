@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
+use loom_http::ClientOptions;
 use loom_http::socketio::{Emit, SocketIoEvent, connect};
 use serde_json::json;
 use tokio::net::{TcpListener, TcpStream};
@@ -85,7 +86,9 @@ async fn a_session_connects_receives_and_emits_with_an_acknowledgement() {
     });
 
     let auth = json!({"token": "t"});
-    let (handle, mut events) = connect(&address, "chat", Some(&auth)).await.unwrap();
+    let (handle, mut events) = connect(&address, "chat", Some(&auth), &ClientOptions::default())
+        .await
+        .unwrap();
     assert_eq!(
         next(&mut events).await,
         SocketIoEvent::Event {
@@ -121,7 +124,9 @@ async fn a_refused_connection_says_why() {
         server.say(r#"44{"message":"bad token"}"#).await;
         server.hear().await;
     });
-    let error = connect(&address, "", None).await.unwrap_err();
+    let error = connect(&address, "", None, &ClientOptions::default())
+        .await
+        .unwrap_err();
     assert!(error.to_string().ends_with("bad token"), "{error}");
 }
 
@@ -135,7 +140,9 @@ async fn a_server_that_goes_silent_ends_the_session() {
         server.say(r#"40{"sid":"s"}"#).await;
         server
     });
-    let (_handle, mut events) = connect(&address, "/", None).await.unwrap();
+    let (_handle, mut events) = connect(&address, "/", None, &ClientOptions::default())
+        .await
+        .unwrap();
     let _silent = server.await.unwrap();
     let closed = next(&mut events).await;
     assert!(

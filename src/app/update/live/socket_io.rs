@@ -4,6 +4,7 @@ use loom_core::domain::environment::AppEnvironment;
 use loom_core::domain::protocol_options::SocketIoOptions;
 use loom_core::template::substitute;
 use loom_core::time::now_millis;
+use loom_http::ClientOptions;
 use loom_http::socketio::{self, Emit, SocketIoEvent};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -49,6 +50,7 @@ pub(super) fn open(
     address: String,
     options: &SocketIoOptions,
     env: Option<&AppEnvironment>,
+    client: ClientOptions,
     stop: CancellationToken,
 ) -> Result<impl Stream<Item = LiveEvent> + Send + 'static, String> {
     let namespace = substitute(&options.namespace, env);
@@ -58,7 +60,7 @@ pub(super) fn open(
         async move |mut output: mpsc::Sender<LiveEvent>| {
             let connected = tokio::select! {
                 () = stop.cancelled() => return,
-                connected = socketio::connect(&address, &namespace, auth.as_ref()) => connected,
+                connected = socketio::connect(&address, &namespace, auth.as_ref(), &client) => connected,
             };
             let mut events = match connected {
                 Ok((handle, events)) => {

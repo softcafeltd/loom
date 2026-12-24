@@ -10,7 +10,7 @@ use loom_core::domain::collection::SavedRequest;
 use loom_core::domain::response::HttpResponse;
 use loom_core::retry::{Backoff, Retry, RetryOn};
 use loom_core::run::{Runner, SendOptions};
-use loom_http::{ReqwestTransport, TlsOptions, build_client_with};
+use loom_http::{ReqwestTransport, TlsOptions, try_build_client};
 
 fn reply(status: &str, extra: &str) -> Vec<u8> {
     format!("HTTP/1.1 {status}\r\n{extra}Content-Length: 0\r\nConnection: close\r\n\r\n")
@@ -52,7 +52,7 @@ fn retry(count: u8, delay_ms: u64) -> Retry {
 }
 
 async fn send(url: &str, retry: Option<Retry>) -> HttpResponse {
-    let transport = ReqwestTransport::new(build_client_with(TlsOptions::default()).unwrap());
+    let transport = ReqwestTransport::new(try_build_client(TlsOptions::default()).unwrap());
     let options = SendOptions {
         timeout: Duration::from_secs(5),
         retry,

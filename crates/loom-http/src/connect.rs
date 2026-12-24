@@ -14,6 +14,7 @@ use tokio_rustls::TlsConnector;
 
 use crate::client::ClientOptions;
 use crate::error::ConnectError;
+use crate::proxy::{self, EnvProxies};
 use crate::tls;
 
 pub(crate) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
@@ -24,17 +25,21 @@ pub(crate) struct Address {
     pub(crate) host: String,
     pub(crate) port: u16,
     pub(crate) is_encrypted: bool,
+    pub(crate) env_proxies: EnvProxies,
 }
 
 /// The schemes of a protocol and the ports they stand for.
+#[cfg(any(feature = "mqtt", feature = "grpc"))]
 pub(crate) struct Schemes {
     pub(crate) name: &'static str,
     pub(crate) plain: &'static [&'static str],
     pub(crate) encrypted: &'static [&'static str],
     pub(crate) plain_port: u16,
     pub(crate) encrypted_port: u16,
+    pub(crate) env_proxies: EnvProxies,
 }
 
+#[cfg(any(feature = "mqtt", feature = "grpc"))]
 impl Schemes {
     /// Reads `typed`; an address without a scheme is a plain one.
     pub(crate) fn read(&self, typed: &str) -> Result<Address, ConnectError> {
@@ -82,6 +87,7 @@ impl Schemes {
                 self.plain_port
             }),
             is_encrypted,
+            env_proxies: self.env_proxies,
         })
     }
 }
@@ -102,7 +108,7 @@ const HEAD_START: Duration = Duration::from_millis(200);
 /// Connects to whichever address of the host answers first. `localhost` is
 /// often an IPv6 address nobody listens on, which Windows takes two seconds
 /// to find out.
-async fn reach(address: &Address) -> io::Result<TcpStream> {
+pub(crate) async fn reach(address: &Address) -> io::Result<Box<dyn Stream>> {
     let found = lookup_host((address.host.as_str(), address.port)).await?;
     let attempts: Vec<_> = found
         .zip(0_u32..)
@@ -116,10 +122,29 @@ async fn reach(address: &Address) -> io::Result<TcpStream> {
     if attempts.is_empty() {
         return Err(io::Error::other("the host has no address"));
     }
-    select_ok(attempts).await.map(|(stream, _)| stream)
+    let (stream, _) = select_ok(attempts).await?;
+    let _ = stream.set_nodelay(true);
+    Ok(Box::new(stream))
 }
 
-/// Connects to `address`, offering `protocols` when it is encrypted.
+/// A plain connection to `host`, through the proxy of `options` but none the
+/// environment names. For passing on the bytes of another program.
+pub async fn dial(
+    host: &str,
+    port: u16,
+    options: &ClientOptions,
+) -> Result<impl AsyncRead + AsyncWrite + Send + Unpin + 'static, ConnectError> {
+    let address = Address {
+        host: host.trim_matches(['[', ']']).to_owned(),
+        port,
+        is_encrypted: false,
+        env_proxies: EnvProxies::Ignored,
+    };
+    open(&address, options, &[]).await
+}
+
+/// Connects to `address`, through the proxy that is set, offering
+/// `protocols` when it is encrypted.
 pub(crate) async fn open(
     address: &Address,
     client: &ClientOptions,
@@ -141,34 +166,46 @@ async fn establish(
     client: &ClientOptions,
     protocols: &[&[u8]],
 ) -> Result<Box<dyn Stream>, ConnectError> {
-    let tcp = reach(address)
-        .await
-        .map_err(|reason| ConnectError::Unreachable {
-            address: address.to_string(),
-            reason,
-        })?;
-    let _ = tcp.set_nodelay(true);
-    if !address.is_encrypted {
-        return Ok(Box::new(tcp));
+    let stream = match proxy::between(address, client)? {
+        Some(proxy) => proxy::tunnel(&proxy, address, client).await?,
+        None => reach(address)
+            .await
+            .map_err(|reason| ConnectError::Unreachable {
+                address: address.to_string(),
+                reason,
+            })?,
+    };
+    if address.is_encrypted {
+        encrypt(stream, &address.host, client, protocols).await
+    } else {
+        Ok(stream)
     }
-    let name =
-        ServerName::try_from(address.host.clone()).map_err(|e| ConnectError::InvalidHost {
-            host: address.host.clone(),
-            reason: e.to_string(),
-        })?;
+}
+
+pub(crate) async fn encrypt(
+    stream: Box<dyn Stream>,
+    host: &str,
+    client: &ClientOptions,
+    protocols: &[&[u8]],
+) -> Result<Box<dyn Stream>, ConnectError> {
+    let name = ServerName::try_from(host.to_owned()).map_err(|e| ConnectError::InvalidHost {
+        host: host.to_owned(),
+        reason: e.to_string(),
+    })?;
     let mut config = tls::client_config(client)?;
     config.alpn_protocols = protocols.iter().map(|name| name.to_vec()).collect();
     let stream = TlsConnector::from(Arc::new(config))
-        .connect(name, tcp)
+        .connect(name, stream)
         .await
         .map_err(|reason| ConnectError::Handshake {
-            host: address.host.clone(),
+            host: host.to_owned(),
             reason,
         })?;
     Ok(Box::new(stream))
 }
 
 #[cfg(test)]
+#[cfg(any(feature = "mqtt", feature = "grpc"))]
 mod tests {
     use super::*;
 
@@ -178,6 +215,7 @@ mod tests {
         encrypted: &["secret"],
         plain_port: 80,
         encrypted_port: 443,
+        env_proxies: EnvProxies::Web,
     };
 
     #[test]

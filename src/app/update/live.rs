@@ -62,10 +62,12 @@ pub(super) fn connect(state: &mut AppState) -> Task<Message> {
     let session = LiveSession::connecting();
     let stop = session.stop.clone();
     let opened = match tab.effective_protocol() {
-        Protocol::SocketIo => {
-            socket_io::open(address, &tab.protocol_options.socket_io, env.as_ref(), stop)
-                .map(|events| run(tab, session.id, events))
-        }
+        Protocol::SocketIo => client
+            .and_then(|client| {
+                let options = &tab.protocol_options.socket_io;
+                socket_io::open(address, options, env.as_ref(), client, stop)
+            })
+            .map(|events| run(tab, session.id, events)),
         Protocol::Mqtt => client
             .and_then(|client| {
                 let options = &tab.protocol_options.mqtt;

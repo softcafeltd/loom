@@ -8,7 +8,7 @@ use std::time::Duration;
 use loom_core::domain::collection::SavedRequest;
 use loom_core::domain::response::HttpResponse;
 use loom_core::run::{Runner, SendOptions};
-use loom_http::{ReqwestTransport, TlsOptions, build_client_with};
+use loom_http::{ReqwestTransport, TlsOptions, try_build_client};
 
 fn keep_alive_server(requests: usize) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -46,7 +46,7 @@ async fn get(runner: &Runner<ReqwestTransport>, url: &str) -> HttpResponse {
 #[tokio::test]
 async fn a_new_connection_reports_dns_and_connect_and_a_reused_one_does_not() {
     let port = keep_alive_server(2);
-    let transport = ReqwestTransport::new(build_client_with(TlsOptions::default()).unwrap());
+    let transport = ReqwestTransport::new(try_build_client(TlsOptions::default()).unwrap());
     let runner = Runner::new(transport, SendOptions::default());
     let url = format!("http://localhost:{port}/x");
 

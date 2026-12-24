@@ -16,13 +16,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
 use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
+use hyper::header::{HeaderMap, HeaderValue, PROXY_AUTHENTICATE, PROXY_AUTHORIZATION};
 use hyper::{Method, Request, Response, StatusCode, Uri};
 use loom_core::capture::{Capture, HostFilter, PausedCall, ProxyRule, Verdict};
 use loom_core::mock::MockEngine;
+use loom_http::{ClientError, ClientOptions, try_build_forwarding_client};
 use tokio::sync::Semaphore;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
@@ -35,6 +39,9 @@ use recorder::Recording;
 pub use ca::{CertificateAuthority, fingerprint, generate_ca};
 pub use hold::HELD_FOR;
 pub use intercept::Interception;
+
+/// The user name of the login every program must give.
+pub const PROXY_USER: &str = "loom";
 
 const MAX_TUNNELS: u32 = 1_000;
 const TUNNELS_CLOSE_WITHIN: Duration = Duration::from_secs(2);
@@ -72,9 +79,12 @@ pub struct Rewrites {
 }
 
 /// A proxy whose filter and rules can change while it runs.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ProxyServer {
     client: reqwest::Client,
+    options: Arc<ClientOptions>,
+    /// The value of `Proxy-Authorization` that lets a program in.
+    login: Arc<str>,
     filter: Arc<RwLock<Arc<HostFilter>>>,
     last_id: Arc<AtomicU64>,
     tunnels: Arc<Semaphore>,
@@ -84,7 +94,7 @@ pub struct ProxyServer {
 }
 
 /// What the handler of one running proxy works with.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct Running {
     server: ProxyServer,
     port: u16,
@@ -93,19 +103,40 @@ struct Running {
 }
 
 impl ProxyServer {
-    /// Forwards through `client`, which must follow no redirects, keep no
-    /// cookies, decode no bodies, and not use this proxy itself
-    /// (`loom_http::try_build_forwarding_client`).
-    pub fn new(client: reqwest::Client, filter: HostFilter) -> Self {
-        Self {
-            client,
+    /// Passes calls on with the certificates and the proxy of `options`,
+    /// for programs that log in as [`PROXY_USER`] with `password`.
+    pub fn new(
+        options: ClientOptions,
+        filter: HostFilter,
+        password: &str,
+    ) -> Result<Self, ClientError> {
+        let login = STANDARD.encode(format!("{PROXY_USER}:{password}"));
+        Ok(Self {
+            client: try_build_forwarding_client(&options)?,
+            options: Arc::new(options),
+            login: format!("Basic {login}").into(),
             filter: Arc::new(RwLock::new(Arc::new(filter))),
             last_id: Arc::default(),
             tunnels: Arc::new(Semaphore::new(MAX_TUNNELS as usize)),
             interceptor: Arc::default(),
             rewrites: Arc::default(),
             held: Arc::default(),
-        }
+        })
+    }
+
+    /// Compares every byte, so the time taken tells nothing about how much
+    /// of a guess is right.
+    fn lets_in(&self, headers: &HeaderMap) -> bool {
+        let given = headers
+            .get(PROXY_AUTHORIZATION)
+            .map_or(&[][..], HeaderValue::as_bytes);
+        let expected = self.login.as_bytes();
+        given.len() == expected.len()
+            && given
+                .iter()
+                .zip(expected)
+                .fold(0, |differs, (a, b)| differs | (a ^ b))
+                == 0
     }
 
     /// Numbers captures after `id`, so a proxy started again adds to the
@@ -183,6 +214,17 @@ impl ProxyServer {
 
 impl Running {
     async fn answer(&self, request: Request<Incoming>) -> Response<ProxyBody> {
+        if !self.server.lets_in(request.headers()) {
+            let mut response = refusal(
+                StatusCode::PROXY_AUTHENTICATION_REQUIRED,
+                "Loom's capture proxy needs its login. Copy the proxy settings from the Capture view.",
+            );
+            response.headers_mut().insert(
+                PROXY_AUTHENTICATE,
+                HeaderValue::from_static("Basic realm=\"Loom capture\""),
+            );
+            return response;
+        }
         if request.method() == Method::CONNECT {
             return self.tunnel(request).await;
         }
@@ -237,7 +279,7 @@ fn refusal(status: StatusCode, reason: &str) -> Response<ProxyBody> {
     *response.status_mut() = status;
     response.headers_mut().insert(
         hyper::header::CONTENT_TYPE,
-        hyper::header::HeaderValue::from_static("text/plain; charset=utf-8"),
+        HeaderValue::from_static("text/plain; charset=utf-8"),
     );
     response
 }

@@ -87,10 +87,10 @@ impl MockEngine {
         let (mut response, matched) = self
             .refusal(call)
             .map_or_else(|| self.respond(call), |refusal| (refusal, None));
+        response
+            .headers
+            .retain(|(name, _)| !name.to_ascii_lowercase().starts_with("access-control-"));
         if self.options.cors {
-            response
-                .headers
-                .retain(|(name, _)| !name.to_ascii_lowercase().starts_with("access-control-"));
             response.headers.extend([
                 pair("access-control-allow-origin", "*"),
                 pair("access-control-expose-headers", "*"),
@@ -444,22 +444,35 @@ mod tests {
 
     #[test]
     fn carrier_headers_are_dropped_and_a_missing_type_is_worked_out() {
-        let engine = engine(
-            vec![example(
-                "a",
-                200,
-                &[
-                    ("Content-Encoding", "gzip"),
-                    ("Content-Length", "9"),
-                    ("X-Kept", "1"),
-                    ("Access-Control-Allow-Origin", "https://only.test"),
-                ],
-                r#"{"a":1}"#,
-            )],
-            MockOptions::default(),
+        let saved = example(
+            "a",
+            200,
+            &[
+                ("Content-Encoding", "gzip"),
+                ("Content-Length", "9"),
+                ("X-Kept", "1"),
+                ("Access-Control-Allow-Origin", "https://only.test"),
+            ],
+            r#"{"a":1}"#,
+        );
+        let headers = |cors| {
+            let options = MockOptions {
+                cors,
+                ..MockOptions::default()
+            };
+            let engine = engine(vec![saved.clone()], options);
+            engine.answer(&call(&[]), 0).response.headers
+        };
+        assert_eq!(
+            headers(false),
+            [
+                pair("X-Kept", "1"),
+                pair("content-type", "application/json"),
+            ],
+            "a saved answer lets no web page in either"
         );
         assert_eq!(
-            engine.answer(&call(&[]), 0).response.headers,
+            headers(true),
             [
                 pair("X-Kept", "1"),
                 pair("content-type", "application/json"),
@@ -594,21 +607,18 @@ mod tests {
             ],
             ..Incoming::default()
         };
-        let on = engine(Vec::new(), MockOptions::default()).answer(&preflight, 0);
+        let with_cors = MockOptions {
+            cors: true,
+            ..MockOptions::default()
+        };
+        let on = engine(Vec::new(), with_cors).answer(&preflight, 0);
         assert_eq!(on.response.status, 204);
         assert!(
             on.response
                 .headers
                 .contains(&pair("access-control-allow-headers", "x-token"))
         );
-        let off = engine(
-            Vec::new(),
-            MockOptions {
-                cors: false,
-                ..MockOptions::default()
-            },
-        )
-        .answer(&preflight, 0);
+        let off = engine(Vec::new(), MockOptions::default()).answer(&preflight, 0);
         assert_eq!(off.response.status, 404);
     }
 }

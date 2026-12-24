@@ -11,7 +11,7 @@ use loom_core::capture::{
 use loom_core::domain::response::SentHeader;
 use loom_core::secrets::is_credential_header;
 use loom_core::text::{human_size, pretty_json};
-use loom_serve::{CertificateAuthority, Interception, ProxyServer};
+use loom_serve::{CertificateAuthority, Interception, PROXY_USER, ProxyServer};
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
@@ -54,6 +54,10 @@ pub(crate) struct CaptureSettings {
     pub never: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub decrypt: String,
+    /// Shows servers the client certificate of the network settings, on
+    /// behalf of the programs that use the proxy.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lends_client_cert: bool,
 }
 
 impl Default for CaptureSettings {
@@ -63,6 +67,7 @@ impl Default for CaptureSettings {
             only: String::new(),
             never: String::new(),
             decrypt: String::new(),
+            lends_client_cert: false,
         }
     }
 }
@@ -111,7 +116,6 @@ impl CaptureSettings {
 }
 
 /// A proxy that was started and has not reported its end.
-#[derive(Debug)]
 pub(crate) struct RunningProxy {
     pub generation: u64,
     pub server: ProxyServer,
@@ -242,10 +246,9 @@ impl Shell {
         }
     }
 
-    /// The lines that point programs started from this shell at the proxy.
-    /// curl reads `http_proxy` in lower case only.
-    pub(crate) fn proxy_lines(self, port: u16) -> String {
-        let url = format!("http://127.0.0.1:{port}");
+    /// The lines that point programs started from this shell at the proxy
+    /// at `url`. curl reads `http_proxy` in lower case only.
+    pub(crate) fn proxy_lines(self, url: &str) -> String {
         let set = |name: &str| match self {
             Self::Posix => format!("export {name}={url}\n"),
             Self::Powershell => format!("$env:{name} = \"{url}\"\n"),
@@ -276,7 +279,7 @@ pub(crate) struct ExampleTarget {
     pub label: String,
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct CapturePanel {
     pub ca: Option<CaInfo>,
     /// How the last action on the certificate went.
@@ -313,6 +316,8 @@ pub(crate) struct CapturePanel {
     /// The list was scrolled away from its end, so new rows don't move it.
     pub is_scrolled_back: bool,
     pub last_id: u64,
+    /// What programs log in to the proxy with; new at every start of Loom.
+    pub password: String,
     generation: u64,
 }
 
@@ -321,6 +326,7 @@ impl CapturePanel {
         Self {
             ca,
             rules,
+            password: uuid::Uuid::new_v4().simple().to_string(),
             ..Self::default()
         }
     }
@@ -396,6 +402,12 @@ impl CapturePanel {
 
     pub(crate) fn port(&self) -> Option<u16> {
         self.running.as_ref().and_then(|running| running.port)
+    }
+
+    /// The running proxy's address with the login in it.
+    pub(crate) fn address(&self) -> Option<String> {
+        self.port()
+            .map(|port| format!("http://{PROXY_USER}:{}@127.0.0.1:{port}", self.password))
     }
 }
 
@@ -530,15 +542,21 @@ mod tests {
     #[test]
     fn proxy_settings_are_written_for_each_shell() {
         assert_eq!(
-            Shell::Posix.proxy_lines(8899).lines().next(),
+            Shell::Posix
+                .proxy_lines("http://127.0.0.1:8899")
+                .lines()
+                .next(),
             Some("export http_proxy=http://127.0.0.1:8899")
         );
         assert_eq!(
-            Shell::Powershell.proxy_lines(1).lines().last(),
+            Shell::Powershell
+                .proxy_lines("http://127.0.0.1:1")
+                .lines()
+                .last(),
             Some("$env:HTTPS_PROXY = \"http://127.0.0.1:1\"")
         );
         assert_eq!(
-            Shell::Cmd.proxy_lines(1),
+            Shell::Cmd.proxy_lines("http://127.0.0.1:1"),
             "set HTTP_PROXY=http://127.0.0.1:1\nset HTTPS_PROXY=http://127.0.0.1:1\n"
         );
     }

@@ -5,6 +5,7 @@ use crate::app::AppState;
 use crate::message::{CaptureMsg, Message};
 use crate::state::capture::CaptureField;
 use crate::ui::components::field;
+use crate::ui::settings::switch;
 use crate::ui::theme::{
     LINE_SM, SPACE_LG, SPACE_MD, SPACE_XS, TEXT_CAPTION, TEXT_SM, Tokens, line,
 };
@@ -14,6 +15,19 @@ const FIELD_WIDTH: f32 = 420.0;
 
 pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let settings = &state.capture.settings;
+    let lends = row![
+        text("Show servers the client certificate from Settings > Network for these programs. Takes effect at the next start.")
+            .size(TEXT_SM)
+            .color(t.text_muted)
+            .width(LABEL_WIDTH + FIELD_WIDTH),
+        switch(
+            t,
+            settings.lends_client_cert,
+            Message::Capture(CaptureMsg::ClientCertToggled)
+        ),
+    ]
+    .spacing(SPACE_MD)
+    .align_y(Alignment::Center);
     container(
         column![
             host_list(t, "Record only", "Every host", &settings.only, CaptureField::Only),
@@ -24,6 +38,7 @@ pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, M
                 .line_height(line(LINE_SM))
                 .color(t.text_muted),
         ]
+        .push((!state.network.client_cert_pem.is_empty()).then_some(lends))
         .spacing(SPACE_MD),
     )
     .padding([SPACE_MD, SPACE_LG])

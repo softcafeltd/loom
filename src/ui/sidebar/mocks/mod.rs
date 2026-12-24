@@ -187,7 +187,7 @@ fn settings<'a>(
 ) -> Element<'a, Message> {
     let is_running = state.mock_panel.is_running(id);
     let has_url = state.mock_panel.port_of(id, mock).is_some();
-    let is_cors = mock.is_none_or(|mock| mock.options.cors);
+    let is_cors = mock.is_some_and(|mock| mock.options.cors);
     let from_spec = mock.is_none_or(|mock| mock.options.use_spec);
     let is_validated = mock.is_some_and(|mock| mock.options.validate);
     let spec = state.spec_of(id).is_some();

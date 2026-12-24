@@ -72,6 +72,7 @@ impl Running {
 #[cfg(test)]
 mod tests {
     use loom_core::capture::HostFilter;
+    use loom_http::ClientOptions;
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
     use tokio::time::Instant;
     use tokio_util::sync::CancellationToken;
@@ -82,7 +83,7 @@ mod tests {
     fn running() -> (Running, UnboundedReceiver<ProxyEvent>) {
         let (events, received) = unbounded_channel();
         let running = Running {
-            server: ProxyServer::new(reqwest::Client::new(), HostFilter::default()),
+            server: ProxyServer::new(ClientOptions::default(), HostFilter::default(), "").unwrap(),
             port: 0,
             events,
             cancel: CancellationToken::new(),

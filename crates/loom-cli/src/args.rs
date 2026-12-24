@@ -83,7 +83,8 @@ with the settings of its mock there. Options:
   --port <N>         Listen on this port [default: the saved one, else any free one]
   --base-path <PATH> Put this before every request's path, like /v1
   --latency <MS>     Wait this long before each answer, or a range like 50-200
-  --no-cors          Don't let web pages of other origins read the answers
+  --cors             Let web pages of other origins read the answers
+  --no-cors          Don't, even when the mock saved in the app does
   --spec <FILE>      Answer calls no example is for from this OpenAPI or Swagger file
   --no-contract      Don't answer from the collection's saved API spec
   --validate         Refuse calls the API spec does not allow, with status 400
@@ -157,7 +158,8 @@ pub(crate) struct MockArgs {
     pub(crate) port: Option<u16>,
     pub(crate) base_path: Option<String>,
     pub(crate) latency: Option<Latency>,
-    pub(crate) cors: bool,
+    /// `None` keeps the saved setting.
+    pub(crate) cors: Option<bool>,
     pub(crate) validate: bool,
 }
 
@@ -381,7 +383,7 @@ fn parse_flow(mut args: impl Iterator<Item = String>) -> Result<FlowArgs, String
 fn parse_mock(mut args: impl Iterator<Item = String>) -> Result<MockArgs, String> {
     let mut rest = Vec::new();
     let (mut port, mut base_path, mut latency) = (None, None, None);
-    let (mut cors, mut validate) = (true, false);
+    let (mut cors, mut validate) = (None, false);
     while let Some(arg) = args.next() {
         let (flag, inline) = match arg.split_once('=') {
             Some((flag, value)) if flag.starts_with("--") => {
@@ -405,7 +407,8 @@ fn parse_mock(mut args: impl Iterator<Item = String>) -> Result<MockArgs, String
             }
             "--base-path" => base_path = Some(value()?),
             "--latency" => latency = Some(parse_latency(&value()?)?),
-            "--no-cors" => cors = false,
+            "--cors" => cors = Some(true),
+            "--no-cors" => cors = Some(false),
             "--validate" => validate = true,
             "--data-dir" | "--spec" => rest.extend([flag.clone(), value()?]),
             "--no-vault" | "--no-contract" => rest.push(arg),
@@ -656,7 +659,9 @@ mod tests {
                 max_ms: 200
             })
         );
-        assert!(!args.cors);
+        assert_eq!(args.cors, Some(false));
+        assert_eq!(mock(&["a", "--cors"]).unwrap().cors, Some(true));
+        assert_eq!(mock(&["a"]).unwrap().cors, None);
         assert_eq!(args.run.data_dir, Some(PathBuf::from("/tmp/rm")));
         for (args, problem) in [
             (&["a", "--port", "70000"][..], "--port takes"),

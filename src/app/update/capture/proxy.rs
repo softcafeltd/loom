@@ -37,16 +37,16 @@ fn run(state: &mut AppState) -> Task<Message> {
         .capture
         .settings
         .port_number()
-        .and_then(|port| Ok((port, forwarding_client(state, port)?)));
+        .and_then(|port| Ok((port, server(state, port)?)));
     let panel = &mut state.capture;
-    let (port, client) = match started {
+    let (port, server) = match started {
         Ok(started) => started,
         Err(problem) => {
             panel.problem = Some(problem);
             return Task::none();
         }
     };
-    let server = ProxyServer::new(client, panel.settings.filter()).continuing_after(panel.last_id);
+    let server = server.continuing_after(panel.last_id);
     let cancel = CancellationToken::new();
     let generation = panel.next_generation();
     panel.running = Some(RunningProxy {
@@ -78,9 +78,14 @@ fn run(state: &mut AppState) -> Task<Message> {
     Task::run(stream, Message::Capture)
 }
 
-/// The client captured calls go out with: the app's own network settings.
-fn forwarding_client(state: &AppState, port: u16) -> Result<reqwest::Client, String> {
-    let options = state.network.client_options(state.tls_options)?;
+/// Sends captured calls out with the app's own network settings, but not in
+/// the user's name unless they said so.
+fn server(state: &AppState, port: u16) -> Result<ProxyServer, String> {
+    let mut options = state.network.client_options(state.tls_options)?;
+    let panel = &state.capture;
+    if !panel.settings.lends_client_cert {
+        options.client_cert = None;
+    }
     if let Some(proxy) = &options.proxy
         && leads_to(&proxy.url, port)
     {
@@ -89,7 +94,7 @@ fn forwarding_client(state: &AppState, port: u16) -> Result<reqwest::Client, Str
             proxy.url
         ));
     }
-    loom_http::try_build_forwarding_client(&options).map_err(|e| e.to_string())
+    ProxyServer::new(options, panel.settings.filter(), &panel.password).map_err(|e| e.to_string())
 }
 
 fn leads_to(proxy_url: &str, port: u16) -> bool {

@@ -136,7 +136,7 @@ fn empty<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let (title, detail) = if state.capture.port().is_some() {
         (
             "Waiting for traffic",
-            "Copy the proxy settings into a terminal and start the program from there, or set the address above as the program's HTTP proxy.",
+            "Copy the proxy settings into a terminal and start the program from there, or set the address above as the program's HTTP proxy. A program that asks for a login gets the user name loom and the password from the same menu.",
         )
     } else {
         (

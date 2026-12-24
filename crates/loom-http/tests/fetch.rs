@@ -7,7 +7,7 @@ use loom_core::domain::environment::AppEnvironment;
 use loom_core::leaks::HostRule;
 use loom_core::run::SendOptions;
 use loom_core::script::{FetchRequest, ScriptFetch};
-use loom_http::{ReqwestTransport, TlsOptions, TransportFetch, build_client_with};
+use loom_http::{ReqwestTransport, TlsOptions, TransportFetch, try_build_client};
 
 fn serve_once(response: &'static str) -> (String, thread::JoinHandle<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -40,7 +40,7 @@ fn serve_once(response: &'static str) -> (String, thread::JoinHandle<String>) {
 }
 
 fn fetcher() -> TransportFetch {
-    let client = build_client_with(TlsOptions::default()).unwrap();
+    let client = try_build_client(TlsOptions::default()).unwrap();
     TransportFetch::new(ReqwestTransport::new(client), SendOptions::default())
 }
 

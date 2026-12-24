@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use loom_core::domain::collection::SavedRequest;
 use loom_core::run::{HttpTransport, Response, SendOptions, TransportError};
-use loom_http::{EventSink, ReqwestTransport, StreamUpdate, TlsOptions, build_client_with};
+use loom_http::{EventSink, ReqwestTransport, StreamUpdate, TlsOptions, try_build_client};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
@@ -47,7 +47,7 @@ fn open(url: String, limit: Duration) -> Streaming {
         updates: sender,
         stop: stop.clone(),
     };
-    let client = build_client_with(TlsOptions::default()).unwrap();
+    let client = try_build_client(TlsOptions::default()).unwrap();
     let transport = ReqwestTransport::new(client).with_events(sink);
     let response = tokio::spawn(async move {
         let mut request = SavedRequest::new_in("c".into(), "r".into());

@@ -1,12 +1,14 @@
 use std::error::Error;
+use std::net::IpAddr;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Instant;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Body;
-use hyper::header::{HeaderName, HeaderValue};
+use hyper::header::{HOST, HeaderName, HeaderValue};
 use hyper::http::request::Parts;
+use hyper::http::uri::Authority;
 use hyper::{Request, Response, StatusCode};
 use loom_core::mock::{Incoming, MockEngine, MockResponse};
 use loom_core::url::parse_query;
@@ -17,6 +19,11 @@ use crate::listener::{Listener, bind_failure};
 
 /// The largest request body read; a longer one is answered with 413.
 pub const MAX_BODY: usize = 10 * 1024 * 1024;
+
+/// What containers call the computer they run on.
+const DOCKER_HOST: &str = "host.docker.internal";
+const FOREIGN_NAME: &str =
+    "Loom's mock server answers only calls to localhost, 127.0.0.1 or host.docker.internal.\n";
 
 /// What a running server reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,11 +90,37 @@ impl MockServer {
     }
 }
 
+/// Whether the call names this computer. A web page can point a host name
+/// of its own at 127.0.0.1 and would then be allowed to read the answers;
+/// its calls still carry that name.
+fn is_for_this_computer<B>(request: &Request<B>) -> bool {
+    let named = match request.headers().get(HOST) {
+        Some(host) => host.to_str().ok().map(str::to_owned),
+        None => request.uri().authority().map(ToString::to_string),
+    };
+    let Some(named) = named else {
+        return request.headers().get(HOST).is_none();
+    };
+    let Ok(named) = named.parse::<Authority>() else {
+        return false;
+    };
+    let host = named.host().trim_matches(['[', ']']).to_ascii_lowercase();
+    host == "localhost"
+        || host.ends_with(".localhost")
+        || host == DOCKER_HOST
+        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
 async fn answer(
     engine: &MockEngine,
     request: Request<hyper::body::Incoming>,
     hits: &mpsc::Sender<ServeEvent>,
 ) -> Response<Full<Bytes>> {
+    if !is_for_this_computer(&request) {
+        let mut response = Response::new(Full::from(FOREIGN_NAME));
+        *response.status_mut() = StatusCode::FORBIDDEN;
+        return response;
+    }
     let started = Instant::now();
     let (head, body) = request.into_parts();
     let method = head.method.as_str().to_owned();

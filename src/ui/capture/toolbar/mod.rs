@@ -128,6 +128,10 @@ fn proxy_settings<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Me
             .map(|shell| {
                 Item::new(shell.label(), send(CaptureMsg::ProxySettingsCopied(shell))).into()
             })
+            .chain([
+                Item::new("Address with login", send(CaptureMsg::AddressCopied)).into(),
+                Item::new("Password only", send(CaptureMsg::PasswordCopied)).into(),
+            ])
             .collect();
         menu::panel(t, entries, SHELL_MENU_WIDTH)
     });

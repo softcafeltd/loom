@@ -14,7 +14,7 @@ const USER_AGENT: &str = concat!("loom/", env!("CARGO_PKG_VERSION"));
 
 /// Hosts never sent through a proxy, whatever the environment says: a
 /// proxy can't reach the user's own machine, and browsers bypass it too.
-const LOOPBACK: &str = "localhost,127.0.0.0/8,::1";
+pub(crate) const LOOPBACK: &str = "localhost,127.0.0.0/8,::1";
 
 /// Connection-level TLS behaviour, for endpoints a browser or curl reaches but
 /// a default rustls client does not.
@@ -106,12 +106,19 @@ pub enum ClientError {
     )]
     UnusableIdentity { cert: ClientCert, reason: Reason },
     #[error("The proxy URL {url:?} is not valid: {reason}")]
-    InvalidProxy { url: String, reason: reqwest::Error },
+    InvalidProxy { url: String, reason: Reason },
     #[error("{0}")]
     Rejected(Reason),
 }
 
 impl ClientError {
+    pub(crate) fn unusable_proxy(url: &str) -> Self {
+        Self::InvalidProxy {
+            url: url.to_owned(),
+            reason: "it isn't the address of a proxy".into(),
+        }
+    }
+
     pub(crate) fn invalid_authority(path: &Path, reason: impl Into<Reason>) -> Self {
         Self::InvalidAuthority {
             path: path.to_owned(),
@@ -241,18 +248,24 @@ pub(crate) fn read_pem(path: &Path, what: &'static str) -> Result<Vec<u8>, Clien
 /// The proxy `options` describe, never used for loopback hosts or the
 /// listed bypass hosts.
 fn explicit_proxy(options: &ProxyOptions) -> Result<Proxy, ClientError> {
+    let proxy = check_proxy(options)?;
+    Ok(proxy.no_proxy(NoProxy::from_string(&bypassed(&options.bypass))))
+}
+
+pub(crate) fn check_proxy(options: &ProxyOptions) -> Result<Proxy, ClientError> {
     let url = options.url.trim();
-    let proxy = Proxy::all(url).map_err(|reason| ClientError::InvalidProxy {
+    Proxy::all(url).map_err(|reason| ClientError::InvalidProxy {
         url: url.to_owned(),
-        reason,
-    })?;
-    let listed = options.bypass.trim();
-    let bypass = if listed.is_empty() {
-        LOOPBACK.to_owned()
-    } else {
-        format!("{LOOPBACK},{listed}")
-    };
-    Ok(proxy.no_proxy(NoProxy::from_string(&bypass)))
+        reason: reason.into(),
+    })
+}
+
+/// The hosts that go around a proxy: the `listed` ones and this computer.
+pub(crate) fn bypassed(listed: &str) -> String {
+    match listed.trim() {
+        "" => LOOPBACK.to_owned(),
+        listed => format!("{LOOPBACK},{listed}"),
+    }
 }
 
 /// The proxies `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` (or their
@@ -261,7 +274,7 @@ fn explicit_proxy(options: &ProxyOptions) -> Result<Proxy, ClientError> {
 /// a URL wins, so a scheme's own proxy goes before `ALL_PROXY`.
 fn env_proxies() -> Vec<Proxy> {
     let bypass = match first_env(&["NO_PROXY", "no_proxy"]) {
-        Some(listed) => format!("{LOOPBACK},{listed}"),
+        Some(listed) => bypassed(&listed),
         None => LOOPBACK.to_owned(),
     };
     let proxies = [
@@ -276,18 +289,8 @@ fn env_proxies() -> Vec<Proxy> {
         .collect()
 }
 
-fn first_env(names: &[&str]) -> Option<String> {
+pub(crate) fn first_env(names: &[&str]) -> Option<String> {
     names.iter().find_map(|name| std::env::var(name).ok())
-}
-
-/// [`try_build_client`], falling back to default TLS settings (and logging
-/// why) when `options` are rejected. Fails only when even those can't be
-/// set up, as with a broken system certificate store.
-pub fn build_client_with(options: TlsOptions) -> Result<Client, ClientError> {
-    try_build_client(options).or_else(|err| {
-        eprintln!("HTTP client: {err}; falling back to default TLS settings");
-        try_build_client(TlsOptions::default())
-    })
 }
 
 #[cfg(test)]

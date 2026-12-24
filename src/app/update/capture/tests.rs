@@ -5,6 +5,8 @@ use std::net::{TcpListener, TcpStream};
 use std::thread;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use loom_core::capture::{CaptureKind, MAX_CAPTURES};
 use loom_core::domain::collection::{Collection, SavedRequest};
 use loom_serve::ProxyEvent;
@@ -74,7 +76,7 @@ fn server_answering_once() -> u16 {
     port
 }
 
-fn get_through(proxy: u16, url: &str) -> String {
+fn get_through(proxy: u16, password: &str, url: &str) -> String {
     let mut stream = (0..200)
         .find_map(|_| {
             TcpStream::connect(("127.0.0.1", proxy))
@@ -85,7 +87,10 @@ fn get_through(proxy: u16, url: &str) -> String {
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
-    let head = format!("GET {url} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+    let login = STANDARD.encode(format!("loom:{password}"));
+    let head = format!(
+        "GET {url} HTTP/1.1\r\nHost: x\r\nProxy-Authorization: Basic {login}\r\nConnection: close\r\n\r\n"
+    );
     stream.write_all(head.as_bytes()).unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).unwrap();
@@ -104,10 +109,11 @@ fn a_call_through_the_started_proxy_is_listed_and_opens_in_a_tab() {
     );
     let task = crate::app::update::update(&mut state, Message::Capture(CaptureMsg::Started));
     let cancel = state.capture.running.as_ref().unwrap().cancel.clone();
+    let password = state.capture.password.clone();
     let url = format!("http://127.0.0.1:{}/hi?x=1", server_answering_once());
     let called = url.clone();
     let caller = thread::spawn(move || {
-        let answer = get_through(port, &called);
+        let answer = get_through(port, &password, &called);
         cancel.cancel();
         answer
     });
@@ -438,4 +444,36 @@ fn bench_five_thousand_captures() {
         state.capture.scroll_offset = f32::from(screen) * 20_000.0;
         frames.frame("captures scrolled", &state);
     }
+}
+
+#[test]
+fn the_copied_settings_hold_a_login_that_changes_with_every_start() {
+    let (first, _dir) = app();
+    let (second, _other) = app();
+    assert_eq!(first.capture.password.len(), 32);
+    assert_ne!(first.capture.password, second.capture.password);
+    assert_eq!(first.capture.address(), None, "nothing runs yet");
+}
+
+#[test]
+fn the_client_certificate_is_lent_only_when_asked() {
+    let (mut state, _dir) = app();
+    state.network.client_cert_pem = "/missing/client.pem".into();
+    state.network.client_key_pem = "/missing/client.key".into();
+    send(
+        &mut state,
+        CaptureMsg::FieldEdited(CaptureField::Port, String::new()),
+    );
+    send(&mut state, CaptureMsg::Started);
+    assert!(state.capture.problem.is_none(), "it isn't even read");
+    state.capture.running = None;
+
+    send(&mut state, CaptureMsg::HostsToggled);
+    send(&mut state, CaptureMsg::Toggled);
+    std::hint::black_box(crate::ui::layout::view(&state));
+    TestWindow::new().save(&state, "capture-hosts");
+    send(&mut state, CaptureMsg::ClientCertToggled);
+    send(&mut state, CaptureMsg::Started);
+    let problem = state.capture.problem.clone().unwrap_or_default();
+    assert!(problem.contains("client.pem"), "{problem}");
 }

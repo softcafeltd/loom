@@ -4,6 +4,8 @@ Loom's capture proxy passes HTTPS connections through without reading them. To s
 
 HTTPS capture needs encrypted storage (**Settings > Security**), because the certificate's private key must never be on disk unencrypted. It is not available on a computer without an OS keyring.
 
+Only programs that know the proxy's login can use it. **Copy proxy settings** in the Capture view gives them the address with the login, or the user name and password for a program that asks. The password is new each time Loom starts.
+
 ## 1. Export the certificate
 
 Open **Settings > Security > HTTPS capture certificate** and choose **Export certificate…**. The first export creates the certificate. The page shows its name and SHA-256 fingerprint, so you can recognise it later.
@@ -14,7 +16,7 @@ Open **Settings > Security > HTTPS capture certificate** and choose **Export cer
 
 | Program | Setting |
 |---|---|
-| curl | `curl --cacert loom-ca.pem -x http://127.0.0.1:PORT https://…` |
+| curl | `curl --cacert loom-ca.pem -x http://loom:PASSWORD@127.0.0.1:PORT https://…` |
 | Node.js | `NODE_EXTRA_CA_CERTS=loom-ca.pem` |
 | Python requests | `REQUESTS_CA_BUNDLE=loom-ca.pem` |
 | Python (ssl), OpenSSL tools | `SSL_CERT_FILE=loom-ca.pem` |

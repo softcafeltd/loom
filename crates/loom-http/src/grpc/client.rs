@@ -32,6 +32,7 @@ use crate::client::ClientOptions;
 use crate::connect::{self, Address, Schemes};
 use crate::error::{GrpcError, SendError};
 use crate::events::EventSink;
+use crate::proxy::EnvProxies;
 use crate::request::header_rows;
 use crate::transport::{SENT_BODY_PREVIEW, is_credential, micros};
 
@@ -41,6 +42,7 @@ const SCHEMES: Schemes = Schemes {
     encrypted: &["https", "grpcs"],
     plain_port: 80,
     encrypted_port: 443,
+    env_proxies: EnvProxies::Web,
 };
 
 /// Calls gRPC methods. Clones share their connections and the descriptions

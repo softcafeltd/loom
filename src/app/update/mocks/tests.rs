@@ -164,7 +164,7 @@ fn settings_are_stored_as_they_become_valid() {
         (mock.options.latency.min_ms, mock.options.latency.max_ms),
         (20, 20)
     );
-    assert!(mock.auto_start && !mock.options.cors);
+    assert!(mock.auto_start && mock.options.cors);
 }
 
 #[test]

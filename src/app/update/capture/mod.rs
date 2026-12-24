@@ -94,6 +94,24 @@ pub(super) fn handle(state: &mut AppState, msg: CaptureMsg) -> Task<Message> {
         }
         CaptureMsg::MenuClosed => panel.menu = None,
         CaptureMsg::ProxySettingsCopied(shell) => return copy_proxy_settings(state, shell),
+        CaptureMsg::AddressCopied => {
+            if let Some(address) = panel.address() {
+                state.status_message = Some("Copied the proxy address with its login".to_owned());
+                return iced::clipboard::write(address);
+            }
+        }
+        CaptureMsg::PasswordCopied => {
+            let password = panel.password.clone();
+            state.status_message = Some(format!(
+                "Copied the password. The user name is {}.",
+                loom_serve::PROXY_USER
+            ));
+            return iced::clipboard::write(password);
+        }
+        CaptureMsg::ClientCertToggled => {
+            let lends = &mut panel.settings.lends_client_cert;
+            *lends = !*lends;
+        }
         CaptureMsg::ExportAsked => ask_export(state),
         CaptureMsg::Cleared => panel.clear(),
         CaptureMsg::Rules(msg) => return rules::handle(state, msg),
@@ -129,12 +147,12 @@ fn copy_body(state: &mut AppState) -> Task<Message> {
 }
 
 fn copy_proxy_settings(state: &mut AppState, shell: Shell) -> Task<Message> {
-    if let Some(port) = state.capture.port() {
+    if let Some(address) = state.capture.address() {
         state.status_message = Some(format!(
             "Copied. Paste it into {} and start the program from there.",
             shell.label()
         ));
-        return iced::clipboard::write(shell.proxy_lines(port));
+        return iced::clipboard::write(shell.proxy_lines(&address));
     }
     Task::none()
 }

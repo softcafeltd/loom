@@ -30,6 +30,10 @@ Notable changes to Loom. The format follows [Keep a Changelog](https://keepachan
 - Branches with symbolic links, submodules or names that clash are not checked out.
 - "Open in browser" shows a response without its scripts and remote content, and deletes the file afterwards.
 - Files over 100 MB are refused in repositories and by `loom-cli`.
+- WebSocket and Socket.IO use the certificate authority, client certificate and TLS version from Settings. WebSocket, Socket.IO, gRPC, MQTT and captured HTTPS connections use the proxy.
+- TLS settings that cannot be used stop a request instead of being replaced by the defaults.
+- The capture proxy needs a login, and shows the client certificate only when asked to.
+- New mocks no longer let web pages of other origins read their answers, and no mock answers calls that name another host. `loom-cli mock` has `--cors` to allow web pages.
 
 ### Fixed
 

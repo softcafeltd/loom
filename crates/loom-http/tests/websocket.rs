@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
+use loom_http::ClientOptions;
 use loom_http::websocket::{WsEvent, connect};
 use tokio::net::TcpListener;
 use tokio::time::timeout;
@@ -31,7 +32,7 @@ async fn binary_frames_arrive_with_their_bytes() {
         socket
     });
 
-    let (_handle, mut events) = connect(url).await.unwrap();
+    let (_handle, mut events) = connect(&url, &ClientOptions::default()).await.unwrap();
 
     let mut received = Vec::new();
     while received.len() < 3 {
@@ -54,7 +55,7 @@ async fn dropping_the_handle_sends_a_close_frame_and_ends_the_connection() {
         (first, after)
     });
 
-    let (handle, events) = connect(url).await.unwrap();
+    let (handle, events) = connect(&url, &ClientOptions::default()).await.unwrap();
     drop((handle, events));
 
     let (first, after) = server.await.unwrap();

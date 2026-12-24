@@ -157,7 +157,12 @@ fn emitting_sends_the_arguments_and_logs_them() {
     let (address, server) = serve(&runtime, &[r#"40{"sid":"s"}"#], 2);
     let (mut state, _dir) = scratch("sio-emit");
     let (handle, _events) = runtime
-        .block_on(socketio::connect(&address, "/", None))
+        .block_on(socketio::connect(
+            &address,
+            "/",
+            None,
+            &loom_http::ClientOptions::default(),
+        ))
         .unwrap();
     let session = LiveSession::connecting();
     let id = session.id;

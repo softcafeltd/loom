@@ -148,8 +148,12 @@ async fn a_miss_is_a_404_naming_the_nearest_routes() {
 }
 
 #[tokio::test]
-async fn a_browser_preflight_is_answered() {
-    let mock = start(MockOptions::default()).await;
+async fn a_browser_preflight_is_answered_when_web_pages_may_call() {
+    let mock = start(MockOptions {
+        cors: true,
+        ..MockOptions::default()
+    })
+    .await;
     let headers = "Origin: http://localhost:3000\r\nAccess-Control-Request-Method: PUT\r\n";
     let answer = send(mock.port, "OPTIONS", "/users/1", headers).await;
     assert!(answer.starts_with("HTTP/1.1 204 "));
@@ -281,5 +285,36 @@ async fn the_petstore_specs_are_served_with_bodies_that_match_them() {
                 "{name} {method} {path}: {results:?}\n{answer}"
             );
         }
+    }
+}
+
+#[tokio::test]
+async fn a_host_name_pointed_at_this_computer_gets_no_answer() {
+    let mut mock = start(MockOptions::default()).await;
+    let get = |host: &str| {
+        format!("GET /users/1 HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").into_bytes()
+    };
+    for host in [
+        "evil.test",
+        "evil.test:4010",
+        "localhost.evil.test",
+        "192.168.0.7",
+        "a b",
+    ] {
+        let answer = send_raw(mock.port, &get(host)).await;
+        assert!(!answer.starts_with("HTTP/1.1 200 "), "{host}: {answer}");
+        assert!(!answer.contains(r#"{"id":1}"#), "{host}: {answer}");
+    }
+    assert!(mock.events.try_recv().is_err(), "nothing was matched");
+    for host in [
+        "localhost",
+        "LOCALHOST:1",
+        "api.localhost",
+        "127.0.0.1:4010",
+        "[::1]:4010",
+        "host.docker.internal:4010",
+    ] {
+        let answer = send_raw(mock.port, &get(host)).await;
+        assert!(answer.starts_with("HTTP/1.1 200 "), "{host}: {answer}");
     }
 }

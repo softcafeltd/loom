@@ -14,8 +14,9 @@ This is a review of the source code by the maintainers. No outside party has aud
 | Links | The About page opens the SoftCafe website or an email in the default program, only on a click. |
 | Git | Clone, fetch, pull and push run the system's `git`, only when the user presses the button. Hooks, `core.fsmonitor`, submodules and `ext::` addresses are always off. |
 | Redirects | At most 10. When a redirect leaves the original site, headers the user supplied are dropped, `Authorization` included. |
-| TLS | Certificates are checked. A setting can turn this off, and the status bar shows it while it is off. |
-| Local servers | Mock servers and the capture proxy listen on `127.0.0.1` only. |
+| TLS | Certificates are checked. A setting can turn this off, and the status bar shows it while it is off. The certificate authority, client certificate and TLS version from Settings apply to HTTP, WebSocket, Socket.IO, gRPC and MQTT. A setting that cannot be used is an error, never skipped. |
+| Company proxy | Every protocol goes through the proxy set in Settings, and so do connections of the capture proxy. Only this computer and the listed hosts are reached directly. Without that setting, the proxies named by the environment apply, except to the capture proxy; MQTT follows only `ALL_PROXY`. |
+| Local servers | Mock servers and the capture proxy listen on `127.0.0.1` only. Mocks answer only calls addressed to this computer by name, and other web pages can read the answers only when that is turned on. The capture proxy needs a login with a password that is new at every start. |
 
 `tests/offline_guard.rs` fails when the code names an unapproved outside host, or when the dependencies include a git source, an updater or a telemetry library. `cargo deny check` covers advisories, licences and sources.
 
@@ -76,5 +77,6 @@ The capture proxy can decrypt HTTPS for hosts the user chooses. That needs a cer
 - Nothing is decrypted by default. Other connections pass through unread.
 - Certificates of real servers are still checked, unless the user turned checking off.
 - Captured traffic is kept in memory only.
+- Servers see the user's client certificate for captured calls only when that is turned on under **Hosts**.
 
 **Remaining risk.** Someone who trusts the certificate system-wide, and then loses both the data directory and the keyring contents to an attacker, can be deceived by forged sites until they remove the certificate.

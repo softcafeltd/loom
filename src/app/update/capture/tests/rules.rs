@@ -112,8 +112,9 @@ fn an_answer_is_edited_at_a_breakpoint_of_the_running_proxy() {
     let task = crate::app::update::update(&mut state, Message::Capture(CaptureMsg::Started));
     let cancel = state.capture.running.as_ref().unwrap().cancel.clone();
     let url = format!("http://127.0.0.1:{}/hi", server_answering_once());
+    let password = state.capture.password.clone();
     let caller = thread::spawn(move || {
-        let answer = get_through(port, &url);
+        let answer = get_through(port, &password, &url);
         cancel.cancel();
         answer
     });
@@ -184,8 +185,9 @@ fn a_rule_answers_from_a_collection_as_it_is_now() {
     let cancel = state.capture.running.as_ref().unwrap().cancel.clone();
     crate::app::update::sidebar::add_request(&mut state, request);
     let _ = crate::app::update::update(&mut state, Message::App(crate::message::AppMsg::Noop));
+    let password = state.capture.password.clone();
     let caller = thread::spawn(move || {
-        let answer = get_through(port, &format!("http://127.0.0.1:{closed}/hi"));
+        let answer = get_through(port, &password, &format!("http://127.0.0.1:{closed}/hi"));
         cancel.cancel();
         answer
     });

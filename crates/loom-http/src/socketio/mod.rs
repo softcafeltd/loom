@@ -9,6 +9,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, timeout, timeout_at};
 
+use crate::client::ClientOptions;
 use crate::websocket::{self, WsEvent, WsHandle};
 
 const EVENT_BUFFER: usize = 256;
@@ -107,11 +108,12 @@ pub async fn connect(
     address: &str,
     namespace: &str,
     auth: Option<&Value>,
+    options: &ClientOptions,
 ) -> Result<(SocketIoHandle, mpsc::Receiver<SocketIoEvent>), SocketIoError> {
     let url = endpoint(address)?;
     let namespace = full_namespace(namespace);
     let handshake = async {
-        let (socket, mut frames) = websocket::connect(url).await?;
+        let (socket, mut frames) = websocket::connect(&url, options).await?;
         let silence = shake_hands(&socket, &mut frames, &namespace, auth).await?;
         Ok::<_, SocketIoError>((socket, frames, silence))
     };

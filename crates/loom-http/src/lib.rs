@@ -5,7 +5,6 @@
 mod auth;
 mod capture;
 mod client;
-#[cfg(any(feature = "mqtt", feature = "grpc"))]
 mod connect;
 mod cookies;
 mod digest;
@@ -15,22 +14,23 @@ mod events;
 mod fetch;
 pub mod grpc;
 pub mod mqtt;
+mod proxy;
 mod redirect;
 mod request;
 mod response;
 mod sigv4;
 pub mod socketio;
 mod timing;
-#[cfg(any(feature = "mqtt", feature = "grpc"))]
 mod tls;
 mod transport;
 pub mod websocket;
 
 pub use capture::{captured_response, decoded_capture};
 pub use client::{
-    ClientCert, ClientError, ClientOptions, ProxyOptions, TlsOptions, TlsPin, build_client_with,
-    try_build_client, try_build_client_with, try_build_forwarding_client,
+    ClientCert, ClientError, ClientOptions, ProxyOptions, TlsOptions, TlsPin, try_build_client,
+    try_build_client_with, try_build_forwarding_client,
 };
+pub use connect::dial;
 pub use cookies::{CookieError, CookieJar, StoredCookie};
 pub use download::{BodyFile, Progress};
 pub use error::{ConnectError, GrpcError, SendError};

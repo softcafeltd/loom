@@ -428,28 +428,14 @@ impl AppState {
         Ok(self.http_client.get_or_init(|| client))
     }
 
-    /// A client for `network` with the current TLS switches. Without network
-    /// settings, TLS switches reqwest rejects fall back to the defaults;
-    /// with them, any problem is an error, so a request never goes out
-    /// without the certificate or proxy it was meant to use.
+    /// A client for `network` with the current TLS switches. Any problem is
+    /// an error, so a request never goes out without the TLS version,
+    /// certificate or proxy it was meant to use.
     pub(crate) fn build_http_client(
         &self,
         network: &crate::state::network::NetworkSettings,
     ) -> Result<reqwest::Client, String> {
-        use crate::services::http::{ClientOptions, TlsOptions, try_build_client_with};
-        if network.is_empty() {
-            let options = |tls| ClientOptions {
-                tls,
-                cookies: Some(self.cookie_jar.clone()),
-                ..ClientOptions::default()
-            };
-            return try_build_client_with(&options(self.tls_options))
-                .or_else(|err| {
-                    eprintln!("HTTP client: {err}; falling back to default TLS settings");
-                    try_build_client_with(&options(TlsOptions::default()))
-                })
-                .map_err(|e| e.to_string());
-        }
+        use crate::services::http::try_build_client_with;
         let mut options = network.client_options(self.tls_options)?;
         options.cookies = Some(self.cookie_jar.clone());
         try_build_client_with(&options).map_err(|e| e.to_string())

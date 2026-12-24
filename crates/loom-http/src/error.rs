@@ -78,6 +78,21 @@ pub enum ConnectError {
     },
     #[error("Can't reach {address}: no connection after {} seconds", .after.as_secs())]
     TimedOut { address: String, after: Duration },
+    #[error("Loom can't reach this server through a {0} proxy, only through an HTTP one")]
+    ProxyKind(String),
+    #[error("The proxy {0} asks for a login. Put user:password@ into its address in Settings.")]
+    ProxyLogin(String),
+    #[error("The proxy {proxy} refused to connect to {address} (status {status})")]
+    ProxyRefused {
+        proxy: String,
+        address: String,
+        status: u16,
+    },
+    #[error("The proxy {proxy} gave no answer: {reason}")]
+    NoProxyAnswer {
+        proxy: String,
+        reason: std::io::Error,
+    },
     #[error("Invalid host {host}: {reason}")]
     InvalidHost { host: String, reason: String },
     #[error("TLS with {host} failed: {reason}")]

@@ -15,7 +15,7 @@ use loom_core::capture::{
     RuleAction, Verdict,
 };
 use loom_core::mock::{MockEngine, MockOptions};
-use loom_http::{ClientOptions, try_build_forwarding_client};
+use loom_http::{ClientOptions, ProxyOptions};
 use loom_serve::{
     CertificateAuthority, Interception, ProxyEvent, ProxyServer, Rewrites, generate_ca,
 };
@@ -30,6 +30,9 @@ use tokio::sync::mpsc::{self, UnboundedReceiver};
 use tokio_util::sync::CancellationToken;
 
 const PATIENCE: Duration = Duration::from_secs(20);
+const PASSWORD: &str = "s3cret";
+/// `loom:s3cret`, as programs send it.
+const LOGIN: &str = "Proxy-Authorization: Basic bG9vbTpzM2NyZXQ=\r\n";
 
 struct Proxy {
     runtime: Runtime,
@@ -46,8 +49,7 @@ impl Proxy {
 
     fn start_with(filter: HostFilter, options: &ClientOptions) -> Self {
         let runtime = Runtime::new().unwrap();
-        let client = try_build_forwarding_client(options).unwrap();
-        let server = ProxyServer::new(client, filter);
+        let server = ProxyServer::new(options.clone(), filter, PASSWORD).unwrap();
         let (sender, events) = mpsc::unbounded_channel();
         let cancel = CancellationToken::new();
         runtime.spawn(server.clone().run(0, sender, cancel.clone()));
@@ -94,7 +96,7 @@ impl Proxy {
         let mut stream = self.connect();
         write!(
             stream,
-            "CONNECT localhost:{port} HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n"
+            "CONNECT localhost:{port} HTTP/1.1\r\nHost: localhost:{port}\r\n{LOGIN}\r\n"
         )
         .unwrap();
         let mut head = Vec::new();
@@ -120,13 +122,22 @@ impl Proxy {
         ca.cert_pem
     }
 
+    /// Sends `raw` with the login added.
     fn send(&self, raw: &str) -> String {
+        self.send_as_is(&logged_in(raw))
+    }
+
+    fn send_as_is(&self, raw: &str) -> String {
         let mut stream = self.connect();
         stream.write_all(raw.as_bytes()).unwrap();
         let mut answer = Vec::new();
         stream.read_to_end(&mut answer).unwrap();
         String::from_utf8_lossy(&answer).into_owned()
     }
+}
+
+fn logged_in(raw: &str) -> String {
+    raw.replacen("\r\n", &format!("\r\n{LOGIN}"), 1)
 }
 
 fn read_request(stream: &mut impl Read) -> String {
@@ -330,7 +341,7 @@ fn a_stop_ends_open_tunnels() {
     let port = listener.local_addr().unwrap().port();
     let mut proxy = Proxy::start(HostFilter::default());
     let mut stream = proxy.connect();
-    write!(stream, "CONNECT 127.0.0.1:{port} HTTP/1.1\r\n\r\n").unwrap();
+    write!(stream, "CONNECT 127.0.0.1:{port} HTTP/1.1\r\n{LOGIN}\r\n").unwrap();
     let (_upstream, _) = listener.accept().unwrap();
     let mut head = [0; 12];
     stream.read_exact(&mut head).unwrap();
@@ -437,7 +448,7 @@ async fn post_over_http_2(proxy_port: u16, port: u16, ca_pem: &str) -> Bytes {
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", proxy_port))
         .await
         .unwrap();
-    let connect = format!("CONNECT localhost:{port} HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    let connect = format!("CONNECT localhost:{port} HTTP/1.1\r\nHost: localhost\r\n{LOGIN}\r\n");
     stream.write_all(connect.as_bytes()).await.unwrap();
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {
@@ -524,7 +535,7 @@ impl Proxy {
         mut decide: impl FnMut(PausedMessage) -> Verdict,
     ) -> (String, Capture) {
         let mut stream = self.connect();
-        stream.write_all(raw.as_bytes()).unwrap();
+        stream.write_all(logged_in(raw).as_bytes()).unwrap();
         let reading = thread::spawn(move || {
             let mut answer = Vec::new();
             stream.read_to_end(&mut answer).unwrap();
@@ -743,4 +754,48 @@ fn a_rule_changes_a_decrypted_call() {
     let request = server.join().unwrap();
     assert!(request.contains("Bearer swapped") && !request.contains("Bearer own"));
     assert!(proxy.finished().note.unwrap().contains("Authorization"));
+}
+
+#[test]
+fn only_programs_that_know_the_login_get_through() {
+    let (port, answering) =
+        server(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_vec());
+    let mut proxy = Proxy::start(HostFilter::default());
+    let get = format!("GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n");
+    let connect = format!("CONNECT 127.0.0.1:{port} HTTP/1.1\r\nConnection: close\r\n");
+    for head in [&get, &connect] {
+        for login in [
+            "",
+            "Proxy-Authorization: Basic bG9vbTpzM2NyZXg=\r\n",
+            "Proxy-Authorization: Basic \r\n",
+        ] {
+            let answer = proxy.send_as_is(&format!("{head}{login}\r\n"));
+            assert!(answer.starts_with("HTTP/1.1 407 "), "{answer}");
+            assert!(answer.to_lowercase().contains("proxy-authenticate: basic"));
+        }
+    }
+    assert!(proxy.send(&format!("{get}\r\n")).ends_with("ok"));
+    let seen = answering.join().unwrap();
+    assert!(
+        !seen.to_lowercase().contains("proxy-authorization"),
+        "{seen}"
+    );
+    assert_eq!(proxy.finished().id, 1, "refused calls are not listed");
+}
+
+#[test]
+fn a_tunnel_goes_through_the_proxy_set_in_loom() {
+    let (port, company) = server(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec());
+    let options = ClientOptions {
+        proxy: Some(ProxyOptions {
+            url: format!("http://127.0.0.1:{port}"),
+            bypass: String::new(),
+        }),
+        ..ClientOptions::default()
+    };
+    let proxy = Proxy::start_with(HostFilter::default(), &options);
+    let answer = proxy.send("CONNECT bank.test:443 HTTP/1.1\r\nConnection: close\r\n\r\n");
+    assert!(answer.starts_with("HTTP/1.1 502 "), "{answer}");
+    let asked = company.join().unwrap();
+    assert!(asked.starts_with("CONNECT bank.test:443 "), "{asked}");
 }

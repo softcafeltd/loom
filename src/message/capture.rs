@@ -41,6 +41,10 @@ pub(crate) enum CaptureMsg {
     ExamplesListed(u64),
     ProxySettingsListed,
     MenuClosed,
+    /// The address with the login in it.
+    AddressCopied,
+    PasswordCopied,
+    ClientCertToggled,
     ProxySettingsCopied(crate::state::capture::Shell),
     ExportAsked,
     Cleared,
