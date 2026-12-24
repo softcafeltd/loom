@@ -124,6 +124,8 @@ The folder may hold a copy of a `loom.db`, or be empty. On Windows, `scripts/mea
 
 ## Releases
 
+`.github/workflows/ci.yml` builds, lints and tests every pull request and every push to `main` on Windows, macOS and Linux. It publishes nothing.
+
 `.github/workflows/release.yml` is started by hand. It tests, builds the app and `loom-cli` for Windows, macOS and Linux, and tries each `loom-cli` download with `scripts/try-cli.sh`. It publishes a GitHub release only from `main`, and only when everything passed. The version comes from `Cargo.toml`, or from the version you enter.
 
 `scripts/release.py build` makes the programs, in CI as on your computer: with locked dependencies, Control Flow Guard on Windows, and no paths of the build computer. It fails when it finds such a path. `scripts/release.py components <file>` writes the list of components.

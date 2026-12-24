@@ -19,57 +19,70 @@ env:
 
 jobs:
   build:
-    name: Build on Linux ${{ matrix.arch }}
+    name: Build on ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
-            arch: x86_64
-          - runner: ubuntu-24.04-arm
-            arch: aarch64
+          - name: Linux x86_64
+            runner: ubuntu-latest
+            artifact: loom-linux-x86_64
+          - name: Linux aarch64
+            runner: ubuntu-24.04-arm
+            artifact: loom-linux-aarch64
+          - name: Windows x86_64
+            runner: windows-latest
+            artifact: loom-windows-x86_64
+          - name: macOS aarch64
+            runner: macos-latest
+            artifact: loom-macos-aarch64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Install system dependencies
+        if: runner.os == 'Linux'
         run: sudo apt-get update -y && sudo apt-get install -y $LINUX_PACKAGES
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build
-        run: cargo build --locked --release
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/release.py build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: loom-linux-${{ matrix.arch }}
-          path: target/release/loom
+          name: ${{ matrix.artifact }}
+          path: |
+            target/release/loom${{ runner.os == 'Windows' && '.exe' || '' }}
+            target/release/loom-cli${{ runner.os == 'Windows' && '.exe' || '' }}
           if-no-files-found: error
           retention-days: 7
 
   test:
-    name: Test (${{ matrix.name }})
+    name: Test on ${{ matrix.runner }} (${{ matrix.features }})
     strategy:
       fail-fast: false
       matrix:
+        runner: [ubuntu-latest, windows-latest, macos-latest]
+        features: [all features, no optional features]
         include:
-          - name: all features
+          - features: all features
             command: cargo test --locked --workspace --all-targets
-            keyring: true
-          - name: no optional features
+          - features: no optional features
             command: cargo test --locked --no-default-features -p loom -p loom-cli
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Install system dependencies
+        if: runner.os == 'Linux'
         run: sudo apt-get update -y && sudo apt-get install -y $LINUX_PACKAGES
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Test
         run: ${{ matrix.command }}
       - name: Test with a real Secret Service
-        if: matrix.keyring
+        if: runner.os == 'Linux' && matrix.features == 'all features'
         run: |
           sudo apt-get install -y dbus-daemon gnome-keyring
           dbus-run-session -- bash -euo pipefail -c '
@@ -78,13 +91,18 @@ jobs:
           '
 
   lint:
-    name: Lint
-    runs-on: ubuntu-latest
+    name: Lint on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Install system dependencies
+        if: runner.os == 'Linux'
         run: sudo apt-get update -y && sudo apt-get install -y $LINUX_PACKAGES
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
