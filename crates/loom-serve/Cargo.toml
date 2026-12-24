@@ -32,6 +32,7 @@ uuid.workspace = true
 [dev-dependencies]
 hyper = { workspace = true, features = ["client", "http2"] }
 loom-formats.workspace = true
+loom-testkit = { workspace = true, features = ["tls"] }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "test-util", "time"] }
 
 [lints]

@@ -1,11 +1,8 @@
 //! Custom certificate authorities, client certificates and an explicit
-//! proxy, against local servers. The certificates in `fixtures/tls` are
-//! test-only: a CA, a server certificate for `localhost` and `127.0.0.1`,
-//! and a client certificate, all signed by that CA.
+//! proxy, against local servers.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -14,6 +11,7 @@ use loom_core::domain::collection::SavedRequest;
 use loom_core::domain::response::HttpResponse;
 use loom_core::run::{Runner, SendOptions};
 use loom_http::{ClientCert, ClientOptions, ProxyOptions, ReqwestTransport, try_build_client_with};
+use loom_testkit::tls::{Authority, Identity};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::server::WebPkiClientVerifier;
@@ -22,30 +20,22 @@ use rustls::{RootCertStore, ServerConfig, ServerConnection, StreamOwned};
 const PATIENCE: Duration = Duration::from_secs(10);
 const OK: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
 
-fn fixture(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/tls")
-        .join(name)
-}
-
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
-fn server_config(require_client_cert: bool) -> Arc<ServerConfig> {
-    let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_file_iter(fixture("server.pem"))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    let key = PrivateKeyDer::from_pem_file(fixture("server.key")).unwrap();
+fn server_config(authority: &Authority, require_client_cert: bool) -> Arc<ServerConfig> {
+    let Identity { cert_pem, key_pem } = authority.sign("localhost");
+    let certs = vec![CertificateDer::from_pem_slice(cert_pem.as_bytes()).unwrap()];
+    let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).unwrap();
     let builder = ServerConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .unwrap();
     let builder = if require_client_cert {
         let mut roots = RootCertStore::empty();
-        for ca in CertificateDer::pem_file_iter(fixture("ca.pem")).unwrap() {
-            roots.add(ca.unwrap()).unwrap();
-        }
+        roots
+            .add(CertificateDer::from_pem_slice(authority.pem().as_bytes()).unwrap())
+            .unwrap();
         let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider())
             .build()
             .unwrap();
@@ -58,13 +48,13 @@ fn server_config(require_client_cert: bool) -> Arc<ServerConfig> {
 
 /// An HTTPS server on `localhost` that answers one request with `200 ok`
 /// once the handshake succeeds, and reports whether a request arrived.
-fn https_server(require_client_cert: bool) -> (String, JoinHandle<bool>) {
+fn https_server(authority: &Authority, require_client_cert: bool) -> (String, JoinHandle<bool>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!(
         "https://localhost:{}/secure",
         listener.local_addr().unwrap().port()
     );
-    let config = server_config(require_client_cert);
+    let config = server_config(authority, require_client_cert);
     let handle = thread::spawn(move || {
         let (tcp, _) = listener.accept().unwrap();
         tcp.set_read_timeout(Some(PATIENCE)).unwrap();
@@ -101,16 +91,17 @@ async fn get(url: &str, options: &ClientOptions) -> HttpResponse {
     HttpResponse::from(runner.execute(request.resolve(None)).await)
 }
 
-fn with_ca() -> ClientOptions {
+fn trusting(authority: &Authority) -> ClientOptions {
     ClientOptions {
-        ca_pem: Some(fixture("ca.pem")),
+        ca_pem: Some(authority.pem_file()),
         ..ClientOptions::default()
     }
 }
 
 #[tokio::test]
 async fn a_server_signed_by_a_private_ca_is_trusted_only_with_that_ca() {
-    let (url, server) = https_server(false);
+    let authority = Authority::default();
+    let (url, server) = https_server(&authority, false);
     let untrusted = get(&url, &ClientOptions::default()).await;
     assert!(
         untrusted.error.is_some(),
@@ -121,8 +112,8 @@ async fn a_server_signed_by_a_private_ca_is_trusted_only_with_that_ca() {
         "no request got through the failed handshake"
     );
 
-    let (url, server) = https_server(false);
-    let trusted = get(&url, &with_ca()).await;
+    let (url, server) = https_server(&authority, false);
+    let trusted = get(&url, &trusting(&authority)).await;
     assert_eq!(trusted.error, None);
     assert_eq!((trusted.status, trusted.body.as_str()), (200, "ok"));
     assert!(server.join().unwrap());
@@ -130,21 +121,23 @@ async fn a_server_signed_by_a_private_ca_is_trusted_only_with_that_ca() {
 
 #[tokio::test]
 async fn a_server_that_requires_a_client_certificate_gets_one_only_when_configured() {
-    let (url, server) = https_server(true);
-    let without = get(&url, &with_ca()).await;
+    let authority = Authority::default();
+    let (url, server) = https_server(&authority, true);
+    let without = get(&url, &trusting(&authority)).await;
     assert!(
         without.error.is_some(),
         "the server refuses a client without a certificate"
     );
     assert!(!server.join().unwrap());
 
-    let (url, server) = https_server(true);
+    let (url, server) = https_server(&authority, true);
+    let client = authority.sign("client");
     let options = ClientOptions {
         client_cert: Some(ClientCert {
-            cert_pem: fixture("client.pem"),
-            key_pem: fixture("client.key"),
+            cert_pem: authority.write("client.pem", &client.cert_pem),
+            key_pem: authority.write("client.key", &client.key_pem),
         }),
-        ..with_ca()
+        ..trusting(&authority)
     };
     let with = get(&url, &options).await;
     assert_eq!(with.error, None);

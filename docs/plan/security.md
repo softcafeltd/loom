@@ -232,7 +232,7 @@ History settings under **Settings > Security**, with a plain statement of what i
 - [x] S6.5 Update `docs/SECURITY_AUDIT.md`, and add a way to report vulnerabilities and an installation guide for banks.
 - [x] S6.6 Repeat this review on the finished version, and add a daily advisory check to CI. The attack programs of the first review no longer work. New: F20.
 - [x] S6.7 (F20) Reach the Linux keyring through zbus instead of libdbus, ban the C library in `deny.toml`, and test against a real Secret Service in CI.
-- [ ] S6.8 Build, lint and test on Windows, macOS and Linux in CI, and fix what fails. Fixed so far: `actions/checkout` 4.4.0 cannot read a repository with SHA-256 object names (now 7.0.1), and unused title bar code on macOS failed clippy.
+- [ ] S6.8 Build, lint and test on Windows, macOS and Linux in CI, and fix what fails. Fixed so far: `actions/checkout` 4.4.0 cannot read a repository with SHA-256 object names (now 7.0.1), unused title bar code on macOS failed clippy, and test certificates lasted longer than the 825 days Apple allows (now one year, from `crates/loom-testkit/src/tls.rs`). The test jobs now run every test program even after one fails.
 - [ ] S6.9 Rehearse the release workflow from a branch other than `main`: programs, checksums, component list and the `loom-cli` downloads. The provenance and publishing steps run only on `main`, so the first release is their first test.
 
 ## 1. Backend Architecture
@@ -259,7 +259,7 @@ Settings fixed by the policy show as locked, with the reason.
 | Hostile files stay within limits | tests with generated files; hostile scripts run through `loom-cli` | DONE |
 | Stored data is unreadable without the key | byte search in `crates/loom-store/tests/sealing.rs` | DONE |
 | The policy holds for every protocol | each of its 8 checks switched off makes a test fail | DONE |
-| CI passes on Windows, macOS and Linux | [first run](https://github.com/softcafeltd/loom/actions/runs/51520562399) failed at the checkout; [second run](https://github.com/softcafeltd/loom/actions/runs/51524176749) passed 12 of 14 jobs. GitHub had no runner for macOS lint and the macOS test with all features, so those two must be repeated | IN PROGRESS |
+| CI passes on Windows, macOS and Linux | [first run](https://github.com/softcafeltd/loom/actions/runs/51520562399) failed at the checkout; [second run](https://github.com/softcafeltd/loom/actions/runs/51524176749) passed 12 of 14 jobs, and two macOS jobs got no runner; [third run](https://github.com/softcafeltd/loom/actions/runs/51545436006) passed 13 of 14, and the macOS test with all features failed on test certificates. The fix waits for a run | IN PROGRESS |
 | The release workflow works | a run on GitHub | NOT STARTED |
 | No connection while idle | sockets of an idle release build watched for 45 s on Windows: none opened. A packet capture needs administrator rights and is still to be done | IN REVIEW |
 

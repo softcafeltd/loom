@@ -66,9 +66,9 @@ jobs:
         features: [all features, no optional features]
         include:
           - features: all features
-            command: cargo test --locked --workspace --all-targets
+            command: cargo test --locked --no-fail-fast --workspace --all-targets
           - features: no optional features
-            command: cargo test --locked --no-default-features -p loom -p loom-cli
+            command: cargo test --locked --no-fail-fast --no-default-features -p loom -p loom-cli
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

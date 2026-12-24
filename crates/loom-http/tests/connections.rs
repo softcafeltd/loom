@@ -2,7 +2,6 @@
 //! shown to them, and that a proxy is never gone around.
 #![cfg(all(feature = "grpc", feature = "mqtt"))]
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -17,11 +16,7 @@ use loom_http::{
     ClientCert, ClientOptions, ProxyOptions, ReqwestTransport, TlsOptions, TlsPin, dial, mqtt,
     socketio, try_build_client_with, websocket,
 };
-use loom_testkit::TempDir;
-use rcgen::{
-    BasicConstraints, CertificateParams, CertifiedIssuer, DistinguishedName, DnType, IsCa, KeyPair,
-    date_time_ymd,
-};
+use loom_testkit::tls::{Authority, Identity};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::server::WebPkiClientVerifier;
@@ -41,63 +36,24 @@ const EVERY_PROTOCOL: [Protocol; 5] = [
     Protocol::Grpc,
 ];
 
-fn named(name: &str) -> DistinguishedName {
-    let mut full = DistinguishedName::new();
-    full.push(DnType::CommonName, name);
-    full
+fn setup(identity: Identity) -> ServerSetup {
+    ServerSetup {
+        identity,
+        client_ca: None,
+        versions: vec![&rustls::version::TLS12, &rustls::version::TLS13],
+    }
 }
 
-struct Authority {
-    dir: TempDir,
-    issuer: CertifiedIssuer<'static, KeyPair>,
-}
-
-impl Authority {
-    fn new() -> Self {
-        let mut params = CertificateParams::default();
-        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-        params.distinguished_name = named(&format!("Test CA {}", uuid::Uuid::new_v4()));
-        let issuer = CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap();
-        let dir = TempDir::new("connections");
-        std::fs::write(dir.path().join("ca.pem"), issuer.pem()).unwrap();
-        Self { dir, issuer }
-    }
-
-    fn sign(&self, name: &str, last_year: i32) -> (String, String) {
-        let mut params = CertificateParams::new(vec![name.to_owned()]).unwrap();
-        params.distinguished_name = named(name);
-        params.not_before = date_time_ymd(2020, 1, 1);
-        params.not_after = date_time_ymd(last_year, 1, 1);
-        let key = KeyPair::generate().unwrap();
-        let cert = params.signed_by(&key, &self.issuer).unwrap();
-        (cert.pem(), key.serialize_pem())
-    }
-
-    fn server(&self, name: &str, last_year: i32) -> ServerSetup {
-        ServerSetup {
-            identity: self.sign(name, last_year),
-            client_ca: None,
-            versions: vec![&rustls::version::TLS12, &rustls::version::TLS13],
-        }
-    }
-
-    fn options(&self) -> ClientOptions {
-        ClientOptions {
-            ca_pem: Some(self.dir.path().join("ca.pem")),
-            connect_timeout: Some(Duration::from_secs(5)),
-            ..ClientOptions::default()
-        }
-    }
-
-    fn write(&self, name: &str, pem: &str) -> PathBuf {
-        let path = self.dir.path().join(name);
-        std::fs::write(&path, pem).unwrap();
-        path
+fn trusting(authority: &Authority) -> ClientOptions {
+    ClientOptions {
+        ca_pem: Some(authority.pem_file()),
+        connect_timeout: Some(Duration::from_secs(5)),
+        ..ClientOptions::default()
     }
 }
 
 struct ServerSetup {
-    identity: (String, String),
+    identity: Identity,
     client_ca: Option<String>,
     versions: Vec<&'static SupportedProtocolVersion>,
 }
@@ -129,11 +85,11 @@ impl Server {
             }
             None => builder.with_no_client_auth(),
         };
-        let (cert, key) = setup.identity;
+        let Identity { cert_pem, key_pem } = setup.identity;
         let mut config = builder
             .with_single_cert(
-                vec![CertificateDer::from_pem_slice(cert.as_bytes()).unwrap()],
-                PrivateKeyDer::from_pem_slice(key.as_bytes()).unwrap(),
+                vec![CertificateDer::from_pem_slice(cert_pem.as_bytes()).unwrap()],
+                PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).unwrap(),
             )
             .unwrap();
         config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -217,12 +173,12 @@ async fn attempt(
 
 #[tokio::test]
 async fn only_a_valid_certificate_of_a_trusted_authority_for_the_host_is_accepted() {
-    let (ours, other) = (Authority::new(), Authority::new());
-    let good = Server::start(ours.server("localhost", 2090)).await;
-    let untrusted = Server::start(other.server("localhost", 2090)).await;
-    let expired = Server::start(ours.server("localhost", 2021)).await;
-    let wrong_host = Server::start(ours.server("other.test", 2090)).await;
-    let options = ours.options();
+    let (ours, other) = (Authority::default(), Authority::default());
+    let good = Server::start(setup(ours.sign("localhost"))).await;
+    let untrusted = Server::start(setup(other.sign("localhost"))).await;
+    let expired = Server::start(setup(ours.sign_expired("localhost"))).await;
+    let wrong_host = Server::start(setup(ours.sign("other.test"))).await;
+    let options = trusting(&ours);
     for protocol in EVERY_PROTOCOL {
         let host = format!("localhost:{}", good.port);
         let ended = attempt(protocol, true, &host, &options).await;
@@ -250,23 +206,23 @@ async fn only_a_valid_certificate_of_a_trusted_authority_for_the_host_is_accepte
 
 #[tokio::test]
 async fn the_client_certificate_and_the_tls_version_apply_to_every_protocol() {
-    let authority = Authority::new();
-    let (cert, key) = authority.sign("client", 2090);
+    let authority = Authority::default();
+    let client = authority.sign("client");
     let asking = Server::start(ServerSetup {
-        client_ca: Some(authority.issuer.pem()),
-        ..authority.server("localhost", 2090)
+        client_ca: Some(authority.pem()),
+        ..setup(authority.sign("localhost"))
     })
     .await;
     let old = Server::start(ServerSetup {
         versions: vec![&rustls::version::TLS12],
-        ..authority.server("localhost", 2090)
+        ..setup(authority.sign("localhost"))
     })
     .await;
-    let plain = authority.options();
+    let plain = trusting(&authority);
     let with_cert = ClientOptions {
         client_cert: Some(ClientCert {
-            cert_pem: authority.write("client.pem", &cert),
-            key_pem: authority.write("client.key", &key),
+            cert_pem: authority.write("client.pem", &client.cert_pem),
+            key_pem: authority.write("client.key", &client.key_pem),
         }),
         ..plain.clone()
     };
@@ -345,10 +301,10 @@ const OPEN: &str = "HTTP/1.1 200 OK\r\nVia: test\r\n\r\n";
 
 #[tokio::test]
 async fn every_protocol_goes_through_the_proxy_with_its_login() {
-    let authority = Authority::new();
-    let server = Server::start(authority.server("service.test", 2090)).await;
+    let authority = Authority::default();
+    let server = Server::start(setup(authority.sign("service.test"))).await;
     let proxy = Proxy::start(OPEN, server.port).await;
-    let options = proxy.options(authority.options(), "ada:p%40ss@", "");
+    let options = proxy.options(trusting(&authority), "ada:p%40ss@", "");
     for protocol in EVERY_PROTOCOL {
         attempt(protocol, true, "service.test:9443", &options).await;
         assert!(server.heard() > 0, "{protocol:?} reaches the server");
@@ -399,11 +355,11 @@ async fn a_proxy_that_refuses_ends_the_connection_and_says_why() {
 
 #[tokio::test]
 async fn a_proxy_that_cant_be_used_is_an_error_and_bypassed_hosts_go_direct() {
-    let authority = Authority::new();
-    let server = Server::start(authority.server("localhost", 2090)).await;
+    let authority = Authority::default();
+    let server = Server::start(setup(authority.sign("localhost"))).await;
     let proxy = Proxy::start(OPEN, server.port).await;
     let host = format!("localhost:{}", server.port);
-    let options = proxy.options(authority.options(), "", "other.example, .test");
+    let options = proxy.options(trusting(&authority), "", "other.example, .test");
     for protocol in EVERY_PROTOCOL {
         attempt(protocol, true, &host, &options).await;
         assert!(server.heard() > 0, "{protocol:?} reaches this computer");
@@ -447,14 +403,14 @@ fn policy(text: &str) -> Arc<Policy> {
 
 #[tokio::test]
 async fn no_protocol_reaches_a_host_the_policy_does_not_allow() {
-    let authority = Authority::new();
-    let server = Server::start(authority.server("localhost", 2090)).await;
+    let authority = Authority::default();
+    let server = Server::start(setup(authority.sign("localhost"))).await;
     let plain = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let plain_host = format!("localhost:{}", plain.local_addr().unwrap().port());
     let host = format!("localhost:{}", server.port);
     let with = |policy: Arc<Policy>| ClientOptions {
         policy,
-        ..authority.options()
+        ..trusting(&authority)
     };
     let elsewhere = with(policy(r#"{"allowed_hosts": ["api.test", "localhost:1"]}"#));
     let here = with(policy(r#"{"allowed_hosts": ["localhost"]}"#));
@@ -498,15 +454,15 @@ async fn a_proxy_the_policy_does_not_allow_is_never_asked() {
 
 #[tokio::test]
 async fn certificates_stay_checked_when_the_policy_says_so() {
-    let (ours, other) = (Authority::new(), Authority::new());
-    let untrusted = Server::start(other.server("localhost", 2090)).await;
+    let (ours, other) = (Authority::default(), Authority::default());
+    let untrusted = Server::start(setup(other.sign("localhost"))).await;
     let host = format!("localhost:{}", untrusted.port);
     let careless = ClientOptions {
         tls: TlsOptions {
             accept_invalid_certs: true,
             ..TlsOptions::default()
         },
-        ..ours.options()
+        ..trusting(&ours)
     };
     let held = ClientOptions {
         policy: policy(r#"{"require_valid_certificates": true}"#),

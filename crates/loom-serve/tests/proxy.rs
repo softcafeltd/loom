@@ -2,7 +2,6 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -19,6 +18,7 @@ use loom_http::{ClientOptions, ProxyOptions};
 use loom_serve::{
     CertificateAuthority, Interception, ProxyEvent, ProxyServer, Rewrites, generate_ca,
 };
+use loom_testkit::tls::{Authority, Identity};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::{
@@ -276,22 +276,14 @@ fn a_host_the_filter_leaves_out_is_passed_on_unrecorded() {
     assert!(proxy.finished().url.ends_with("/seen"));
 }
 
-fn fixture(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../loom-http/tests/fixtures/tls")
-        .join(name)
-}
-
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
-fn tls_server() -> (u16, JoinHandle<String>) {
-    let certificates: Vec<_> = CertificateDer::pem_file_iter(fixture("server.pem"))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    let key = PrivateKeyDer::from_pem_file(fixture("server.key")).unwrap();
+fn tls_server(authority: &Authority) -> (u16, JoinHandle<String>) {
+    let Identity { cert_pem, key_pem } = authority.sign("localhost");
+    let certificates = vec![CertificateDer::from_pem_slice(cert_pem.as_bytes()).unwrap()];
+    let key = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).unwrap();
     let config = ServerConfig::builder_with_provider(provider())
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -317,9 +309,10 @@ fn tls_server() -> (u16, JoinHandle<String>) {
 
 #[test]
 fn a_tls_connection_goes_through_a_tunnel_unread() {
-    let (port, server) = tls_server();
+    let authority = Authority::default();
+    let (port, server) = tls_server(&authority);
     let mut proxy = Proxy::start(HostFilter::default());
-    let mut tls = proxy.connect_tls(port, &std::fs::read_to_string(fixture("ca.pem")).unwrap());
+    let mut tls = proxy.connect_tls(port, &authority.pem());
     tls.write_all(b"GET /private HTTP/1.1\r\nHost: localhost\r\n\r\n")
         .unwrap();
     let mut answer = Vec::new();
@@ -369,17 +362,18 @@ fn trusting(ca_pem: &str) -> ClientConfig {
         .with_no_client_auth()
 }
 
-fn trusting_the_test_server() -> ClientOptions {
+fn trusting_the_test_server(authority: &Authority) -> ClientOptions {
     ClientOptions {
-        ca_pem: Some(fixture("ca.pem")),
+        ca_pem: Some(authority.pem_file()),
         ..ClientOptions::default()
     }
 }
 
 #[test]
 fn a_client_that_trusts_the_authority_is_captured_decrypted() {
-    let (port, server) = tls_server();
-    let mut proxy = Proxy::start_with(HostFilter::default(), &trusting_the_test_server());
+    let authority = Authority::default();
+    let (port, server) = tls_server(&authority);
+    let mut proxy = Proxy::start_with(HostFilter::default(), &trusting_the_test_server(&authority));
     let ca = proxy.intercept("localhost");
     let mut tls = proxy.connect_tls(port, &ca);
     tls.write_all(
@@ -400,10 +394,11 @@ fn a_client_that_trusts_the_authority_is_captured_decrypted() {
 
 #[test]
 fn a_client_that_refuses_the_certificate_is_left_alone_from_then_on() {
-    let (port, _server) = tls_server();
+    let authority = Authority::default();
+    let (port, _server) = tls_server(&authority);
     let mut proxy = Proxy::start(HostFilter::default());
     proxy.intercept("localhost");
-    let real_ca = std::fs::read_to_string(fixture("ca.pem")).unwrap();
+    let real_ca = authority.pem();
     let mut refused = proxy.connect_tls(port, &real_ca);
     assert!(refused.write_all(b"GET / HTTP/1.1\r\n\r\n").is_err());
     let _ = refused.flush();
@@ -431,7 +426,8 @@ fn a_client_that_refuses_the_certificate_is_left_alone_from_then_on() {
 
 #[test]
 fn a_server_that_can_t_be_verified_is_not_passed_on() {
-    let (port, _server) = tls_server();
+    let authority = Authority::default();
+    let (port, _server) = tls_server(&authority);
     let mut proxy = Proxy::start(HostFilter::default());
     let ca = proxy.intercept("*.other.test, localhost");
     let mut tls = proxy.connect_tls(port, &ca);
@@ -476,8 +472,9 @@ async fn post_over_http_2(proxy_port: u16, port: u16, ca_pem: &str) -> Bytes {
 
 #[test]
 fn a_client_that_speaks_http_2_is_captured_too() {
-    let (port, server) = tls_server();
-    let mut proxy = Proxy::start_with(HostFilter::default(), &trusting_the_test_server());
+    let authority = Authority::default();
+    let (port, server) = tls_server(&authority);
+    let mut proxy = Proxy::start_with(HostFilter::default(), &trusting_the_test_server(&authority));
     let ca = proxy.intercept("localhost");
     let body = proxy
         .runtime
@@ -731,8 +728,9 @@ fn a_paused_call_goes_on_unchanged_or_is_aborted() {
 
 #[test]
 fn a_rule_changes_a_decrypted_call() {
-    let (port, server) = tls_server();
-    let mut proxy = Proxy::start_with(HostFilter::default(), &trusting_the_test_server());
+    let authority = Authority::default();
+    let (port, server) = tls_server(&authority);
+    let mut proxy = Proxy::start_with(HostFilter::default(), &trusting_the_test_server(&authority));
     proxy.server.set_rewrites(Rewrites {
         rules: vec![rule(
             "/private",

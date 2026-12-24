@@ -26,6 +26,8 @@ hyper = { workspace = true, optional = true }
 hyper-util = { workspace = true, optional = true }
 prost = { version = "0.14", optional = true }
 protox = { version = "0.10", default-features = false, optional = true }
+rcgen = { workspace = true, optional = true }
+time = { workspace = true, features = ["std"], optional = true }
 tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"], optional = true }
 
 [features]
@@ -41,6 +43,7 @@ grpc = [
     "dep:protox",
     "dep:tokio",
 ]
+tls = ["dep:rcgen", "dep:time"]
 
 [lints]
 workspace = true

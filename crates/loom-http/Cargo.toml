@@ -52,8 +52,7 @@ grpc = [
 mqtt = ["dep:bytes", "dep:rumqttc"]
 
 [dev-dependencies]
-rcgen.workspace = true
-loom-testkit = { workspace = true, features = ["grpc"] }
+loom-testkit = { workspace = true, features = ["grpc", "tls"] }
 tokio = { workspace = true, features = ["macros", "net", "rt"] }
 
 [lints]

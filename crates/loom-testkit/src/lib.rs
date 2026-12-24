@@ -12,6 +12,8 @@ use loom_core::domain::history::HistoryEntry;
 use loom_core::domain::model::{AuthSettings, AwsSigV4Auth, DigestAuth};
 #[cfg(feature = "grpc")]
 pub mod grpc;
+#[cfg(feature = "tls")]
+pub mod tls;
 
 use loom_core::domain::grpc::{GrpcOptions, GrpcSource};
 use loom_core::domain::mqtt::{

@@ -10,7 +10,7 @@ All seven phases are built. The owner asked for the merge on 2026-12-24, and `ma
 
 L6 stays in review because three things need the owner or a build server:
 
-1. Get CI green on Windows, macOS and Linux. The second run passed 12 of 14 jobs; two macOS jobs got no runner and must be repeated. See S6.8 in [security.md](security.md).
+1. Get CI green on Windows, macOS and Linux. The third run passed 13 of 14 jobs; the macOS test with all features failed on test certificates that Apple does not accept. See S6.8 in [security.md](security.md).
 2. Start the release workflow by hand once, from `loom-foundation` as a rehearsal, because a run from `main` publishes. It builds, signs and packages both programs for the three systems and tries each `loom-cli` download (L6.2, L6.4).
 3. Check the name "Loom" as a trademark before a public launch (G5).
 
