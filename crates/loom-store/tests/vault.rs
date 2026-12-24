@@ -7,7 +7,8 @@ use loom_core::domain::model::AuthSettings;
 use loom_core::domain::request::KeyValue;
 use loom_core::domain::variable::{Variable, VariableKind};
 use loom_store::vault::{
-    self, BACKUP_FILE, KeyStore, Locked, MemoryKeyStore, Vault, VaultError, VaultKey, VaultStatus,
+    self, BACKUP_FILE, KeyStore, Locked, MemoryKeyStore, Place, Vault, VaultError, VaultKey,
+    VaultStatus,
 };
 use loom_store::{
     Connection, SqliteStore, create_collection, create_group, create_request, delete_environment,
@@ -15,6 +16,7 @@ use loom_store::{
 };
 use loom_testkit::TempDir;
 
+const HERE: Place<'static> = Place::new("requests", "r", "body");
 const TOKEN: &str = "tok-7f3a9c";
 const FOLDER_PASS: &str = "folder-pass-41";
 const ENV_SECRET: &str = "env-secret-99";
@@ -119,22 +121,33 @@ fn assert_secrets_readable(conn: &Connection) {
 fn a_sealed_value_opens_with_its_key_only() {
     let key = VaultKey::generate();
     let vault = Vault::new(&key);
-    let sealed = vault.seal("hunter2").unwrap();
+    let sealed = vault.seal(HERE, "hunter2").unwrap();
     assert!(vault::is_sealed(&sealed));
     assert!(!sealed.contains("hunter2"));
     assert_ne!(
         sealed,
-        vault.seal("hunter2").unwrap(),
+        vault.seal(HERE, "hunter2").unwrap(),
         "fresh nonce each time"
     );
-    assert_eq!(vault.unseal(&sealed).unwrap(), "hunter2");
-    assert_eq!(vault.unseal("plain").unwrap(), "plain");
+    assert_eq!(vault.unseal(HERE, &sealed).unwrap(), "hunter2");
+    assert_eq!(vault.unseal(HERE, "plain").unwrap(), "plain");
     assert_eq!(
-        Vault::new(&VaultKey::generate()).unseal(&sealed),
+        Vault::new(&VaultKey::generate()).unseal(HERE, &sealed),
         Err(VaultError::WrongKey)
     );
-    assert_eq!(vault.unseal("enc:v1:!!"), Err(VaultError::Malformed));
-    assert_eq!(vault.unseal("enc:v1:AAAA"), Err(VaultError::Malformed));
+    for elsewhere in [
+        Place::new("requests", "r", "bearer_token"),
+        Place::new("requests", "s", "body"),
+        Place::new("history", "r", "body"),
+        Place::new("requestsr", "", "body"),
+    ] {
+        assert_eq!(vault.unseal(elsewhere, &sealed), Err(VaultError::WrongKey));
+    }
+    assert_eq!(vault.unseal(HERE, "enc:v2:!!"), Err(VaultError::Malformed));
+    assert_eq!(
+        vault.unseal(HERE, "enc:v2:AAAA"),
+        Err(VaultError::Malformed)
+    );
 }
 
 #[test]
@@ -142,8 +155,8 @@ fn a_recovery_key_round_trips_and_bad_text_is_refused() {
     let key = VaultKey::generate();
     let text = key.to_recovery_text();
     let back = VaultKey::from_recovery_text(&format!(" {} \n", text.as_str())).unwrap();
-    let sealed = Vault::new(&key).seal("x").unwrap();
-    assert_eq!(Vault::new(&back).unseal(&sealed).unwrap(), "x");
+    let sealed = Vault::new(&key).seal(HERE, "x").unwrap();
+    assert_eq!(Vault::new(&back).unseal(HERE, &sealed).unwrap(), "x");
     assert_eq!(
         VaultKey::from_recovery_text("not base64!").unwrap_err(),
         VaultError::BadRecoveryKey
@@ -176,7 +189,6 @@ fn the_first_unlock_seals_every_secret_and_keeps_a_backup() {
     }
     assert!(raw.contains("{{password}}"), "references stay readable");
     assert!(raw.contains(ENV_PLAIN), "non-secret values stay readable");
-    assert_eq!(vault::sealed_count(&conn).unwrap(), 5);
     assert!(dir.path().join(BACKUP_FILE).exists());
     assert_secrets_readable(&conn);
     for file in ["loom.db", "loom.db-wal"] {
@@ -362,24 +374,6 @@ fn a_read_only_window_does_not_seal() {
 }
 
 #[test]
-fn session_values_seal_through_the_connection() {
-    let dir = TempDir::new("vault-session");
-    let conn = loom_store::open(dir.path()).unwrap();
-    let mut values = [TOKEN.to_owned(), "{{ref}}".to_owned()];
-
-    vault::seal_values(&conn, values.iter_mut()).unwrap();
-    assert_eq!(values[0], TOKEN, "no vault yet: values pass through");
-
-    vault::unlock(&conn, dir.path(), &MemoryKeyStore::default(), true).unwrap();
-    vault::seal_values(&conn, values.iter_mut()).unwrap();
-    assert!(vault::is_sealed(&values[0]));
-    assert_eq!(values[1], "{{ref}}");
-
-    vault::unseal_values(&conn, values.iter_mut());
-    assert_eq!(values, [TOKEN.to_owned(), "{{ref}}".to_owned()]);
-}
-
-#[test]
 fn a_database_from_before_the_vault_reads_as_never_sealed() {
     let dir = TempDir::new("vault-old-schema");
     let conn = loom_store::open(dir.path()).unwrap();
@@ -469,5 +463,4 @@ fn a_token_in_a_proxy_rule_is_sealed_at_rest() {
     assert_eq!(store.load_workspace().unwrap().proxy_rules, rules);
     store.apply(&[Change::SetProxyRules(rules)]).unwrap();
     assert!(!stored(store.connection()).contains("rule-token"));
-    assert!(vault::sealed_count(store.connection()).unwrap() >= 1);
 }

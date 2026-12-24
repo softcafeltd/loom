@@ -2,6 +2,19 @@ use loom_core::past_run::{KEPT_PER_COLLECTION, RunHeader, RunSummary, StoredItem
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{DbError, atomically};
+use crate::vault::{Place, Sealer};
+
+fn summary_of(id: &str) -> Place<'_> {
+    Place::new("runs", id, "summary_json")
+}
+
+fn item_row(run_id: &str, seq: i64) -> String {
+    format!("{run_id}/{seq}")
+}
+
+fn outcome_of(row: &str) -> Place<'_> {
+    Place::new("run_items", row, "outcome_json")
+}
 
 /// A collection's runs, newest first. A run whose summary can't be read is
 /// left out of the list.
@@ -20,10 +33,15 @@ pub(crate) fn list(conn: &Connection, collection_id: &str) -> Result<Vec<RunHead
             r.get::<_, String>(5)?,
         ))
     })?;
+    let sealer = Sealer::for_connection(conn);
     let mut headers = Vec::new();
     for row in rows {
         let (id, collection_id, env_id, started_at, finished_at, summary_json) = row?;
-        match serde_json::from_str::<RunSummary>(&summary_json) {
+        let summary = sealer
+            .open_text(summary_of(&id), &summary_json)
+            .map_err(DbError::from)
+            .and_then(|json| Ok(serde_json::from_str::<RunSummary>(&json)?));
+        match summary {
             Ok(summary) => headers.push(RunHeader {
                 id,
                 collection_id,
@@ -61,23 +79,27 @@ pub(crate) fn get(conn: &Connection, id: &str) -> Result<Option<StoredRun>, DbEr
     let Some((collection_id, env_id, started_at, finished_at, summary_json)) = header else {
         return Ok(None);
     };
+    let sealer = Sealer::for_connection(conn);
     let mut stmt = conn.prepare(
-        "SELECT request_id, iteration, outcome_json FROM run_items WHERE run_id = ?1 ORDER BY seq ASC",
+        "SELECT request_id, iteration, outcome_json, seq FROM run_items WHERE run_id = ?1 ORDER BY seq ASC",
     )?;
     let rows = stmt.query_map([id], |r| {
         Ok((
             r.get::<_, String>(0)?,
             r.get::<_, Option<i64>>(1)?,
             r.get::<_, String>(2)?,
+            r.get::<_, i64>(3)?,
         ))
     })?;
     let mut items = Vec::new();
     for row in rows {
-        let (request_id, iteration, outcome_json) = row?;
+        let (request_id, iteration, outcome_json, seq) = row?;
+        let item = item_row(id, seq);
+        let outcome = sealer.open_text(outcome_of(&item), &outcome_json)?;
         items.push(StoredItem {
             request_id,
             iteration: iteration.and_then(|i| usize::try_from(i).ok()),
-            outcome: serde_json::from_str(&outcome_json)?,
+            outcome: serde_json::from_str(&outcome)?,
         });
     }
     Ok(Some(StoredRun {
@@ -87,7 +109,7 @@ pub(crate) fn get(conn: &Connection, id: &str) -> Result<Option<StoredRun>, DbEr
             env_id,
             started_at,
             finished_at,
-            summary: serde_json::from_str(&summary_json)?,
+            summary: serde_json::from_str(&sealer.open_text(summary_of(id), &summary_json)?)?,
         },
         items,
     }))
@@ -97,6 +119,7 @@ pub(crate) fn get(conn: &Connection, id: &str) -> Result<Option<StoredRun>, DbEr
 /// [`KEPT_PER_COLLECTION`], in one write.
 pub(crate) fn put(conn: &Connection, run: &StoredRun) -> Result<(), DbError> {
     let header = &run.header;
+    let sealer = Sealer::for_connection(conn);
     atomically(conn, || {
         conn.execute(
             "INSERT INTO runs (id, collection_id, env_id, started_at, finished_at, summary_json) \
@@ -107,20 +130,21 @@ pub(crate) fn put(conn: &Connection, run: &StoredRun) -> Result<(), DbError> {
                 header.env_id,
                 header.started_at,
                 header.finished_at,
-                serde_json::to_string(&header.summary)?
+                sealer.json(summary_of(&header.id), &header.summary)?
             ],
         )?;
         let mut insert = conn.prepare(
             "INSERT INTO run_items (run_id, seq, request_id, iteration, outcome_json) \
              VALUES (?1, ?2, ?3, ?4, ?5)",
         )?;
-        for (seq, item) in run.items.iter().enumerate() {
+        for (seq, item) in (0_i64..).zip(&run.items) {
+            let row = item_row(&header.id, seq);
             insert.execute(params![
                 header.id,
-                i64::try_from(seq).unwrap_or(i64::MAX),
+                seq,
                 item.request_id,
                 item.iteration.and_then(|i| i64::try_from(i).ok()),
-                serde_json::to_string(&item.outcome)?
+                sealer.json(outcome_of(&row), &item.outcome)?
             ])?;
         }
         conn.execute(

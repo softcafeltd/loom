@@ -5,7 +5,7 @@ use crate::error::DbError;
 use crate::rows::{decode, readable};
 use crate::vault::Sealer;
 
-const COLUMNS: &str = "data, group_id, sort_order, collection_id";
+const COLUMNS: &str = "data, group_id, sort_order, collection_id, id";
 
 /// A collection's requests, by manual order then insertion order.
 pub(crate) fn in_collection(
@@ -15,11 +15,9 @@ pub(crate) fn in_collection(
     let mut stmt = conn.prepare(&format!(
         "SELECT {COLUMNS} FROM requests WHERE collection_id=?1 ORDER BY sort_order ASC, rowid ASC"
     ))?;
-    let rows = stmt.query_map(params![collection_id], request_row)?;
-    Ok(opened(
-        conn,
-        rows.filter_map(|row| readable(row, "request")),
-    ))
+    let sealer = Sealer::for_connection(conn);
+    let rows = stmt.query_map(params![collection_id], |r| request_row(r, &sealer))?;
+    Ok(rows.filter_map(|row| readable(row, "request")).collect())
 }
 
 /// Every request, by manual order then insertion order.
@@ -27,24 +25,12 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<SavedRequest>, DbError> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {COLUMNS} FROM requests ORDER BY sort_order ASC, rowid ASC"
     ))?;
-    let rows = stmt.query_map([], request_row)?;
-    Ok(opened(
-        conn,
-        rows.filter_map(|row| readable(row, "request")),
-    ))
-}
-
-fn opened(conn: &Connection, requests: impl Iterator<Item = SavedRequest>) -> Vec<SavedRequest> {
     let sealer = Sealer::for_connection(conn);
-    requests
-        .map(|mut request| {
-            sealer.open_request(&mut request);
-            request
-        })
-        .collect()
+    let rows = stmt.query_map([], |r| request_row(r, &sealer))?;
+    Ok(rows.filter_map(|row| readable(row, "request")).collect())
 }
 
-fn request_row(r: &Row<'_>) -> rusqlite::Result<Option<SavedRequest>> {
+fn request_row(r: &Row<'_>, sealer: &Sealer) -> rusqlite::Result<Option<SavedRequest>> {
     let Some(mut req) = decode::<SavedRequest>(
         r.get_ref(0)?.as_str()?,
         "request in collection",
@@ -54,6 +40,7 @@ fn request_row(r: &Row<'_>) -> rusqlite::Result<Option<SavedRequest>> {
     };
     req.group_id = r.get(1)?;
     req.sort_order = r.get(2)?;
+    sealer.open_request(r.get_ref(4)?.as_str()?, &mut req);
     Ok(Some(req))
 }
 

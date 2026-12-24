@@ -83,16 +83,30 @@ pub(crate) struct AppSession {
         skip_serializing_if = "crate::state::network::NetworkSettings::is_empty"
     )]
     pub network: crate::state::network::NetworkSettings,
+    /// Read from older sessions; `loom_store::vault::is_required` holds it now.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub require_vault: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub history_keeps_secrets: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub history_off: bool,
+    /// Days after which a history entry is deleted; 0 keeps it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub history_days: u16,
     /// The capture proxy's port and host lists.
     #[serde(
         default,
         skip_serializing_if = "crate::state::capture::CaptureSettings::is_default"
     )]
     pub capture: crate::state::capture::CaptureSettings,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(days: &u16) -> bool {
+    *days == 0
 }
 
 fn default_timeout_ms() -> u64 {

@@ -30,6 +30,8 @@ pub(crate) enum SettingsMsg {
     VaultImportDone(Result<(), String>),
     VaultRequireToggled,
     HistoryMaskToggled,
+    HistoryToggled,
+    HistoryDaysEdited(String),
     ProxyCaExportAsked,
     ProxyCaReadyToExport(Result<crate::state::capture::CaInfo, String>),
     ProxyCaReplaceAsked,

@@ -8,7 +8,8 @@ use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags, ffi};
 
-use crate::schema;
+use crate::error::DbError;
+use crate::{schema, vault};
 
 pub const APP_ID: &str = "com.softcafesolution.loom";
 const LOCK_FILE: &str = "loom.lock";
@@ -44,6 +45,8 @@ pub struct AppData {
     pub conn: Connection,
     /// `None` when this process may write.
     pub read_only: Option<ReadOnly>,
+    /// Why other users of this computer may be able to read the folder.
+    pub exposed: Option<String>,
     pub lock: DataDirLock,
 }
 
@@ -62,23 +65,76 @@ pub fn open_app_data(data_dir: &Path) -> rusqlite::Result<AppData> {
         return Ok(AppData {
             conn: open_read_only(data_dir)?,
             read_only: Some(ReadOnly::InUse),
+            exposed: None,
             lock: DataDirLock { _file: None },
         });
     };
+    let is_new = !data_dir.join(schema::DB_FILE).exists();
     let conn = schema::open(data_dir)?;
     if schema::is_newer(&conn)? {
         drop(conn);
         return Ok(AppData {
             conn: open_read_only(data_dir)?,
             read_only: Some(ReadOnly::NewerSchema),
+            exposed: None,
             lock,
         });
     }
+    if is_new {
+        vault::set_required(&conn, true).map_err(into_sql)?;
+    }
+    let exposed = keep_others_out(&conn, data_dir).map_err(into_sql)?;
     Ok(AppData {
         conn,
         read_only: None,
+        exposed,
         lock,
     })
+}
+
+fn into_sql(error: DbError) -> rusqlite::Error {
+    match error {
+        DbError::Sql(error) => error,
+        other => rusqlite::Error::ToSqlConversionFailure(Box::new(other)),
+    }
+}
+
+/// Limits a folder outside the user's profile to the user, once for each
+/// place. Says why when it can't.
+#[cfg(windows)]
+fn keep_others_out(conn: &Connection, data_dir: &Path) -> Result<Option<String>, DbError> {
+    use crate::folder_access::{FolderAccess, is_in_profile, limit_to_user};
+    const LIMITED: &str = "folder_limited";
+    if is_in_profile(data_dir) {
+        return Ok(None);
+    }
+    let place = fs::canonicalize(data_dir)
+        .unwrap_or_else(|_| data_dir.to_path_buf())
+        .to_string_lossy()
+        .into_owned();
+    if vault::meta(conn, LIMITED)?.as_deref() == Some(place.as_str()) {
+        return Ok(None);
+    }
+    Ok(match limit_to_user(data_dir) {
+        Ok(FolderAccess::Limited) => {
+            vault::set_meta(conn, LIMITED, &place)?;
+            None
+        }
+        Ok(FolderAccess::SharedWithOtherFiles) => {
+            Some("it holds other files too, so its permissions were left as they are".to_owned())
+        }
+        Err(e) => Some(format!("its permissions couldn't be limited ({e})")),
+    })
+}
+
+/// Loom's files are created readable by their owner only.
+#[cfg(not(windows))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "limiting a folder can fail on Windows"
+)]
+fn keep_others_out(_: &Connection, _: &Path) -> Result<Option<String>, DbError> {
+    Ok(None)
 }
 
 /// The directory's lock, or `None` when another process holds it. A file
@@ -127,7 +183,7 @@ pub(crate) fn restrict(path: &Path, mode: u32) -> io::Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
 }
 
-/// Windows profile directories are already private to their owner.
+/// Windows files take the rights of their folder: see [`keep_others_out`].
 #[cfg(not(unix))]
 pub(crate) fn restrict(_: &Path, _: u32) -> io::Result<()> {
     Ok(())

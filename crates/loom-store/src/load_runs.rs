@@ -1,7 +1,27 @@
 use loom_core::load::{KEPT_LOAD_RUNS, LoadSummary, SecondStats, StoredLoadRun};
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::de::DeserializeOwned;
 
 use crate::error::{DbError, atomically};
+use crate::vault::{Place, Sealer};
+
+const PLAN: &str = "plan_json";
+const SUMMARY: &str = "summary_json";
+const SERIES: &str = "series_json";
+
+fn place<'a>(id: &'a str, column: &'a str) -> Place<'a> {
+    Place::new("load_runs", id, column)
+}
+
+fn opened<T: DeserializeOwned>(
+    sealer: &Sealer,
+    id: &str,
+    column: &str,
+    stored: &str,
+) -> Result<T, DbError> {
+    let json = sealer.open_text(place(id, column), stored)?;
+    Ok(serde_json::from_str(&json)?)
+}
 
 pub(crate) fn list(conn: &Connection, collection_id: &str) -> Result<Vec<StoredLoadRun>, DbError> {
     let mut stmt = conn.prepare(
@@ -17,11 +37,14 @@ pub(crate) fn list(conn: &Connection, collection_id: &str) -> Result<Vec<StoredL
             r.get::<_, String>(4)?,
         ))
     })?;
+    let sealer = Sealer::for_connection(conn);
     let mut runs = Vec::new();
     for row in rows {
         let (id, collection_id, started_at, plan_json, summary_json) = row?;
-        let parsed = serde_json::from_str(&plan_json)
-            .and_then(|setup| Ok((setup, serde_json::from_str::<LoadSummary>(&summary_json)?)));
+        let parsed = opened(&sealer, &id, PLAN, &plan_json).and_then(|setup| {
+            let summary: LoadSummary = opened(&sealer, &id, SUMMARY, &summary_json)?;
+            Ok((setup, summary))
+        });
         match parsed {
             Ok((setup, summary)) => runs.push(StoredLoadRun {
                 id,
@@ -56,18 +79,20 @@ pub(crate) fn get(conn: &Connection, id: &str) -> Result<Option<StoredLoadRun>, 
     let Some((collection_id, started_at, plan_json, summary_json, series_json)) = row else {
         return Ok(None);
     };
-    let mut summary: LoadSummary = serde_json::from_str(&summary_json)?;
-    summary.series = serde_json::from_str::<Vec<SecondStats>>(&series_json)?;
+    let sealer = Sealer::for_connection(conn);
+    let mut summary: LoadSummary = opened(&sealer, id, SUMMARY, &summary_json)?;
+    summary.series = opened::<Vec<SecondStats>>(&sealer, id, SERIES, &series_json)?;
     Ok(Some(StoredLoadRun {
         id: id.to_owned(),
         collection_id,
         started_at,
-        setup: serde_json::from_str(&plan_json)?,
+        setup: opened(&sealer, id, PLAN, &plan_json)?,
         summary,
     }))
 }
 
 pub(crate) fn put(conn: &Connection, run: &StoredLoadRun) -> Result<(), DbError> {
+    let sealer = Sealer::for_connection(conn);
     let mut summary = run.summary.clone();
     let series = std::mem::take(&mut summary.series);
     atomically(conn, || {
@@ -78,9 +103,9 @@ pub(crate) fn put(conn: &Connection, run: &StoredLoadRun) -> Result<(), DbError>
                 run.id,
                 run.collection_id,
                 run.started_at,
-                serde_json::to_string(&run.setup)?,
-                serde_json::to_string(&summary)?,
-                serde_json::to_string(&series)?
+                sealer.json(place(&run.id, PLAN), &run.setup)?,
+                sealer.json(place(&run.id, SUMMARY), &summary)?,
+                sealer.json(place(&run.id, SERIES), &series)?
             ],
         )?;
         conn.execute(

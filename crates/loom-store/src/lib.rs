@@ -15,6 +15,8 @@ mod data_dir;
 mod environments;
 mod error;
 mod flows;
+#[cfg(windows)]
+mod folder_access;
 mod globals;
 mod graphql_schemas;
 mod groups;
@@ -28,6 +30,7 @@ mod reviews;
 mod rows;
 mod runs;
 mod schema;
+mod sealing;
 mod session;
 mod sqlite;
 mod thread;

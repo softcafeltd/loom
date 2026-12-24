@@ -2,7 +2,7 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-24 · **4 / 6 phases done** · Review finished at commit `f35053f`; S1 to S4 are done, S5 is next
+Last updated: 2026-12-24 · **5 / 6 phases done** · Review finished at commit `f35053f`; S1 to S5 are done, S6 is next
 
 **This file describes flaws that are not fixed yet. Do not publish it before phases S1 to S3 are released.**
 
@@ -14,7 +14,7 @@ Last updated: 2026-12-24 · **4 / 6 phases done** · Review finished at commit `
 | S2 | Credential leaks | DONE | S6 | plan approval |
 | S3 | Untrusted repositories and files | DONE | S6 | S1 |
 | S4 | Network settings and local servers | DONE | S6 | S2 |
-| S5 | Data at rest | NOT STARTED | S6 | plan approval, D3 |
+| S5 | Data at rest | DONE | S6 | plan approval, D3 |
 | S6 | Build chain, managed policy and retest | NOT STARTED | bank rollout | S1 to S5 |
 
 | Gate | Condition | Status |
@@ -186,26 +186,26 @@ None. Saved mock settings keep their value; a mock without saved settings gets t
 
 # Phase S5: Data at rest
 
-`Status: NOT STARTED` · Blocks S6 · Depends on plan approval, D3 · Est: large
+`Status: DONE` · Blocks S6 · Depends on plan approval, D3 · Est: large
 
-- [ ] S5.1 (F12) Seal history, saved responses, run results and the proxy password.
-- [ ] S5.2 (F12) Turn "Require encryption" on for new data folders.
-- [ ] S5.3 (F12) Add settings to keep no history and to delete history after a number of days.
-- [ ] S5.4 (F17) Tie each sealed value to its table, row and field; still read the old form.
-- [ ] S5.5 (F18) Restrict a custom data folder to the current user on Windows.
+- [x] S5.1 (F12) Seal history, saved responses, run results and the proxy password.
+- [x] S5.2 (F12) Turn "Require encryption" on for new data folders.
+- [x] S5.3 (F12) Add settings to keep no history and to delete history after a number of days.
+- [x] S5.4 (F17) Tie each sealed value to its table, row and field; still read the old form.
+- [x] S5.5 (F18) Restrict a custom data folder to the current user on Windows.
 
 ## 1. Backend Architecture
-A second sealed format in `loom-store`. Old rows are sealed in batches after a backup.
+A second sealed format, `enc:v2:`, in `loom-store`. History, runs, baselines, capture rules and the session are sealed whole. In requests, credentials and content are sealed field by field, so names and addresses survive a lost key (D3). `sealing.rs` converts old data one table at a time after a backup.
 
 ## 2. Database Schema & Flyway Migrations
-`4__sealed_content.sql`: a format marker per sealed table and an index for deletion by age.
+`4__sealed_content.sql`: the conversion steps already done. Deletion by age uses the existing `history_by_time` index. `vault_meta` holds whether encryption is required.
 
 ## 3. Frontend Integration Requirements
-History settings, and progress while old data is sealed.
+History settings under **Settings > Security**, with a plain statement of what is encrypted. No progress display: a 64 MB database converts in 2 seconds.
 
 **Exit criteria**
-- [ ] A search of the database files finds no test secret, body or response
-- [ ] A database from before the change opens with all data, and an interrupted conversion continues
+- [x] A search of the database files finds no test secret, body or response
+- [x] A database from before the change opens with all data, and an interrupted conversion continues
 
 # Phase S6: Build chain, managed policy and retest
 
@@ -238,7 +238,7 @@ Settings fixed by the policy show as locked, with the reason.
 | A foreign host gets no Digest answer | redirect test in `crates/loom-http/tests/wire.rs` | NOT STARTED |
 | No path sends a secret to a host that is not allowed | one test per sender | NOT STARTED |
 | Hostile files stay within limits | tests with generated files | NOT STARTED |
-| Stored data is unreadable without the key | byte search of a scratch database | NOT STARTED |
+| Stored data is unreadable without the key | byte search in `crates/loom-store/tests/sealing.rs` | DONE |
 | No connection while idle | network capture of an idle app | NOT STARTED |
 
 Manual checks:

@@ -14,6 +14,7 @@ use crate::ui::theme::{
 use super::{hint, rows, setting_row, switch};
 
 const KEY_FIELD_WIDTH: f32 = 380.0;
+const DAYS_FIELD_WIDTH: f32 = 120.0;
 
 pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let vault = &state.vault;
@@ -25,12 +26,28 @@ pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, M
     items.push(setting_row(
         t,
         "Require encryption",
-        "Save nothing when secrets can't be encrypted, instead of saving them unencrypted. Takes effect at the next start.",
+        "Save nothing when the data can't be encrypted, instead of saving it unencrypted. Takes effect at the next start.",
         switch(
             t,
             vault.require,
             Message::Settings(SettingsMsg::VaultRequireToggled),
         ),
+    ));
+    items.push(setting_row(
+        t,
+        "Keep history",
+        "Record the requests you send. Entries already recorded stay until you clear them.",
+        switch(
+            t,
+            !state.history_off,
+            Message::Settings(SettingsMsg::HistoryToggled),
+        ),
+    ));
+    items.push(setting_row(
+        t,
+        "Delete history after (days)",
+        "Older entries are deleted when Loom starts and when you send a request. Empty keeps the newest 100.",
+        history_days(state, t),
     ));
     items.push(setting_row(
         t,
@@ -57,28 +74,36 @@ pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, M
     page.into()
 }
 
+fn history_days<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
+    let days = match state.history_days {
+        0 => String::new(),
+        days => days.to_string(),
+    };
+    text_input("Never", &days)
+        .on_input(|text| Message::Settings(SettingsMsg::HistoryDaysEdited(text)))
+        .size(TEXT_SM)
+        .padding([SPACE_XS + 1.0, SPACE_MD])
+        .width(DAYS_FIELD_WIDTH)
+        .style(move |_, s| field::field_on(t, s, Surface::Raised))
+        .into()
+}
+
 fn status<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let vault = &state.vault;
     let (glyph, color, headline, detail) = match &vault.status {
         Some(VaultStatus::Sealed { keyring, .. }) => (
             icons::lock(),
             t.status.success,
-            "Secrets are encrypted on this computer",
+            "Your data is encrypted on this computer",
             format!(
-                "The key is kept in {keyring}. {} stored {} encrypted.",
-                vault.sealed.unwrap_or(0),
-                if vault.sealed == Some(1) {
-                    "value is"
-                } else {
-                    "values are"
-                }
+                "Credentials, secret variables, bodies, saved responses, history, runs and open tabs are encrypted, and the key is kept in {keyring}. Names, addresses, scripts and other headers of saved requests are not."
             ),
         ),
         Some(VaultStatus::Plaintext { reason }) => (
             icons::shield_alert(),
             t.status.warning,
-            "Secrets are stored unencrypted",
-            format!("Loom stores them as they are because {reason}"),
+            "Your data is stored unencrypted",
+            format!("Loom stores it as it is because {reason}"),
         ),
         Some(VaultStatus::Locked(locked)) => (
             icons::shield_alert(),

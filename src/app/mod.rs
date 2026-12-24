@@ -135,6 +135,9 @@ pub(crate) struct AppState {
     pub protection: crate::state::protection::Protection,
     pub reviews: crate::state::review::Reviews,
     pub history_keeps_secrets: bool,
+    pub history_off: bool,
+    /// Days after which a history entry is deleted; 0 keeps it.
+    pub history_days: u16,
     pub pending_export: Option<crate::state::export::PendingExport>,
     pub har_export: Option<crate::state::export::HarExport>,
     /// What an imported HAR file leaves out.

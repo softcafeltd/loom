@@ -434,6 +434,9 @@ fn remember_sent(
     status: u16,
     duration_ms: u64,
 ) {
+    if state.history_off {
+        return;
+    }
     // What was sent, under an id of its own: the tab's id would make
     // every entry from one tab reopen that tab.
     let mut sent = SavedRequest::from(request);
@@ -457,6 +460,7 @@ fn remember_sent(
     if state.history.len() > 100 {
         state.history.truncate(100);
     }
+    super::sidebar::history::forget_old(state);
 }
 
 fn tests_done(

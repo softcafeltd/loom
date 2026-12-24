@@ -1,5 +1,7 @@
 //! Which saved values are credentials, so a shared file can leave them out.
 
+use std::borrow::Cow;
+
 use serde_json::Value;
 
 use crate::domain::collection::SavedRequest;
@@ -43,17 +45,31 @@ pub const CREDENTIAL_HEADERS: [&str; 6] = [
     "X-Auth-Token",
 ];
 
-pub fn credential_values<'a>(
-    auth: [&'a mut String; 11],
-    cookies: &'a mut [KeyValue],
-    headers: &'a mut [KeyValue],
-) -> impl Iterator<Item = &'a mut String> {
-    let cookies = cookies.iter_mut().map(|row| &mut row.value);
-    let headers = headers
-        .iter_mut()
-        .filter(|row| is_credential_header(&row.key))
-        .map(|row| &mut row.value);
-    auth.into_iter().chain(cookies).chain(headers)
+/// A value inside a saved item. The name tells it from the item's other
+/// values and is part of how it is encrypted, so names never change.
+pub struct Field<'a> {
+    pub name: Cow<'static, str>,
+    pub value: &'a mut String,
+}
+
+impl<'a> Field<'a> {
+    pub fn new(name: impl Into<Cow<'static, str>>, value: &'a mut String) -> Self {
+        Self {
+            name: name.into(),
+            value,
+        }
+    }
+}
+
+fn row_values<'a>(
+    list: &'static str,
+    rows: &'a mut [KeyValue],
+    is_chosen: fn(&KeyValue) -> bool,
+) -> impl Iterator<Item = Field<'a>> {
+    rows.iter_mut()
+        .enumerate()
+        .filter(move |(_, row)| is_chosen(row))
+        .map(move |(index, row)| Field::new(format!("{list}/{index}"), &mut row.value))
 }
 
 pub fn is_credential_header(name: &str) -> bool {
@@ -63,48 +79,109 @@ pub fn is_credential_header(name: &str) -> bool {
 }
 
 pub fn request_credentials(request: &mut SavedRequest) -> impl Iterator<Item = &mut String> {
-    credential_values(
-        [
-            &mut request.bearer_token,
-            &mut request.basic_pass,
-            &mut request.api_key_value,
-            &mut request.jwt_secret,
-            &mut request.cookie_string,
-            &mut request.oauth2.access_token,
-            &mut request.oauth2.client_secret,
-            &mut request.oauth2.password,
-            &mut request.digest.pass,
-            &mut request.aws_sigv4.secret_key,
+    request_credential_fields(request).map(|field| field.value)
+}
+
+pub fn request_credential_fields(request: &mut SavedRequest) -> impl Iterator<Item = Field<'_>> {
+    let options = &mut request.protocol_options;
+    [
+        Field::new("bearer_token", &mut request.bearer_token),
+        Field::new("basic_pass", &mut request.basic_pass),
+        Field::new("api_key_value", &mut request.api_key_value),
+        Field::new("jwt_secret", &mut request.jwt_secret),
+        Field::new("cookie_string", &mut request.cookie_string),
+        Field::new("oauth2/access_token", &mut request.oauth2.access_token),
+        Field::new("oauth2/client_secret", &mut request.oauth2.client_secret),
+        Field::new("oauth2/password", &mut request.oauth2.password),
+        Field::new("digest/pass", &mut request.digest.pass),
+        Field::new("aws_sigv4/secret_key", &mut request.aws_sigv4.secret_key),
+        Field::new(
+            "aws_sigv4/session_token",
             &mut request.aws_sigv4.session_token,
-        ],
-        &mut request.cookies,
-        &mut request.headers,
-    )
-    .chain(request.protocol_options.credentials())
+        ),
+        Field::new("socket_io/auth", &mut options.socket_io.auth),
+        Field::new("mqtt/password", &mut options.mqtt.password),
+    ]
+    .into_iter()
+    .chain(row_values("cookies", &mut request.cookies, |_| true))
+    .chain(row_values("headers", &mut request.headers, |row| {
+        is_credential_header(&row.key)
+    }))
+}
+
+/// What `request` sends and what its saved examples hold: often personal or
+/// business data, though not a credential.
+pub fn request_content_fields(request: &mut SavedRequest) -> impl Iterator<Item = Field<'_>> {
+    let options = &mut request.protocol_options;
+    let mut fields = vec![
+        Field::new("body", &mut request.body),
+        Field::new("graphql_variables", &mut request.graphql_variables),
+        Field::new("socket_io/emit_args", &mut options.socket_io.emit_args),
+        Field::new("mqtt/publish", &mut options.mqtt.publish.payload),
+    ];
+    if let Some(will) = &mut options.mqtt.will {
+        fields.push(Field::new("mqtt/will", &mut will.payload));
+    }
+    if let Some(data) = &mut request.binary_file.file_data {
+        fields.push(Field::new("binary_file", data));
+    }
+    for (index, field) in request.form_data_fields.iter_mut().enumerate() {
+        fields.push(Field::new(format!("form/{index}"), &mut field.value));
+        if let Some(data) = &mut field.file_data {
+            fields.push(Field::new(format!("form/{index}/file"), data));
+        }
+    }
+    for (index, example) in request.examples.iter_mut().enumerate() {
+        fields.push(Field::new(
+            format!("examples/{index}/body"),
+            &mut example.body,
+        ));
+        for (header, (_, value)) in example.headers.iter_mut().enumerate() {
+            fields.push(Field::new(
+                format!("examples/{index}/headers/{header}"),
+                value,
+            ));
+        }
+    }
+    fields.into_iter()
 }
 
 pub fn auth_credentials(auth: &mut AuthSettings) -> impl Iterator<Item = &mut String> {
+    auth_credential_fields(auth).map(|field| field.value)
+}
+
+pub fn auth_credential_fields(auth: &mut AuthSettings) -> impl Iterator<Item = Field<'_>> {
     [
-        &mut auth.bearer.token,
-        &mut auth.basic.pass,
-        &mut auth.api_key.value,
-        &mut auth.jwt.secret,
-        &mut auth.cookie.cookies,
-        &mut auth.oauth2.access_token,
-        &mut auth.oauth2.client_secret,
-        &mut auth.oauth2.password,
-        &mut auth.digest.pass,
-        &mut auth.aws_sigv4.secret_key,
-        &mut auth.aws_sigv4.session_token,
+        Field::new("bearer/token", &mut auth.bearer.token),
+        Field::new("basic/pass", &mut auth.basic.pass),
+        Field::new("api_key/value", &mut auth.api_key.value),
+        Field::new("jwt/secret", &mut auth.jwt.secret),
+        Field::new("cookie/cookies", &mut auth.cookie.cookies),
+        Field::new("oauth2/access_token", &mut auth.oauth2.access_token),
+        Field::new("oauth2/client_secret", &mut auth.oauth2.client_secret),
+        Field::new("oauth2/password", &mut auth.oauth2.password),
+        Field::new("digest/pass", &mut auth.digest.pass),
+        Field::new("aws_sigv4/secret_key", &mut auth.aws_sigv4.secret_key),
+        Field::new("aws_sigv4/session_token", &mut auth.aws_sigv4.session_token),
     ]
     .into_iter()
 }
 
 pub fn variable_credentials(variables: &mut [Variable]) -> impl Iterator<Item = &mut String> {
+    variable_credential_fields(variables).map(|field| field.value)
+}
+
+pub fn variable_credential_fields(variables: &mut [Variable]) -> impl Iterator<Item = Field<'_>> {
     variables
         .iter_mut()
-        .filter(|variable| variable.kind == VariableKind::Secret)
-        .flat_map(|variable| std::iter::once(&mut variable.value).chain(variable.current.as_mut()))
+        .enumerate()
+        .filter(|(_, variable)| variable.kind == VariableKind::Secret)
+        .flat_map(|(index, variable)| {
+            let current = variable.current.as_mut();
+            [Field::new(format!("{index}/value"), &mut variable.value)]
+                .into_iter()
+                .chain(current.map(|value| Field::new(format!("{index}/current"), value)))
+        })
 }
 
 /// Blanks every credential [`is_secret_value`] flags in `request`: the
@@ -160,6 +237,45 @@ fn strip_group_secrets(group: &mut ImportedGroup) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_names_of_encrypted_fields_stay_as_they_were_saved() {
+        use crate::example::{ExampleMock, SavedExample};
+        let mut request = SavedRequest::new_in("c".into(), "r".into());
+        request.cookies = vec![row("sid", "1", true)];
+        request.headers = vec![row("Accept", "a", true), row("Cookie", "b", true)];
+        request.examples = vec![SavedExample {
+            id: "e".into(),
+            name: "e".into(),
+            status: 200,
+            status_text: String::new(),
+            headers: vec![("a".into(), "b".into())],
+            body: String::new(),
+            saved_at: 0,
+            mock: ExampleMock::default(),
+        }];
+        let mut names: Vec<_> = request_credential_fields(&mut request)
+            .map(|field| field.name.into_owned())
+            .collect();
+        names.extend(request_content_fields(&mut request).map(|field| field.name.into_owned()));
+        assert_eq!(
+            names.join(" "),
+            "bearer_token basic_pass api_key_value jwt_secret cookie_string oauth2/access_token \
+             oauth2/client_secret oauth2/password digest/pass aws_sigv4/secret_key \
+             aws_sigv4/session_token socket_io/auth mqtt/password cookies/0 headers/1 \
+             body graphql_variables socket_io/emit_args mqtt/publish \
+             examples/0/body examples/0/headers/0"
+        );
+        let names: Vec<_> = auth_credential_fields(&mut AuthSettings::default())
+            .map(|field| field.name.into_owned())
+            .collect();
+        assert_eq!(
+            names.join(" "),
+            "bearer/token basic/pass api_key/value jwt/secret cookie/cookies oauth2/access_token \
+             oauth2/client_secret oauth2/password digest/pass aws_sigv4/secret_key \
+             aws_sigv4/session_token"
+        );
+    }
 
     fn row(key: &str, value: &str, enabled: bool) -> KeyValue {
         KeyValue {

@@ -16,12 +16,12 @@ pub(crate) fn load(conn: &Connection) -> Result<Vec<Variable>, DbError> {
             Vec::new()
         })
     });
-    Sealer::for_connection(conn).open_variables(&mut variables);
+    Sealer::for_connection(conn).open_variables("globals", "1", &mut variables);
     Ok(variables)
 }
 
 pub(crate) fn save(conn: &Connection, variables: &[Variable]) -> Result<(), DbError> {
-    let json = Sealer::for_connection(conn).variables_json(variables)?;
+    let json = Sealer::for_connection(conn).variables_json("globals", "1", variables)?;
     conn.execute(
         "INSERT INTO globals (id, variables_json) VALUES (1, ?1)
          ON CONFLICT(id) DO UPDATE SET variables_json = excluded.variables_json",

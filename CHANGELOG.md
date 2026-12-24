@@ -32,6 +32,11 @@ Notable changes to Loom. The format follows [Keep a Changelog](https://keepachan
 - Files over 100 MB are refused in repositories and by `loom-cli`.
 - WebSocket and Socket.IO use the certificate authority, client certificate and TLS version from Settings. WebSocket, Socket.IO, gRPC, MQTT and captured HTTPS connections use the proxy.
 - TLS settings that cannot be used stop a request instead of being replaced by the defaults.
+- Bodies, saved responses, history, run results, open tabs and settings are encrypted, not only credentials. The first start converts existing data and keeps a copy until the next one. Older versions can then read the data but not change it.
+- An encrypted value opens only in the field it was saved in.
+- New data folders require encryption. Without a system keyring, nothing is saved until **Require encryption** is turned off.
+- History can be turned off or deleted after a number of days.
+- On Windows, a data folder outside the user's profile is limited to the user.
 - The capture proxy needs a login, and shows the client certificate only when asked to.
 - New mocks no longer let web pages of other origins read their answers, and no mock answers calls that name another host. `loom-cli mock` has `--cors` to allow web pages.
 

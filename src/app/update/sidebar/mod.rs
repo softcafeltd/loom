@@ -3,7 +3,7 @@ mod bulk;
 mod delete;
 mod environments;
 mod folder_dialog;
-pub(in crate::app::update) mod history;
+pub(crate) mod history;
 mod script_help;
 mod scripts_dialog;
 mod tree;

@@ -9,6 +9,9 @@ use crate::state::vault::RecoveryText;
 const MIN_ZOOM: f64 = 0.5;
 const MAX_ZOOM: f64 = 2.0;
 
+/// Ten years.
+const MAX_HISTORY_DAYS: u16 = 3650;
+
 fn apply_theme(state: &mut AppState, idx: usize) {
     state.theme_idx = idx;
     crate::ui::theme::Palette::set_theme_idx(idx);
@@ -120,7 +123,9 @@ pub(super) fn handle(state: &mut AppState, msg: SettingsMsg) -> Task<Message> {
         }
         SettingsMsg::VaultImported => return import_recovery_key(state),
         SettingsMsg::VaultImportDone(done) => vault_import_done(state, done),
-        SettingsMsg::VaultRequireToggled => state.vault.require = !state.vault.require,
+        SettingsMsg::VaultRequireToggled => toggle_required_encryption(state),
+        SettingsMsg::HistoryToggled => state.history_off = !state.history_off,
+        SettingsMsg::HistoryDaysEdited(text) => set_history_days(state, &text),
         SettingsMsg::HistoryMaskToggled => {
             state.history_keeps_secrets = !state.history_keeps_secrets;
         }
@@ -134,10 +139,7 @@ pub(super) fn handle(state: &mut AppState, msg: SettingsMsg) -> Task<Message> {
         SettingsMsg::CompanyLinkCopied(link) => {
             return iced::clipboard::write(link.address().to_owned());
         }
-        SettingsMsg::LicencesToggled => {
-            state.about.licences_shown = !state.about.licences_shown;
-            state.about.open_licence = None;
-        }
+        SettingsMsg::LicencesToggled => toggle_licences(state),
         SettingsMsg::LicenceOpened(index) => state.about.open_licence = Some(index),
         SettingsMsg::LicenceClosed => state.about.open_licence = None,
         SettingsMsg::ProxyCaExportAsked => return super::capture_ca::export(state),
@@ -151,6 +153,26 @@ pub(super) fn handle(state: &mut AppState, msg: SettingsMsg) -> Task<Message> {
         }
     }
     Task::none()
+}
+
+fn toggle_required_encryption(state: &mut AppState) {
+    state.vault.require = !state.vault.require;
+    if let Some(store) = &state.store {
+        store.require_encryption(state.vault.require);
+    }
+}
+
+fn set_history_days(state: &mut AppState, text: &str) {
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    state.history_days = digits
+        .parse()
+        .map_or(0, |days: u32| u16::try_from(days).unwrap_or(u16::MAX))
+        .min(MAX_HISTORY_DAYS);
+}
+
+fn toggle_licences(state: &mut AppState) {
+    state.about.licences_shown = !state.about.licences_shown;
+    state.about.open_licence = None;
 }
 
 fn vault_import_done(state: &mut AppState, done: Result<(), String>) {
@@ -325,8 +347,6 @@ mod tests {
         let (mut state, dir) = app();
         let _ = send(&mut state, SettingsMsg::VaultRequireToggled);
         assert!(state.vault.require);
-        assert!(state.session_dirty);
-
         let _ = send(&mut state, SettingsMsg::VaultImportEdited("abc".into()));
         let _ = send(
             &mut state,
@@ -341,10 +361,57 @@ mod tests {
         assert!(state.vault.import_text.is_empty());
         assert!(matches!(&state.vault.outcome, Some(Ok(m)) if m.contains("Restart")));
 
-        crate::app::session::persist_session(&mut state);
+        drop(state);
+        let mut state = crate::app::boot::load(dir.path().to_path_buf());
+        assert!(state.vault.require);
+        assert!(!state.store.as_ref().unwrap().writable());
+
+        let _ = send(&mut state, SettingsMsg::VaultRequireToggled);
         drop(state);
         let state = crate::app::boot::load(dir.path().to_path_buf());
-        assert!(state.vault.require);
+        assert!(!state.vault.require, "it can be turned off again");
+        assert!(state.store.as_ref().unwrap().writable());
+    }
+
+    #[test]
+    fn history_can_be_off_or_deleted_by_age_and_both_survive_a_restart() {
+        const DAY_MS: i64 = 86_400_000;
+        let (mut state, dir) = app();
+        let entry_of = |age: i64| {
+            let request = crate::domain::collection::SavedRequest::new_in("c".into(), "r".into());
+            let mut entry = crate::domain::history::HistoryEntry::new(request, 200, 1);
+            entry.timestamp -= age * DAY_MS;
+            entry
+        };
+        for age in [0, 6, 8, 40] {
+            let entry = entry_of(age);
+            state.history.push(entry.summary());
+            crate::services::storage::add_history(&state.db(), entry).unwrap();
+        }
+        let stored = |state: &AppState| {
+            crate::services::storage::history_summaries(&state.db(), 10)
+                .unwrap()
+                .len()
+        };
+
+        for typed in ["3", "30", "30 days"] {
+            let _ = send(&mut state, SettingsMsg::HistoryDaysEdited(typed.into()));
+        }
+        assert_eq!(state.history_days, 30);
+        assert_eq!(
+            (state.history.len(), stored(&state)),
+            (4, 4),
+            "nothing goes while the number is typed"
+        );
+        let _ = send(&mut state, SettingsMsg::HistoryToggled);
+        crate::app::session::persist_session(&mut state);
+        drop(state);
+
+        let mut state = crate::app::boot::load(dir.path().to_path_buf());
+        assert!(state.history_off);
+        assert_eq!((state.history.len(), stored(&state)), (3, 3));
+        let _ = send(&mut state, SettingsMsg::HistoryDaysEdited(String::new()));
+        assert_eq!(state.history_days, 0);
     }
 
     #[test]
@@ -372,7 +439,7 @@ mod tests {
                 cert_pem: String::new(),
                 created_at: 0,
             });
-            std::hint::black_box(crate::ui::settings::view(&state));
+            crate::test_window::TestWindow::new().save(&state, "settings_security");
         }
     }
 

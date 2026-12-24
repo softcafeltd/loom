@@ -77,6 +77,18 @@ impl Store {
         }));
     }
 
+    /// Keeps the choice even when it is the reason that nothing is saved.
+    pub(crate) fn require_encryption(&self, is_required: bool) {
+        let failed = self.failed.clone();
+        drop(self.thread.run(move |store| {
+            let saved = loom_store::vault::set_required(store.connection(), is_required);
+            if let Err(e) = saved {
+                let _ = failed.send(Message::App(AppMsg::StoreFailed(e.to_string())));
+            }
+            Ok(())
+        }));
+    }
+
     /// Runs `job`, which only reads, after every write queued before it.
     pub(crate) fn read<T: Send + 'static>(
         &self,

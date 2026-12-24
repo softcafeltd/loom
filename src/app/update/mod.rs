@@ -34,7 +34,7 @@ mod review;
 mod runner;
 mod save_dialog;
 mod settings;
-mod sidebar;
+pub(crate) mod sidebar;
 mod var_card;
 mod window;
 

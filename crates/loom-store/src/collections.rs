@@ -23,10 +23,11 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Collection>, DbError> {
         let mut variables: Vec<Variable> =
             serde_json::from_str(&variables_json).unwrap_or_default();
         let mut auth: AuthSettings = serde_json::from_str(&auth_json).unwrap_or_default();
-        sealer.open_variables(&mut variables);
-        sealer.open_auth(&mut auth);
+        let id: String = r.get(0)?;
+        sealer.open_variables("collections", &id, &mut variables);
+        sealer.open_auth("collections", &id, &mut auth);
         Ok(Collection {
-            id: r.get(0)?,
+            id,
             name: r.get(1)?,
             created_at: r.get(2)?,
             variables,
@@ -55,9 +56,9 @@ pub(crate) fn insert(conn: &Connection, c: &Collection) -> Result<(), DbError> {
             c.id,
             c.name,
             c.created_at,
-            sealer.variables_json(&c.variables)?,
+            sealer.variables_json("collections", &c.id, &c.variables)?,
             passthrough_json(&c.passthrough)?,
-            sealer.auth_json(&c.auth)?,
+            sealer.auth_json("collections", &c.id, &c.auth)?,
             baseline_rules_json(&c.baseline_rules)?
         ],
     )?;
@@ -78,9 +79,9 @@ pub(crate) fn upsert(conn: &Connection, c: &Collection) -> Result<(), DbError> {
             c.id,
             c.name,
             c.created_at,
-            sealer.variables_json(&c.variables)?,
+            sealer.variables_json("collections", &c.id, &c.variables)?,
             passthrough_json(&c.passthrough)?,
-            sealer.auth_json(&c.auth)?,
+            sealer.auth_json("collections", &c.id, &c.auth)?,
             baseline_rules_json(&c.baseline_rules)?
         ],
     )?;

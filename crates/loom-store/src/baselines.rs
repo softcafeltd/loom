@@ -2,6 +2,15 @@ use loom_core::baseline::{Snapshot, StoredBaseline};
 use rusqlite::{Connection, params};
 
 use crate::error::{DbError, atomically};
+use crate::vault::{Place, Sealer};
+
+fn row_of(request_id: &str, env_id: &str) -> String {
+    format!("{request_id}/{env_id}")
+}
+
+fn place(row: &str) -> Place<'_> {
+    Place::new("baselines", row, "snapshot_json")
+}
 
 pub(crate) fn all(conn: &Connection) -> Result<Vec<StoredBaseline>, DbError> {
     let mut stmt = conn.prepare(
@@ -16,10 +25,16 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<StoredBaseline>, DbError> {
             r.get::<_, String>(3)?,
         ))
     })?;
+    let sealer = Sealer::for_connection(conn);
     let mut baselines = Vec::new();
     for row in rows {
         let (request_id, env_id, recorded_at, json) = row?;
-        match serde_json::from_str::<Snapshot>(&json) {
+        let row = row_of(&request_id, &env_id);
+        let snapshot = sealer
+            .open_text(place(&row), &json)
+            .map_err(DbError::from)
+            .and_then(|json| Ok(serde_json::from_str::<Snapshot>(&json)?));
+        match snapshot {
             Ok(snapshot) => baselines.push(StoredBaseline {
                 env_id,
                 recorded_at,
@@ -41,12 +56,14 @@ pub(crate) fn put(conn: &Connection, baselines: &[StoredBaseline]) -> Result<(),
              ON CONFLICT(request_id, env_id) DO UPDATE SET \
              recorded_at = excluded.recorded_at, snapshot_json = excluded.snapshot_json",
         )?;
+        let sealer = Sealer::for_connection(conn);
         for baseline in baselines {
+            let row = row_of(&baseline.snapshot.request_id, &baseline.env_id);
             stmt.execute(params![
                 baseline.snapshot.request_id,
                 baseline.env_id,
                 baseline.recorded_at,
-                serde_json::to_string(&baseline.snapshot)?
+                sealer.json(place(&row), &baseline.snapshot)?
             ])?;
         }
         Ok(())

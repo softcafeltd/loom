@@ -15,6 +15,8 @@ use crate::message::{Message, SidebarMsg};
 use crate::services::storage;
 use crate::state::tabs::RequestTabState;
 
+const DAY_MS: i64 = 86_400_000;
+
 pub(super) fn open(state: &mut AppState, id: String) -> Task<Message> {
     let Some(store) = &state.store else {
         state.status_message =
@@ -72,6 +74,21 @@ pub(in crate::app::update) fn live_request(state: &AppState, id: &str) -> Option
     let mut request = Request::from(saved.clone());
     request.auth = request.auth.resolved_against(&parent);
     Some(SavedRequest::from(request))
+}
+
+/// Drops the entries older than the settings allow.
+pub(crate) fn forget_old(state: &mut AppState) {
+    if state.history_days == 0 {
+        return;
+    }
+    let oldest = loom_core::time::now_millis() - i64::from(state.history_days) * DAY_MS;
+    state.history.retain(|entry| entry.timestamp >= oldest);
+    if let Some(store) = &state.store {
+        store.write_with(
+            move |store| loom_core::store::HistoryStore::delete_history_before(store, oldest),
+            |e| Message::App(crate::message::AppMsg::StoreFailed(e)),
+        );
+    }
 }
 
 /// Drops one entry from the list and the database.

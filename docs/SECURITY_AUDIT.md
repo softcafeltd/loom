@@ -22,18 +22,32 @@ This is a review of the source code by the maintainers. No outside party has aud
 
 ## Stored secrets
 
-**What is protected.** Auth fields, cookies, credential headers, and variables marked secret are encrypted in `loom.db`. Names, URLs, bodies and everything else stay readable.
+**What is protected.** These are encrypted in `loom.db`:
+
+- auth fields, cookies, credential headers and variables marked secret
+- request bodies, form fields and saved example responses
+- history, runner and load test results, and recorded baselines
+- open tabs and all settings, which include the proxy password
+- capture rules
+
+These stay readable, so that collections survive a lost key: names, addresses, query parameters, scripts, other headers, variables not marked secret, flows, mocks, API descriptions and the list of Git repositories. Repositories themselves are ordinary files.
 
 **Against whom.** Someone who gets a copy of the database, for example from a backup or a synced folder. Not against programs running as the same user, which can ask the keyring for the key as Loom does.
 
-**How.** XChaCha20-Poly1305 with a random 256-bit key and a new random nonce for each value. The key is kept in Windows Credential Manager, macOS Keychain or the Linux Secret Service, under `com.softcafesolution.loom`, with a separate key for each data directory.
+**How.** XChaCha20-Poly1305 with a random 256-bit key and a new random nonce for each value. Each value is tied to its table, row and field, so a copy put anywhere else does not open. The key is kept in Windows Credential Manager, macOS Keychain or the Linux Secret Service, under `com.softcafesolution.loom`, with a separate key for each data directory.
+
+**Data of older versions.** It is encrypted in this form at the first start, after a copy is made as `loom.db.pre-vault`. The copy is deleted at the next successful start. An interrupted conversion goes on at the next start. Older versions of Loom can then only read the data, not change it.
 
 **Older copies.** A value typed before its variable was marked secret was stored readable until then. Loom overwrites replaced and deleted data in the database, and empties the database's journal when the app closes, so no readable copy stays in those files. After a crash the journal keeps it until the next normal close. Backups made in the meantime, and blocks an SSD has set aside, are outside Loom's reach.
 
 **When it fails.**
 
-- No keyring: secrets are stored unencrypted and the status bar says so. With **Require encryption** on, Loom opens read-only instead.
+- No keyring: with **Require encryption** on, as it is for every new data folder, Loom saves nothing and says so. With it off, data is stored unencrypted and the status bar says so.
 - Missing or wrong key: Loom opens read-only and asks for the recovery key. It never sends encrypted text as a credential.
+
+**History.** It can be turned off, or deleted after a number of days, under **Settings > Security**. By default the newest 100 requests are kept, without credentials.
+
+**Data folder.** The default folder is in the user's profile. A folder elsewhere is limited to the user, the system and administrators; if that is not possible, Loom says so.
 
 **Command line.** `loom-cli` reads the same data and key, and never writes secrets. It stops with exit code 2 if the key is missing or wrong.
 
@@ -41,8 +55,8 @@ This is a review of the source code by the maintainers. No outside party has aud
 
 **Remaining risks.**
 
-- Secrets typed directly into a URL or body are stored as typed, in history too. The address kept with a GraphQL schema leaves out the query and any sign-in.
-- A password inside a proxy address in Settings is stored unencrypted.
+- Secrets typed directly into an address or a script are stored readable in the collection. The address kept with a GraphQL schema leaves out the query and any sign-in.
+- Someone who can write to the database can put back an older copy of it, or delete data.
 - Copying the recovery key puts it on the system clipboard.
 
 ## Files

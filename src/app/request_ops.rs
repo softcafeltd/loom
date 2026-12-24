@@ -1111,5 +1111,20 @@ mod tests {
             Message::Settings(SettingsMsg::HistoryMaskToggled),
         );
         assert!(crate::app::session::session_from_state(&state).history_keeps_secrets);
+
+        let listed = state.history.len();
+        let _ =
+            crate::app::update::update(&mut state, Message::Settings(SettingsMsg::HistoryToggled));
+        let (url, server) = serve_once();
+        state.tabs.active_tab_mut().url = url;
+        act(&mut state, RequestMsg::Send);
+        server.join().unwrap();
+        assert_eq!(state.history.len(), listed, "nothing is recorded");
+        assert_eq!(
+            crate::services::storage::history_summaries(&state.db(), 10)
+                .unwrap()
+                .len(),
+            listed
+        );
     }
 }

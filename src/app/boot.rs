@@ -88,6 +88,8 @@ fn preload_highlighting() {
 /// registry. Separate from `init` so tests can boot against a scratch dir.
 #[cfg(test)]
 pub(crate) fn load(data_dir: PathBuf) -> AppState {
+    // A folder that exists isn't a new one, which would require encryption.
+    let _ = storage::open(&data_dir);
     load_with(
         data_dir,
         Arc::new(MemoryKeyStore::unavailable("tests use no OS keyring")),
@@ -102,12 +104,16 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
     crate::services::previews::clear(&data_dir);
     // Another running Loom, or data from a newer one, opens read-only:
     // two writers would each overwrite the other's session.
+    let mut exposed = None;
     let (db, mut storage_error, data_lock) = match storage::open_app_data(&data_dir) {
-        Ok(data) => (
-            Some(SqliteStore::from_connection(data.conn)),
-            data.read_only.map(|why| why.to_string()),
-            Some(data.lock),
-        ),
+        Ok(data) => {
+            exposed = data.exposed;
+            (
+                Some(SqliteStore::from_connection(data.conn)),
+                data.read_only.map(|why| why.to_string()),
+                Some(data.lock),
+            )
+        }
         Err(e) => (
             None,
             Some(format!(
@@ -156,13 +162,23 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         })
         .unwrap_or_default();
 
-    let (mut session, status_message) = db
+    let is_locked = matches!(vault_status, Some(VaultStatus::Locked(_)));
+    let (mut session, session_note) = db
         .as_ref()
+        .filter(|_| !is_locked)
         .map_or((None, None), |db| read_session(db.connection(), writable));
-    let require_vault = session.as_ref().is_some_and(|s| s.require_vault);
+    let status_message = session_note.or_else(|| {
+        exposed.map(|why| {
+            format!("Other users of this computer may be able to read Loom's data folder: {why}.")
+        })
+    });
+    let require_vault = db
+        .as_ref()
+        .and_then(|db| storage::vault::is_required(db.connection()).ok().flatten())
+        .unwrap_or_else(|| session.as_ref().is_some_and(|s| s.require_vault));
     if require_vault && writable && matches!(vault_status, Some(VaultStatus::Plaintext { .. })) {
         storage_error = Some(
-            "Require encryption is on, but secrets can't be encrypted here, so nothing is saved."
+            "Require encryption is on, but this computer has no place for the key, so nothing is saved. To save without encryption, turn it off under Settings > Security and restart."
                 .to_owned(),
         );
         writable = false;
@@ -178,9 +194,6 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         .as_ref()
         .filter(|_| matches!(vault_status, Some(VaultStatus::Sealed { .. })))
         .and_then(|db| capture_authority(db.connection()));
-    let sealed = db
-        .as_ref()
-        .and_then(|db| storage::vault::sealed_count(db.connection()).ok());
     let store = db.and_then(|db| {
         Store::spawn(db, writable)
             .map_err(|e| {
@@ -256,6 +269,8 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         protection: Default::default(),
         reviews: crate::state::review::Reviews::from_saved(reviews),
         history_keeps_secrets: false,
+        history_off: false,
+        history_days: 0,
         pending_export: None,
         har_export: None,
         har_options: Default::default(),
@@ -305,13 +320,14 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         network_error: None,
         capture: crate::state::capture::CapturePanel::new(proxy_ca, proxy_rules),
         flow_editor: None,
-        vault: crate::state::vault::VaultPanel::new(keys, vault_status, require_vault, sealed),
+        vault: crate::state::vault::VaultPanel::new(keys, vault_status, require_vault),
         session_dirty: newly_sealed,
         session_changed_at: std::time::Instant::now(),
         keyboard_modifiers: iced::keyboard::Modifiers::default(),
     };
     if let Some(sess) = &session {
         crate::app::session::restore_settings(&mut state, sess);
+        crate::app::update::sidebar::history::forget_old(&mut state);
     }
     state
 }

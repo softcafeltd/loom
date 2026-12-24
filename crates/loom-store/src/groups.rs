@@ -17,9 +17,10 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<Group>, DbError> {
         let auth_json: String = r.get(5)?;
         let mut auth =
             serde_json::from_str(&auth_json).unwrap_or_else(|_| AuthSettings::inheriting());
-        sealer.open_auth(&mut auth);
+        let id: String = r.get(0)?;
+        sealer.open_auth("groups", &id, &mut auth);
         Ok(Group {
-            id: r.get(0)?,
+            id,
             parent_id: r.get(1)?,
             parent_is_collection: r.get(2)?,
             name: r.get(3)?,
@@ -40,7 +41,7 @@ pub(crate) fn insert(conn: &Connection, g: &Group) -> Result<(), DbError> {
             g.parent_is_collection,
             g.name,
             g.sort_order,
-            Sealer::for_connection(conn).auth_json(&g.auth)?
+            Sealer::for_connection(conn).auth_json("groups", &g.id, &g.auth)?
         ],
     )?;
     Ok(())
@@ -49,7 +50,10 @@ pub(crate) fn insert(conn: &Connection, g: &Group) -> Result<(), DbError> {
 pub(crate) fn set_auth(conn: &Connection, id: &str, auth: &AuthSettings) -> Result<(), DbError> {
     conn.execute(
         "UPDATE groups SET auth_json=?1 WHERE id=?2",
-        params![Sealer::for_connection(conn).auth_json(auth)?, id],
+        params![
+            Sealer::for_connection(conn).auth_json("groups", id, auth)?,
+            id
+        ],
     )?;
     Ok(())
 }

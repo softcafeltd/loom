@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use loom_core::domain::environment::AppEnvironment;
+use loom_core::secrets::Field;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
@@ -25,7 +26,7 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<AppEnvironment>, DbError> {
     let rows = stmt.query_map([], |r| {
         let id: String = r.get(0)?;
         let mut variables = variables(r.get_ref(2)?.as_str()?, &id);
-        sealer.unseal_all(variables.values_mut());
+        sealer.unseal_all("environments", &id, fields(&mut variables));
         let flags = flags(r.get_ref(4)?.as_str()?, &id);
         let disabled = flags
             .disabled
@@ -48,6 +49,13 @@ pub(crate) fn all(conn: &Connection) -> Result<Vec<AppEnvironment>, DbError> {
 }
 
 /// Unreadable flags load as none: every variable enabled, none secret.
+/// The variables as fields named after them.
+fn fields(variables: &mut HashMap<String, String>) -> impl Iterator<Item = Field<'_>> {
+    variables
+        .iter_mut()
+        .map(|(name, value)| Field::new(name.clone(), value))
+}
+
 fn flags(json: &str, env_id: &str) -> Flags {
     serde_json::from_str(json).unwrap_or_else(|e| {
         eprintln!("loom: environment {env_id} has unreadable variable flags: {e}");
@@ -71,14 +79,14 @@ fn variables(json: &str, env_id: &str) -> HashMap<String, String> {
 /// what is still there to be repaired.
 pub(crate) fn save(conn: &Connection, env: &AppEnvironment) -> Result<(), DbError> {
     let sealer = Sealer::for_connection(conn);
-    let mut all: HashMap<&String, String> = env
+    let mut all: HashMap<String, String> = env
         .all_values()
-        .map(|(name, value)| (name, value.clone()))
+        .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
     sealer.seal_all(
-        all.iter_mut()
-            .filter(|(name, _)| env.secret.contains(name.as_str()))
-            .map(|(_, value)| value),
+        "environments",
+        &env.id,
+        fields(&mut all).filter(|field| env.secret.contains(field.name.as_ref())),
     )?;
     let variables = serde_json::to_string(&all)?;
     let flags = serde_json::to_string(&Flags {

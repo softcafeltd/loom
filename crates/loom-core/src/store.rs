@@ -183,6 +183,9 @@ pub trait HistoryStore {
     /// Removes the entry with `id`; an unknown id is not an error.
     fn delete_history_entry(&mut self, id: &str) -> Result<(), StoreError>;
 
+    /// Removes the entries from before `timestamp`, in milliseconds.
+    fn delete_history_before(&mut self, timestamp: i64) -> Result<(), StoreError>;
+
     fn clear_history(&mut self) -> Result<(), StoreError>;
 }
 

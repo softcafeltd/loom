@@ -17,7 +17,6 @@ pub(crate) struct VaultPanel {
     pub status: Option<VaultStatus>,
     pub warning: Option<String>,
     pub require: bool,
-    pub sealed: Option<u64>,
     pub recovery_shown: Option<RecoveryText>,
     pub import_text: Zeroizing<String>,
     pub importing: bool,
@@ -25,12 +24,7 @@ pub(crate) struct VaultPanel {
 }
 
 impl VaultPanel {
-    pub(crate) fn new(
-        keys: Arc<dyn KeyStore>,
-        status: Option<VaultStatus>,
-        require: bool,
-        sealed: Option<u64>,
-    ) -> Self {
+    pub(crate) fn new(keys: Arc<dyn KeyStore>, status: Option<VaultStatus>, require: bool) -> Self {
         let warning = match &status {
             Some(status @ (VaultStatus::Plaintext { .. } | VaultStatus::Locked(_))) => {
                 Some(status.to_string())
@@ -42,7 +36,6 @@ impl VaultPanel {
             status,
             warning,
             require,
-            sealed,
             recovery_shown: None,
             import_text: Zeroizing::new(String::new()),
             importing: false,

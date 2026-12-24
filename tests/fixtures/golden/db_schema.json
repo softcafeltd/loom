@@ -656,6 +656,15 @@
       "primary_key": false
     }
   ],
+  "sealed_content": [
+    {
+      "name": "step",
+      "type": "TEXT",
+      "not_null": false,
+      "default": null,
+      "primary_key": true
+    }
+  ],
   "session": [
     {
       "name": "key",

@@ -2,7 +2,11 @@
 //! is logged and skipped, and stays in the table, instead of failing the
 //! whole load and hiding everything else.
 
+use std::borrow::Cow;
+
 use serde::de::DeserializeOwned;
+
+use crate::vault::{Place, Sealer};
 
 /// The row if it read cleanly and decoded, else `None` (logged).
 pub(crate) fn readable<T>(row: rusqlite::Result<Option<T>>, what: &str) -> Option<T> {
@@ -16,5 +20,18 @@ pub(crate) fn readable<T>(row: rusqlite::Result<Option<T>>, what: &str) -> Optio
 pub(crate) fn decode<T: DeserializeOwned>(json: &str, what: &str, id: &str) -> Option<T> {
     serde_json::from_str(json)
         .map_err(|e| eprintln!("loom: skipping unreadable {what} {id}: {e}"))
+        .ok()
+}
+
+/// The text stored at `place`, or `None` (logged) when it can't be opened.
+pub(crate) fn opened<'a>(
+    sealer: &Sealer,
+    place: Place<'_>,
+    stored: &'a str,
+    what: &str,
+) -> Option<Cow<'a, str>> {
+    sealer
+        .open_text(place, stored)
+        .map_err(|e| eprintln!("loom: skipping {what}: {e}"))
         .ok()
 }

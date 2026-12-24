@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -5,7 +6,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use chacha20poly1305::aead::{Aead, Generate, Key, KeyInit};
+use chacha20poly1305::aead::{Aead, Generate, Key, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
@@ -14,18 +15,27 @@ pub use zeroize::Zeroizing;
 use loom_core::domain::collection::SavedRequest;
 use loom_core::domain::model::AuthSettings;
 use loom_core::domain::variable::Variable;
-use loom_core::secrets::{auth_credentials, request_credentials, variable_credentials};
+use loom_core::secrets::{
+    Field, auth_credential_fields, request_content_fields, request_credential_fields,
+    variable_credential_fields,
+};
+use serde::Serialize;
+use serde_json::Value;
 
-use crate::error::{DbError, atomically};
-use crate::{collections, environments, globals, groups, proxy_rules, requests};
+use crate::error::DbError;
+use crate::sealing;
 
-pub const SEALED_PREFIX: &str = "enc:v1:";
+pub const SEALED_PREFIX: &str = "enc:v2:";
+/// Values sealed by the first versions, which open wherever they are put.
+pub(crate) const UNBOUND_PREFIX: &str = "enc:v1:";
 
 pub const BACKUP_FILE: &str = "loom.db.pre-vault";
 
+const REQUIRED: &str = "required";
 const KEY_LEN: usize = 32;
 const NONCE_LEN: usize = 24;
 const CHECK_TEXT: &str = "loom vault key check v1";
+const CHECK_PLACE: Place<'static> = Place::new("vault_meta", "key_check", "value");
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum VaultError {
@@ -33,6 +43,10 @@ pub enum VaultError {
     Malformed,
     #[error("the sealed value does not open with this key")]
     WrongKey,
+    #[error("the sealed value is in an old form that this data no longer uses")]
+    Outdated,
+    #[error("the value is sealed and its key isn't loaded")]
+    NoKey,
     #[error("the value could not be sealed")]
     SealFailed,
     #[error("a recovery key is 32 bytes as base64")]
@@ -78,9 +92,36 @@ impl fmt::Debug for VaultKey {
     }
 }
 
+/// Where a sealed value is kept. It opens there only, so a value copied to
+/// another row or field, such as one sent to another server, is refused.
+#[derive(Debug, Clone, Copy)]
+pub struct Place<'a> {
+    table: &'a str,
+    row: &'a str,
+    field: &'a str,
+}
+
+impl<'a> Place<'a> {
+    pub const fn new(table: &'a str, row: &'a str, field: &'a str) -> Self {
+        Self { table, row, field }
+    }
+
+    /// Each part with its length, so no two places read the same.
+    fn to_bytes(self) -> Vec<u8> {
+        [self.table, self.row, self.field]
+            .iter()
+            .flat_map(|part| {
+                let length = part.len() as u64;
+                length.to_le_bytes().into_iter().chain(part.bytes())
+            })
+            .collect()
+    }
+}
+
 #[derive(Clone)]
 pub struct Vault {
     cipher: Arc<XChaCha20Poly1305>,
+    reads_unbound: bool,
 }
 
 impl fmt::Debug for Vault {
@@ -95,14 +136,28 @@ impl Vault {
             cipher: Arc::new(XChaCha20Poly1305::new(&Key::<XChaCha20Poly1305>::from(
                 *key.0,
             ))),
+            reads_unbound: false,
         }
     }
 
-    pub fn seal(&self, plain: &str) -> Result<String, VaultError> {
+    /// Opens values of the first versions too, for data that still has them.
+    #[must_use]
+    pub fn reading_unbound(self) -> Self {
+        Self {
+            reads_unbound: true,
+            ..self
+        }
+    }
+
+    pub fn seal(&self, place: Place<'_>, plain: &str) -> Result<String, VaultError> {
         let nonce = XNonce::generate();
+        let payload = Payload {
+            msg: plain.as_bytes(),
+            aad: &place.to_bytes(),
+        };
         let ciphertext = self
             .cipher
-            .encrypt(&nonce, plain.as_bytes())
+            .encrypt(&nonce, payload)
             .map_err(|_| VaultError::SealFailed)?;
         let mut packed = Vec::with_capacity(NONCE_LEN + ciphertext.len());
         packed.extend_from_slice(&nonce);
@@ -110,26 +165,57 @@ impl Vault {
         Ok(format!("{SEALED_PREFIX}{}", BASE64.encode(packed)))
     }
 
-    pub fn unseal(&self, value: &str) -> Result<String, VaultError> {
-        let Some(encoded) = value.strip_prefix(SEALED_PREFIX) else {
-            return Ok(value.to_owned());
-        };
+    pub fn unseal(&self, place: Place<'_>, value: &str) -> Result<String, VaultError> {
+        if let Some(encoded) = value.strip_prefix(SEALED_PREFIX) {
+            return self.open(encoded, &place.to_bytes());
+        }
+        match value.strip_prefix(UNBOUND_PREFIX) {
+            Some(encoded) if self.reads_unbound => self.open(encoded, &[]),
+            Some(_) => Err(VaultError::Outdated),
+            None => Ok(value.to_owned()),
+        }
+    }
+
+    fn open(&self, encoded: &str, aad: &[u8]) -> Result<String, VaultError> {
         let packed = BASE64.decode(encoded).map_err(|_| VaultError::Malformed)?;
         if packed.len() < NONCE_LEN {
             return Err(VaultError::Malformed);
         }
-        let (nonce, ciphertext) = packed.split_at(NONCE_LEN);
+        let (nonce, msg) = packed.split_at(NONCE_LEN);
         let nonce = XNonce::try_from(nonce).map_err(|_| VaultError::Malformed)?;
         let plain = self
             .cipher
-            .decrypt(&nonce, ciphertext)
+            .decrypt(&nonce, Payload { msg, aad })
             .map_err(|_| VaultError::WrongKey)?;
         String::from_utf8(plain).map_err(|_| VaultError::Malformed)
+    }
+
+    /// `json` with every value of the first versions in it opened.
+    fn open_inside(&self, json: &str) -> Option<String> {
+        let mut json: Value = serde_json::from_str(json).ok()?;
+        self.open_each(&mut json);
+        serde_json::to_string(&json).ok()
+    }
+
+    fn open_each(&self, json: &mut Value) {
+        match json {
+            Value::String(text) => {
+                if let Some(plain) = text
+                    .strip_prefix(UNBOUND_PREFIX)
+                    .and_then(|encoded| self.open(encoded, &[]).ok())
+                {
+                    *text = plain;
+                }
+            }
+            Value::Array(items) => items.iter_mut().for_each(|item| self.open_each(item)),
+            Value::Object(fields) => fields.values_mut().for_each(|value| self.open_each(value)),
+            Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        }
     }
 }
 
 pub fn is_sealed(value: &str) -> bool {
-    value.starts_with(SEALED_PREFIX)
+    value.starts_with(SEALED_PREFIX) || value.starts_with(UNBOUND_PREFIX)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -339,83 +425,156 @@ impl Sealer {
         Self(for_connection(conn))
     }
 
+    /// `text` sealed as a whole, or as it is when nothing is sealed here.
+    pub(crate) fn text<'a>(
+        &self,
+        place: Place<'_>,
+        text: &'a str,
+    ) -> Result<Cow<'a, str>, VaultError> {
+        match &self.0 {
+            Some(vault) => vault.seal(place, text).map(Cow::Owned),
+            None => Ok(Cow::Borrowed(text)),
+        }
+    }
+
+    pub(crate) fn json<T: Serialize + ?Sized>(
+        &self,
+        place: Place<'_>,
+        value: &T,
+    ) -> Result<String, DbError> {
+        let json = serde_json::to_string(value)?;
+        if self.0.is_none() {
+            return Ok(json);
+        }
+        Ok(self.text(place, &json)?.into_owned())
+    }
+
+    pub(crate) fn open_text<'a>(
+        &self,
+        place: Place<'_>,
+        stored: &'a str,
+    ) -> Result<Cow<'a, str>, VaultError> {
+        let Some(vault) = &self.0 else {
+            return if is_sealed(stored) {
+                Err(VaultError::NoKey)
+            } else {
+                Ok(Cow::Borrowed(stored))
+            };
+        };
+        let text = if is_sealed(stored) {
+            Cow::Owned(vault.unseal(place, stored)?)
+        } else {
+            Cow::Borrowed(stored)
+        };
+        if vault.reads_unbound && text.contains(UNBOUND_PREFIX) {
+            return Ok(vault.open_inside(&text).map_or(text, Cow::Owned));
+        }
+        Ok(text)
+    }
+
     pub(crate) fn request_json(&self, request: &SavedRequest) -> Result<String, DbError> {
         if self.0.is_none() {
             return Ok(serde_json::to_string(request)?);
         }
+        let id = request.id.clone();
         let mut request = request.clone();
-        self.seal_all(request_credentials(&mut request))?;
+        self.seal_all("requests", &id, request_credential_fields(&mut request))?;
+        self.seal_where(
+            "requests",
+            &id,
+            request_content_fields(&mut request),
+            |text| !text.is_empty(),
+        )?;
         Ok(serde_json::to_string(&request)?)
     }
 
-    pub(crate) fn auth_json(&self, auth: &AuthSettings) -> Result<String, DbError> {
+    pub(crate) fn auth_json(
+        &self,
+        table: &str,
+        row: &str,
+        auth: &AuthSettings,
+    ) -> Result<String, DbError> {
         let mut auth = auth.clone();
-        self.seal_all(auth_credentials(&mut auth))?;
+        self.seal_all(table, row, auth_credential_fields(&mut auth))?;
         Ok(serde_json::to_string(&auth)?)
     }
 
-    pub(crate) fn variables_json(&self, variables: &[Variable]) -> Result<String, DbError> {
+    pub(crate) fn variables_json(
+        &self,
+        table: &str,
+        row: &str,
+        variables: &[Variable],
+    ) -> Result<String, DbError> {
         let mut variables = variables.to_vec();
-        self.seal_all(variable_credentials(&mut variables))?;
+        self.seal_all(table, row, variable_credential_fields(&mut variables))?;
         Ok(serde_json::to_string(&variables)?)
     }
 
-    pub(crate) fn open_request(&self, request: &mut SavedRequest) {
-        self.unseal_all(request_credentials(request));
+    pub(crate) fn open_request(&self, id: &str, request: &mut SavedRequest) {
+        self.unseal_all("requests", id, request_credential_fields(request));
+        self.unseal_all("requests", id, request_content_fields(request));
     }
 
-    pub(crate) fn open_auth(&self, auth: &mut AuthSettings) {
-        self.unseal_all(auth_credentials(auth));
+    pub(crate) fn open_auth(&self, table: &str, row: &str, auth: &mut AuthSettings) {
+        self.unseal_all(table, row, auth_credential_fields(auth));
     }
 
-    pub(crate) fn open_variables(&self, variables: &mut [Variable]) {
-        self.unseal_all(variable_credentials(variables));
+    pub(crate) fn open_variables(&self, table: &str, row: &str, variables: &mut [Variable]) {
+        self.unseal_all(table, row, variable_credential_fields(variables));
     }
 
+    /// Seals the values that are secrets rather than references to one.
     pub(crate) fn seal_all<'a>(
         &self,
-        values: impl Iterator<Item = &'a mut String>,
+        table: &str,
+        row: &str,
+        fields: impl Iterator<Item = Field<'a>>,
+    ) -> Result<(), VaultError> {
+        self.seal_where(table, row, fields, loom_core::secrets::is_secret_value)
+    }
+
+    fn seal_where<'a>(
+        &self,
+        table: &str,
+        row: &str,
+        fields: impl Iterator<Item = Field<'a>>,
+        is_sealed: fn(&str) -> bool,
     ) -> Result<(), VaultError> {
         let Some(vault) = &self.0 else {
             return Ok(());
         };
-        for value in values {
-            if loom_core::secrets::is_secret_value(value) && !is_sealed(value) {
-                *value = vault.seal(value)?;
+        for Field { name, value } in fields {
+            if is_sealed(value) {
+                *value = vault.seal(Place::new(table, row, &name), value)?;
             }
         }
         Ok(())
     }
 
-    pub(crate) fn unseal_all<'a>(&self, values: impl Iterator<Item = &'a mut String>) {
-        for value in values {
+    pub(crate) fn unseal_all<'a>(
+        &self,
+        table: &str,
+        row: &str,
+        fields: impl Iterator<Item = Field<'a>>,
+    ) {
+        for Field { name, value } in fields {
             if !is_sealed(value) {
                 continue;
             }
-            match self.0.as_ref().map(|vault| vault.unseal(value)) {
-                Some(Ok(plain)) => *value = plain,
-                Some(Err(e)) => {
-                    eprintln!("loom: a stored secret can't be opened: {e}");
-                    value.clear();
+            let opened = self.0.as_ref().map_or(Err(VaultError::NoKey), |vault| {
+                vault.unseal(Place::new(table, row, &name), value)
+            });
+            *value = opened.unwrap_or_else(|e| {
+                if e != VaultError::NoKey {
+                    eprintln!("loom: {name} of {table} {row} can't be opened: {e}");
                 }
-                None => value.clear(),
-            }
+                String::new()
+            });
         }
     }
 }
 
-pub fn seal_values<'a>(
-    conn: &Connection,
-    values: impl Iterator<Item = &'a mut String>,
-) -> Result<(), VaultError> {
-    Sealer::for_connection(conn).seal_all(values)
-}
-
-pub fn unseal_values<'a>(conn: &Connection, values: impl Iterator<Item = &'a mut String>) {
-    Sealer::for_connection(conn).unseal_all(values);
-}
-
-fn meta(conn: &Connection, key: &str) -> Result<Option<String>, DbError> {
+pub(crate) fn meta(conn: &Connection, key: &str) -> Result<Option<String>, DbError> {
     let has_table: bool = conn.query_row(
         "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'vault_meta'",
         [],
@@ -436,7 +595,8 @@ fn meta(conn: &Connection, key: &str) -> Result<Option<String>, DbError> {
 fn key_opens(conn: &Connection, key: &VaultKey) -> Result<Option<bool>, DbError> {
     Ok(meta(conn, "key_check")?.map(|check| {
         Vault::new(key)
-            .unseal(&check)
+            .reading_unbound()
+            .unseal(CHECK_PLACE, &check)
             .is_ok_and(|plain| plain == CHECK_TEXT)
     }))
 }
@@ -465,9 +625,19 @@ pub fn unlock(
         if key_opens(conn, &key)? != Some(true) {
             return Ok(VaultStatus::Locked(Locked::KeyMismatch));
         }
-        register(conn, Vault::new(&key));
-        if writable {
-            remove_backup(data_dir);
+        let vault = Vault::new(&key);
+        if sealing::is_done(conn)? {
+            register(conn, vault);
+            if writable {
+                remove_backup(data_dir);
+            }
+        } else {
+            register(conn, vault.clone().reading_unbound());
+            if writable {
+                back_up(conn, data_dir)?;
+                sealing::run(conn)?;
+                register(conn, vault);
+            }
         }
         return Ok(VaultStatus::Sealed {
             keyring: keys.describe(),
@@ -532,37 +702,31 @@ fn remove_backup(data_dir: &Path) {
 
 fn seal_database(conn: &Connection, key: &VaultKey) -> Result<(), DbError> {
     let vault = Vault::new(key);
-    register(conn, vault.clone());
-    let sealed = atomically(conn, || {
-        for collection in collections::all(conn)? {
-            collections::upsert(conn, &collection)?;
-        }
-        for group in groups::all(conn)? {
-            groups::set_auth(conn, &group.id, &group.auth)?;
-        }
-        for request in requests::all(conn)? {
-            requests::upsert(conn, &request)?;
-        }
-        for environment in environments::all(conn)? {
-            environments::save(conn, &environment)?;
-        }
-        globals::save(conn, &globals::load(conn)?)?;
-        proxy_rules::replace(conn, &proxy_rules::all(conn)?)?;
-        conn.execute(
-            "INSERT OR REPLACE INTO vault_meta (key, value) VALUES ('key_check', ?1), ('sealed_at', ?2)",
-            params![
-                vault.seal(CHECK_TEXT)?,
-                loom_core::time::now_millis().to_string()
-            ],
-        )?;
-        Ok(())
-    });
-    if sealed.is_err() {
-        unregister(conn);
-        return sealed;
-    }
-    conn.execute_batch(
-        "PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);",
+    conn.execute(
+        "INSERT OR REPLACE INTO vault_meta (key, value) VALUES ('key_check', ?1), ('sealed_at', ?2)",
+        params![
+            vault.seal(CHECK_PLACE, CHECK_TEXT)?,
+            loom_core::time::now_millis().to_string()
+        ],
+    )?;
+    register(conn, vault);
+    sealing::run(conn)
+}
+
+/// Whether the user wants nothing saved when it can't be encrypted. `None`
+/// for data from before this was kept here.
+pub fn is_required(conn: &Connection) -> Result<Option<bool>, DbError> {
+    Ok(meta(conn, REQUIRED)?.map(|value| value == "1"))
+}
+
+pub fn set_required(conn: &Connection, is_required: bool) -> Result<(), DbError> {
+    set_meta(conn, REQUIRED, if is_required { "1" } else { "0" })
+}
+
+pub(crate) fn set_meta(conn: &Connection, key: &str, value: &str) -> Result<(), DbError> {
+    conn.execute(
+        "INSERT OR REPLACE INTO vault_meta (key, value) VALUES (?1, ?2)",
+        params![key, value],
     )?;
     Ok(())
 }
@@ -583,31 +747,6 @@ pub fn export_recovery_key(
     keys: &dyn KeyStore,
 ) -> Result<Option<Zeroizing<String>>, KeyStoreError> {
     Ok(keys.read()?.map(|key| key.to_recovery_text()))
-}
-
-pub fn sealed_count(conn: &Connection) -> Result<u64, DbError> {
-    let count = |sql: &str| -> rusqlite::Result<i64> {
-        conn.query_row(sql, params![SEALED_PREFIX], |r| r.get(0))
-    };
-    let occurrences = |table: &str, column: &str| {
-        format!(
-            "SELECT COALESCE(SUM((length({column}) - length(replace({column}, ?1, ''))) / length(?1)), 0) FROM {table}"
-        )
-    };
-    let total: i64 = [
-        ("requests", "data"),
-        ("collections", "variables_json"),
-        ("collections", "auth_json"),
-        ("groups", "auth_json"),
-        ("environments", "variables"),
-        ("globals", "variables_json"),
-        ("proxy_rules", "rule_json"),
-        ("session", "data"),
-    ]
-    .iter()
-    .map(|(table, column)| count(&occurrences(table, column)))
-    .sum::<rusqlite::Result<i64>>()?;
-    Ok(u64::try_from(total).unwrap_or(0))
 }
 
 pub fn is_vault_sealed(conn: &Connection) -> Result<bool, DbError> {

@@ -7,7 +7,9 @@ use loom_core::capture::ProxyCa;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::DbError;
-use crate::vault;
+use crate::vault::{self, Place};
+
+const KEY: Place<'static> = Place::new("proxy_ca", "1", "key_sealed");
 
 /// Tells the authorities of several data directories apart.
 pub fn proxy_ca_name(data_dir: &Path) -> String {
@@ -20,14 +22,14 @@ pub fn load_proxy_ca(conn: &Connection) -> Result<Option<ProxyCa>, DbError> {
         return Ok(None);
     };
     let vault = vault::for_connection(conn).ok_or(DbError::NeedsVault)?;
-    ca.key_pem = vault.unseal(&ca.key_pem)?;
+    ca.key_pem = vault.unseal(KEY, &ca.key_pem)?;
     Ok(Some(ca))
 }
 
 /// Keeps `ca` instead of any earlier one.
 pub fn save_proxy_ca(conn: &Connection, ca: &ProxyCa) -> Result<(), DbError> {
     let vault = vault::for_connection(conn).ok_or(DbError::NeedsVault)?;
-    let key = vault.seal(&ca.key_pem)?;
+    let key = vault.seal(KEY, &ca.key_pem)?;
     conn.execute(
         "INSERT OR REPLACE INTO proxy_ca (id, name, cert_pem, key_sealed, created_at) \
          VALUES (1, ?1, ?2, ?3, ?4)",

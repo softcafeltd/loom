@@ -21,10 +21,10 @@ pub(crate) fn persist_session(state: &mut AppState) {
     let Some(store) = state.store.as_ref().filter(|store| store.writable()) else {
         return;
     };
-    let mut session = session_from_state(state);
+    let session = session_from_state(state);
     store.write_with(
         move |store| {
-            crate::services::storage::save_sealed_session(store.connection(), &mut session)
+            crate::services::storage::save_session(store.connection(), &session)
                 .map_err(loom_core::store::StoreError::from)
         },
         |e| Message::App(AppMsg::StoreFailed(e)),
@@ -80,8 +80,10 @@ pub(crate) fn session_from_state(state: &AppState) -> AppSession {
         tls_force_tls12: state.tls_options.pin == TlsPin::Tls12,
         tls_force_tls13: state.tls_options.pin == TlsPin::Tls13,
         network: state.network.clone(),
-        require_vault: state.vault.require,
+        require_vault: false,
         history_keeps_secrets: state.history_keeps_secrets,
+        history_off: state.history_off,
+        history_days: state.history_days,
         capture: state.capture.settings.clone(),
     }
 }
@@ -123,6 +125,8 @@ pub(crate) fn restore_settings(state: &mut AppState, sess: &AppSession) {
     };
     state.default_timeout_ms = sess.default_timeout_ms;
     state.history_keeps_secrets = sess.history_keeps_secrets;
+    state.history_off = sess.history_off;
+    state.history_days = sess.history_days;
     state.capture.settings = sess.capture.clone();
     state.default_timeout_text = sess.default_timeout_ms.to_string();
     state.global_pre_request_editor =
@@ -550,7 +554,10 @@ mod vault_tests {
         persist_session(&mut state);
         let raw = raw_session(&state);
         assert!(!raw.contains(TAB_TOKEN));
-        assert!(raw.contains(loom_store::vault::SEALED_PREFIX));
+        assert!(
+            raw.starts_with(loom_store::vault::SEALED_PREFIX),
+            "the session is sealed as a whole"
+        );
         drop(state);
 
         let restored = crate::app::boot::load_with(dir.path().to_path_buf(), keys);
@@ -561,10 +568,12 @@ mod vault_tests {
     #[test]
     fn a_wrong_key_opens_read_only_and_says_how_to_recover() {
         let dir = TempDir::new("vault-locked");
-        drop(crate::app::boot::load_with(
+        let mut state = crate::app::boot::load_with(
             dir.path().to_path_buf(),
             Arc::new(MemoryKeyStore::default()),
-        ));
+        );
+        persist_session(&mut state);
+        drop(state);
 
         let state = crate::app::boot::load_with(
             dir.path().to_path_buf(),
@@ -578,6 +587,12 @@ mod vault_tests {
                 .as_deref()
                 .is_some_and(|e| e.contains("import the recovery key"))
         );
+        assert_eq!(state.status_message, None);
+        let kept: i64 = state
+            .db()
+            .query_row("SELECT COUNT(*) FROM session", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(kept, 1, "the sealed session isn't taken for a broken one");
     }
 
     #[test]
@@ -585,8 +600,8 @@ mod vault_tests {
         let dir = TempDir::new("vault-require");
         let mut state = crate::app::boot::load(dir.path().to_path_buf());
         assert!(state.vault.warning.is_some(), "plaintext is always flagged");
-        state.vault.require = true;
-        persist_session(&mut state);
+        let toggled = Message::Settings(crate::message::SettingsMsg::VaultRequireToggled);
+        let _ = crate::app::update::update(&mut state, toggled);
         drop(state);
 
         let state = crate::app::boot::load(dir.path().to_path_buf());
