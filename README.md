@@ -1,8 +1,11 @@
 <p align="center"><img src="public/icon.png" width="112" alt="Loom logo"></p>
 
-# Loom
+# Loom: open-source API client for Windows, macOS and Linux
 
-A fast, native desktop API client written in Rust. No account, no telemetry, no browser engine.
+[![CI](https://github.com/softcafeltd/loom/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/softcafeltd/loom/actions/workflows/ci.yml)
+[![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
+
+Loom is a fast, offline-first desktop app for testing REST, GraphQL, gRPC, WebSocket and MQTT APIs. It is a native, open-source alternative to Postman, written in Rust: no account, no telemetry, no browser engine.
 
 Loom keeps your collections, environments and history on your own machine, and opens the Postman, Insomnia and Bruno collections, cURL commands and OpenAPI files you already have.
 
@@ -81,12 +84,16 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Settings, Shortcuts has the full li
 | Import cURL from the clipboard | Ctrl/Cmd+I |
 | Filter a JSON response | Ctrl/Cmd+J |
 
+## Contributing
+
+Found a bug or missing a feature? [Open an issue](https://github.com/softcafeltd/loom/issues/new/choose). To change the code, start with the [contributing guide](CONTRIBUTING.md). Report security problems privately, as the [security policy](SECURITY.md) describes.
+
 ## Learn more
 
 - [Command line](docs/cli.md) and [scripting](docs/scripting.md)
 - [Development guide](docs/DEVELOPMENT.md): architecture, storage and testing
-- [Contributing](CONTRIBUTING.md) and [Roadmap](ROADMAP.md)
-- [Security policy](SECURITY.md) and [Loom on managed computers](docs/managed-computers.md)
+- [Loom on managed computers](docs/managed-computers.md)
+- [Roadmap](ROADMAP.md)
 - [Changelog](CHANGELOG.md)
 
 ## Licence
