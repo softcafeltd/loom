@@ -8,6 +8,7 @@ use loom_core::domain::environment::AppEnvironment;
 use loom_core::domain::group::ImportedCollection;
 use loom_core::domain::model::Scripts;
 use loom_core::mock::Mock;
+use loom_core::review::GLOBAL_SCRIPTS;
 use loom_core::store::{Change, SessionStore, Workspace, WorkspaceStore};
 use loom_formats::import::{ImportOutcome, bruno, bruno_folder, import_collection};
 use loom_store::SqliteStore;
@@ -62,6 +63,9 @@ pub(crate) fn load(options: &RunOptions) -> Result<Loaded, String> {
         }
         (None, None) => (Vec::new(), Scripts::default()),
     };
+    if let Some(workspace) = workspace.filter(|_| !from_file && !options.trust_changes) {
+        refuse_unreviewed(workspace, &collections, options.scripts)?;
+    }
     let mut env = match (own_env, &options.env, workspace) {
         (Some(own), ..) => own,
         (None, Some(name), Some(ws)) => allowed(saved_env(ws, name)?, options)?,
@@ -74,6 +78,12 @@ pub(crate) fn load(options: &RunOptions) -> Result<Loaded, String> {
         },
     };
     env.variables.extend(options.vars.iter().cloned());
+    for (key, name) in &options.secrets {
+        let value = std::env::var(name)
+            .map_err(|_| format!("--secret {key}: the environment variable {name} is not set"))?;
+        env.variables.insert(key.clone(), value);
+        env.secret.insert(key.clone());
+    }
     let contracts = contracts(options, workspace, &collections)?;
     let baseline_env_id = if options.baseline_env && options.env.is_some() {
         env.id.clone()
@@ -101,6 +111,39 @@ pub(crate) fn load(options: &RunOptions) -> Result<Loaded, String> {
         env,
         globals: workspace.map(|ws| ws.globals.clone()).unwrap_or_default(),
     })
+}
+
+/// Fails when what an import or a repository brought into `collections`, or
+/// into the global scripts, still waits for the user to look at it.
+fn refuse_unreviewed(
+    workspace: &Workspace,
+    collections: &[ImportedCollection],
+    runs_scripts: bool,
+) -> Result<(), String> {
+    let names = collections
+        .iter()
+        .map(|imported| (&*imported.collection.id, &*imported.collection.name))
+        .chain([(GLOBAL_SCRIPTS, "the app's global scripts")]);
+    for (owner_id, name) in names {
+        let Some(review) = workspace.reviews.iter().find(|r| r.owner_id == owner_id) else {
+            continue;
+        };
+        let mut news = Vec::new();
+        if runs_scripts && review.has_new_scripts {
+            news.push("new or changed scripts".to_owned());
+        }
+        if !review.new_hosts.is_empty() {
+            let hosts: Vec<&str> = review.new_hosts.iter().map(String::as_str).collect();
+            news.push(format!("requests to new hosts ({})", hosts.join(", ")));
+        }
+        if !news.is_empty() {
+            return Err(format!(
+                "an import or a repository brought {} into {name}; look at them in the app, or pass --trust-changes",
+                news.join(" and ")
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn baselines(

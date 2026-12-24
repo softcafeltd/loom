@@ -18,6 +18,7 @@ pub(crate) mod network;
 pub(crate) mod protection;
 pub(crate) mod response_filter;
 pub(crate) mod response_view;
+pub(crate) mod review;
 pub(crate) mod runner;
 pub(crate) mod session;
 pub(crate) mod sidebar;

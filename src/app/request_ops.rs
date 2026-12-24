@@ -264,7 +264,7 @@ fn send_prepared(
             tokio::select! {
                 biased;
                 _ = cancel.cancelled() => None,
-                execution = runner.execute(model.resolve(active_env.as_ref())) => {
+                execution = runner.execute(model.resolve(active_env.as_ref()).with_accepted_address()) => {
                     Some(HttpResult { tab_id, env_id, request: model, response: execution.into() })
                 }
             }

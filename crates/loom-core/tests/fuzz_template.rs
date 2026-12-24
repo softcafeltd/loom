@@ -431,6 +431,7 @@ fn params_go_before_the_fragment() {
     );
     let sent = ResolvedRequest {
         grpc: None,
+        hosts: loom_core::leaks::HostRule::default(),
         follow_redirects: true,
         method: HttpMethod::Get,
         url: "https://x.io/a#top".into(),

@@ -29,6 +29,7 @@ pub(crate) fn build(client: &Client, request: ResolvedRequest<'_>) -> Result<Bui
         body,
         follow_redirects: _,
         grpc: _,
+        hosts: _,
     } = request;
     let has_payload =
         !headers.is_empty() || !matches!(auth, Auth::None) || !matches!(body, ResolvedBody::None);

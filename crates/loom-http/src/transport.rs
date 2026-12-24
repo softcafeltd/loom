@@ -163,11 +163,14 @@ async fn exchange(
     };
     let auth = request.auth.clone();
     let follow_redirects = request.follow_redirects;
+    let hosts = request.hosts.clone();
     let Built {
         request: mut next,
         has_payload,
     } = request::build(client, request)?;
+    hosts.check_address(next.url().as_str())?;
     sign_aws(&auth, &mut next)?;
+    let addressed = next.url().origin();
     let mut redirects = Vec::new();
     let mut answered_challenge = false;
     let mut dns = None;
@@ -194,6 +197,9 @@ async fn exchange(
             connect = sum(connect, Some(setup.connect));
         }
         if !answered_challenge
+            && again
+                .as_ref()
+                .is_some_and(|sent| sent.url().origin() == addressed)
             && response.status() == StatusCode::UNAUTHORIZED
             && let Auth::Digest { user, pass } = &auth
             && !user.is_empty()
@@ -231,7 +237,11 @@ async fn exchange(
             status: response.status().as_u16(),
             to: to.to_string(),
         });
+        let leaves = again.url().origin() != to.origin();
         next = redirect::follow(again, response.status(), to, has_payload)?;
+        if leaves {
+            hosts.check_redirect(next.url().as_str(), next.body().is_some())?;
+        }
     }
 }
 

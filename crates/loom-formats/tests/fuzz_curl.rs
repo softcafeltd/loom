@@ -656,6 +656,7 @@ fn round_trip_request(rng: &mut Rng) -> ResolvedRequest<'static> {
     };
     ResolvedRequest {
         grpc: None,
+        hosts: loom_core::leaks::HostRule::default(),
         follow_redirects: true,
         method: method(rng),
         url,
@@ -786,6 +787,7 @@ fn exported_text_forms_import_back_as_their_urlencoded_body() {
             .collect();
         let req = ResolvedRequest {
             grpc: None,
+            hosts: loom_core::leaks::HostRule::default(),
             follow_redirects: true,
             method: HttpMethod::Post,
             url: "https://x.io/form".into(),
@@ -868,6 +870,7 @@ fn export_never_panics_and_its_output_parses() {
 fn an_exported_get_with_a_body_stays_a_get() {
     let req = ResolvedRequest {
         grpc: None,
+        hosts: loom_core::leaks::HostRule::default(),
         follow_redirects: true,
         method: HttpMethod::Get,
         url: "https://x.io/search".into(),
@@ -883,6 +886,7 @@ fn an_exported_get_with_a_body_stays_a_get() {
 fn an_exported_empty_header_is_sent_empty() {
     let req = ResolvedRequest {
         grpc: None,
+        hosts: loom_core::leaks::HostRule::default(),
         follow_redirects: true,
         method: HttpMethod::Get,
         url: "https://x.io".into(),

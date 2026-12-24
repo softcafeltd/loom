@@ -196,8 +196,7 @@ pub fn find_leaks(
         leaks.push(Leak::InQuery { names });
     }
     if let Some(environment) = environment
-        && let Some(host) = host_of(&request.url)
-        && !is_allowed_host(&environment.allowed_hosts, &host)
+        && let Err(HostRefused { host, .. }) = HostRule::of(Some(environment)).check(&request.url)
     {
         let mut own = KnownSecrets::default();
         own.add_environment(environment);
@@ -245,9 +244,103 @@ fn sent_text(request: &ResolvedRequest<'_>) -> String {
     parts.join("\n")
 }
 
-/// The lowercase host of `url`, with its port when it names one.
-fn host_of(url: &str) -> Option<String> {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+/// Which hosts a request may reach, as its environment allows. Unless the
+/// user was asked about the request's own address, that one is checked too.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HostRule {
+    environment: String,
+    allowed: String,
+    is_address_accepted: bool,
+}
+
+/// A host an environment does not allow.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("Not sent: {host} is not in the allowed hosts of {environment}.")]
+pub struct HostRefused {
+    pub environment: String,
+    pub host: String,
+}
+
+impl HostRule {
+    pub fn of(environment: Option<&AppEnvironment>) -> Self {
+        environment.map_or_else(Self::default, |environment| Self {
+            environment: environment.name.clone(),
+            allowed: environment.allowed_hosts.clone(),
+            is_address_accepted: false,
+        })
+    }
+
+    /// The rule for a request whose own address the user was asked about.
+    #[must_use]
+    pub fn with_accepted_address(self) -> Self {
+        Self {
+            is_address_accepted: true,
+            ..self
+        }
+    }
+
+    pub fn check_address(&self, url: &str) -> Result<(), HostRefused> {
+        if self.is_address_accepted {
+            return Ok(());
+        }
+        self.check(url)
+    }
+
+    /// Whether a redirect to `url` may be followed. A request the user was
+    /// asked about may be led on as long as its body stays behind.
+    pub fn check_redirect(&self, url: &str, carries_body: bool) -> Result<(), HostRefused> {
+        if self.is_address_accepted && !carries_body {
+            return Ok(());
+        }
+        self.check(url)
+    }
+
+    fn check(&self, url: &str) -> Result<(), HostRefused> {
+        if is_allowed_host(&self.allowed, "") {
+            return Ok(());
+        }
+        let host = host_of(url);
+        let is_allowed = host.as_deref().is_some_and(|host| {
+            is_allowed_host(&self.allowed, &with_default_port(url, host.to_owned()))
+        });
+        if is_allowed {
+            return Ok(());
+        }
+        Err(HostRefused {
+            environment: self.environment.clone(),
+            host: host.unwrap_or_else(|| "this address".to_owned()),
+        })
+    }
+}
+
+fn with_default_port(url: &str, host: String) -> String {
+    if without_port(&host) != host {
+        return host;
+    }
+    let scheme = url.trim().split_once(':').map_or("", |(scheme, _)| scheme);
+    let port = match scheme.to_ascii_lowercase().as_str() {
+        "http" | "ws" => 80,
+        "https" | "wss" => 443,
+        "mqtt" => 1883,
+        "mqtts" => 8883,
+        _ => return host,
+    };
+    format!("{host}:{port}")
+}
+
+/// The lowercase host of `url`, with its port when it names one. Reads the
+/// address as the URL parser that sends it does: line breaks and tabs are
+/// not part of it, and any number of slashes may follow the scheme.
+pub(crate) fn host_of(url: &str) -> Option<String> {
+    let url: String = url
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .collect();
+    let rest = url
+        .split_once("://")
+        .map_or(url.as_str(), |(_, rest)| rest)
+        .trim_start_matches(['/', '\\']);
     let authority = rest.split(['/', '?', '#', '\\']).next()?;
     let host = authority
         .rsplit_once('@')
@@ -423,6 +516,58 @@ mod tests {
             Some("evil.test")
         );
         assert_eq!(host_of("http://"), None);
+    }
+
+    #[test]
+    fn a_rule_refuses_every_host_the_environment_does_not_list() {
+        let rule = HostRule::of(Some(&environment("api.test, web.test:443")));
+        for allowed in [
+            "https://api.test/x",
+            "http://api.test:81",
+            "https://web.test/",
+        ] {
+            assert_eq!(rule.check_address(allowed), Ok(()), "{allowed}");
+        }
+        for refused in ["https://evil.test/", "http://web.test/", "https://", ""] {
+            assert!(rule.check_address(refused).is_err(), "{refused}");
+        }
+        assert_eq!(
+            rule.check_address("https://evil.test/")
+                .unwrap_err()
+                .to_string(),
+            "Not sent: evil.test is not in the allowed hosts of production."
+        );
+        for open in [HostRule::default(), HostRule::of(Some(&environment(" ")))] {
+            assert_eq!(open.check_address("https://any.test/"), Ok(()));
+        }
+    }
+
+    #[test]
+    fn an_accepted_address_can_be_led_on_only_without_its_body() {
+        let rule = HostRule::of(Some(&environment("api.test"))).with_accepted_address();
+        assert_eq!(rule.check_address("https://asked.test/"), Ok(()));
+        assert_eq!(rule.check_redirect("https://login.test/", false), Ok(()));
+        assert!(rule.check_redirect("https://login.test/", true).is_err());
+        assert_eq!(rule.check_redirect("https://api.test/", true), Ok(()));
+    }
+
+    #[test]
+    fn extra_slashes_and_line_breaks_do_not_hide_the_host() {
+        for url in [
+            "https:///evil.test/x",
+            "https:////evil.test/x",
+            "https://\\evil.test/x",
+            " https:///evil.test/x",
+            "https://ev\til.test/x",
+        ] {
+            assert_eq!(host_of(url).as_deref(), Some("evil.test"), "{url:?}");
+        }
+        let env = environment("api.example.com");
+        let found = leaks(|r| r.url = "https:///evil.test/{{token}}".into(), &env);
+        assert!(matches!(
+            found.as_slice(),
+            [Leak::OutsideAllowedHosts { host, .. }] if host == "evil.test"
+        ));
     }
 
     #[test]

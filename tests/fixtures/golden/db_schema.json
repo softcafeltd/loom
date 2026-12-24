@@ -73,6 +73,29 @@
       "primary_key": false
     }
   ],
+  "collection_reviews": [
+    {
+      "name": "owner_id",
+      "type": "TEXT",
+      "not_null": false,
+      "default": null,
+      "primary_key": true
+    },
+    {
+      "name": "has_new_scripts",
+      "type": "INTEGER",
+      "not_null": true,
+      "default": null,
+      "primary_key": false
+    },
+    {
+      "name": "new_hosts",
+      "type": "TEXT",
+      "not_null": true,
+      "default": null,
+      "primary_key": false
+    }
+  ],
   "collections": [
     {
       "name": "id",

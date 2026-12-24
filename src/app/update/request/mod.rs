@@ -29,6 +29,7 @@ use command::{
 use history::{record_undo, redo, undo};
 use iced::Task;
 use loom_core::domain::protocol::Protocol;
+use loom_core::leaks::HostRule;
 use loom_core::text::human_size;
 use rows::{
     append_header, append_param, edit_param, edit_row, headers_bulk_edited, params_bulk_edited,
@@ -429,9 +430,16 @@ fn connect_web_socket(state: &mut AppState) {
         &tab.url,
         env.as_ref(),
     ));
+    tab.ws.messages.clear();
+    if let Err(refused) = HostRule::of(env.as_ref()).check_address(&tab.ws.url) {
+        tab.ws.messages.push(crate::state::tabs::WsMessage::text(
+            &refused.to_string(),
+            crate::state::tabs::WsFrame::Received,
+        ));
+        return;
+    }
     tab.ws.connecting = true;
     tab.ws.connected = false;
-    tab.ws.messages.clear();
 }
 
 fn send_web_socket_draft(tab: &mut RequestTabState) -> Task<Message> {

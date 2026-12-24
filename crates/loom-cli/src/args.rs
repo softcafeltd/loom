@@ -21,6 +21,11 @@ Options:
                      file by name, else one saved in the app by name or id
   --allow-protected  Run against --env even if it is marked protected in the app
   --var <KEY=VALUE>  Set a variable, over --env; repeatable
+  --secret <KEY>     Set a variable from the environment variable of the same name, or
+                     KEY=NAME from the one called NAME; repeatable. Unlike --var, the
+                     value stays out of the process list and the shell history
+  --trust-changes    Run a saved collection whose new scripts or hosts from an import or
+                     a repository nobody has looked at in the app yet
   --timeout <MS>     Timeout per request, in milliseconds [default: 30000]
   --insecure         Accept invalid TLS certificates
   --cacert <FILE>    Also trust the certificate authorities in this PEM file
@@ -107,6 +112,9 @@ pub(crate) struct RunOptions {
     pub(crate) request: Option<String>,
     pub(crate) env: Option<String>,
     pub(crate) vars: Vec<(String, String)>,
+    /// Variables and the environment variables that hold their values.
+    pub(crate) secrets: Vec<(String, String)>,
+    pub(crate) trust_changes: bool,
     pub(crate) timeout: Duration,
     pub(crate) insecure: bool,
     pub(crate) cacert: Option<PathBuf>,
@@ -238,6 +246,8 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
         request: None,
         env: None,
         vars: Vec::new(),
+        secrets: Vec::new(),
+        trust_changes: false,
         timeout: Duration::from_secs(30),
         insecure: false,
         cacert: None,
@@ -283,6 +293,8 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
                     .ok_or_else(|| format!("--var takes KEY=VALUE, not '{var}'"))?;
                 options.vars.push((key.to_owned(), value.to_owned()));
             }
+            "--secret" => options.secrets.push(parse_secret(&value()?)?),
+            "--trust-changes" => options.trust_changes = true,
             "--timeout" => options.timeout = parse_timeout(&value()?)?,
             "--data" => options.data = Some(PathBuf::from(value()?)),
             "-n" | "--iterations" => {
@@ -328,6 +340,15 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
     options.source = source.ok_or("missing SOURCE")?;
     settle_reporters(&mut options, chosen)?;
     Ok(options)
+}
+
+/// A variable and the environment variable that holds its value.
+fn parse_secret(text: &str) -> Result<(String, String), String> {
+    let (key, name) = text.split_once('=').unwrap_or((text, text));
+    if key.is_empty() || name.is_empty() {
+        return Err(format!("--secret takes KEY or KEY=NAME, not '{text}'"));
+    }
+    Ok((key.to_owned(), name.to_owned()))
 }
 
 fn parse_flow(mut args: impl Iterator<Item = String>) -> Result<FlowArgs, String> {
@@ -394,8 +415,12 @@ fn parse_mock(mut args: impl Iterator<Item = String>) -> Result<MockArgs, String
             _ => rest.push(arg),
         }
     }
+    let run = RunOptions {
+        trust_changes: true,
+        ..parse_run(rest.into_iter())?
+    };
     Ok(MockArgs {
-        run: parse_run(rest.into_iter())?,
+        run,
         port,
         base_path,
         latency,

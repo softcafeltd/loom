@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use crate::error::{DbError, atomically};
 use crate::{
     api_specs, baselines, collections, environments, flows, globals, graphql_schemas, groups,
-    history, load_runs, mocks, proxy_rules, requests, runs, schema, session,
+    history, load_runs, mocks, proxy_rules, requests, reviews, runs, schema, session,
 };
 
 /// The SQLite database that holds a workspace, its history and the session.
@@ -73,6 +73,7 @@ impl WorkspaceStore for SqliteStore {
                 mocks: mocks::all(conn)?,
                 proxy_rules: proxy_rules::all(conn)?,
                 baselines: baselines::all(conn)?,
+                reviews: reviews::all(conn)?,
             })
         })?)
     }
@@ -127,6 +128,8 @@ fn apply(conn: &Connection, change: &Change) -> Result<(), DbError> {
         Change::DeleteRun { id } => runs::delete(conn, id),
         Change::PutLoadRun(run) => load_runs::put(conn, run),
         Change::DeleteLoadRun { id } => load_runs::delete(conn, id),
+        Change::PutReview(review) => reviews::put(conn, review),
+        Change::DeleteReview { owner_id } => reviews::delete(conn, owner_id),
     }
 }
 

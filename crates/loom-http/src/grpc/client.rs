@@ -272,7 +272,9 @@ fn settings<'a>(request: &'a ResolvedRequest<'_>) -> Result<&'a GrpcOptions, Sen
 }
 
 fn address(request: &ResolvedRequest<'_>) -> Result<Address, SendError> {
-    Ok(SCHEMES.read(&request.url).map_err(GrpcError::from)?)
+    let address = SCHEMES.read(&request.url).map_err(GrpcError::from)?;
+    request.hosts.check_address(&origin(&address))?;
+    Ok(address)
 }
 
 fn origin(address: &Address) -> String {

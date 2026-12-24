@@ -141,6 +141,7 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         baselines,
         mocks,
         proxy_rules,
+        reviews,
     } = db
         .as_ref()
         .and_then(|db| db.load_workspace().ok())
@@ -252,6 +253,7 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         env_compare: None,
         env_matrix: false,
         protection: Default::default(),
+        reviews: crate::state::review::Reviews::from_saved(reviews),
         history_keeps_secrets: false,
         pending_export: None,
         har_export: None,

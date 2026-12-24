@@ -146,7 +146,8 @@ pub(super) fn prepared(
     Task::perform(
         async move {
             let answered = async {
-                let execution = runner.execute(request.resolve(active_env.as_ref())).await;
+                let request = request.resolve(active_env.as_ref()).with_accepted_address();
+                let execution = runner.execute(request).await;
                 let source = body_text(&execution.outcome.map_err(|e| e.to_string())?)?;
                 read_off_thread(source).await
             };

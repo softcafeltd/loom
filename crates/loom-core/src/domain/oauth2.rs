@@ -220,6 +220,7 @@ impl OAuth2Auth {
             body: ResolvedBody::Text(body),
             follow_redirects: true,
             grpc: None,
+            hosts: crate::leaks::HostRule::of(env),
         })
     }
 }

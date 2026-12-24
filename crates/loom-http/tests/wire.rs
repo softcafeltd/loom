@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use base64::{Engine as _, engine::general_purpose};
 use loom_core::domain::collection::SavedRequest;
+use loom_core::domain::environment::AppEnvironment;
 use loom_core::domain::request::{
     ApiKeyLocation, AuthType, BinaryFile, BodyType, FormField, FormFieldType, HttpMethod, KeyValue,
 };
@@ -631,6 +632,30 @@ async fn digest_answers_the_challenge_with_one_retry() {
 }
 
 #[tokio::test]
+async fn digest_does_not_answer_a_host_a_redirect_led_to() {
+    let (elsewhere, foreign) = serve(vec![challenge_401(DIGEST_CHALLENGE)]);
+    let (url, _) = serve(vec![redirect("302 Found", &elsewhere)]);
+    let response = send_to_test_server(&digest_request(&url)).await;
+    assert_eq!(response.status, 401);
+    let wire = foreign.join().unwrap();
+    assert_eq!(wire.len(), 1);
+    assert!(wire[0].header("authorization").is_empty());
+}
+
+#[tokio::test]
+async fn digest_answers_a_redirect_that_stays_on_its_host() {
+    let (url, server) = serve(vec![
+        redirect("302 Found", "/moved"),
+        challenge_401(DIGEST_CHALLENGE),
+        ok(),
+    ]);
+    let response = send_to_test_server(&digest_request(&url)).await;
+    let wire = server.join().unwrap();
+    assert_eq!(response.status, 200);
+    assert_eq!(wire[2].header("authorization").len(), 1);
+}
+
+#[tokio::test]
 async fn digest_gives_up_after_one_retry_and_ignores_other_schemes() {
     let (url, server) = serve(vec![
         challenge_401(DIGEST_CHALLENGE),
@@ -847,4 +872,46 @@ async fn cookies_in_a_shared_jar_follow_its_edits_on_the_next_request() {
         captured[2].header("cookie").is_empty(),
         "nothing after clearing"
     );
+}
+
+fn allowing(hosts: &str) -> AppEnvironment {
+    AppEnvironment {
+        name: "production".into(),
+        allowed_hosts: hosts.into(),
+        ..AppEnvironment::default()
+    }
+}
+
+async fn send_in(env: &AppEnvironment, req: &SavedRequest) -> HttpResponse {
+    let transport = ReqwestTransport::new(build_client_with(TlsOptions::default()).unwrap());
+    Runner::new(transport, SendOptions::default())
+        .execute(req.resolve(Some(env)))
+        .await
+        .into()
+}
+
+#[tokio::test]
+async fn a_host_the_environment_does_not_allow_gets_nothing() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("http://{}/x", listener.local_addr().unwrap());
+    let response = send_in(&allowing("api.test"), &post(url, BodyType::None)).await;
+    let error = response.error.unwrap();
+    assert!(
+        error.ends_with("is not in the allowed hosts of production."),
+        "{error}"
+    );
+    assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
+}
+
+#[tokio::test]
+async fn a_redirect_to_a_host_that_is_not_allowed_is_not_followed() {
+    let (url, _) = serve(vec![redirect(
+        "307 Temporary Redirect",
+        "http://elsewhere.test/x",
+    )]);
+    let response = send_in(&allowing("127.0.0.1"), &post(url, BodyType::None)).await;
+    let error = response.error.unwrap();
+    assert!(error.contains("elsewhere.test"), "{error}");
+    assert!(error.contains("allowed hosts"), "{error}");
 }

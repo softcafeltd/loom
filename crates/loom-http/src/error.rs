@@ -2,6 +2,8 @@ use std::error::Error;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use loom_core::leaks::HostRefused;
+
 use crate::client::ClientError;
 
 /// Why a request couldn't be sent or its response read. The messages are
@@ -48,6 +50,8 @@ pub enum SendError {
         "Refused a redirect from HTTPS to plain HTTP, which would expose the request's headers, auth or body"
     )]
     InsecureRedirect,
+    #[error(transparent)]
+    HostRefused(#[from] HostRefused),
     #[error(transparent)]
     Grpc(#[from] GrpcError),
     #[error("Connection failed: {0}")]

@@ -13,6 +13,7 @@ use loom_core::domain::environment::AppEnvironment;
 use loom_core::domain::group::ImportedCollection;
 use loom_core::domain::request::{HttpMethod, KeyValue};
 use loom_core::domain::variable::Variable;
+use loom_core::review::Review;
 #[cfg(feature = "js-scripts")]
 use loom_core::store::SessionStore;
 use loom_core::store::{Change, WorkspaceStore};
@@ -2035,4 +2036,105 @@ fn a_grpc_call_runs_like_any_other_request() {
     let lines: Vec<&str> = printed.lines().collect();
     assert!(lines[0].starts_with("200 "), "{printed}");
     assert!(lines[1].starts_with("400 "), "{printed}");
+}
+
+fn change_saved(data_dir: &Path, change: impl FnOnce(&mut SqliteStore)) {
+    change(&mut SqliteStore::open(data_dir).unwrap());
+}
+
+#[test]
+fn runs_and_load_tests_send_nothing_to_a_host_that_is_not_allowed() {
+    let dir = TempDir::new("cli-hosts");
+    let (base, server) = serve();
+    saved_workspace(dir.path(), &base);
+    change_saved(dir.path(), |store| {
+        let mut env = store.load_workspace().unwrap().environments.remove(0);
+        "api.test".clone_into(&mut env.allowed_hosts);
+        store.apply(&[Change::PutEnvironment(env)]).unwrap();
+    });
+    let data_dir = data_dir_arg(&dir);
+    let common = ["Shop", "--data-dir", &data_dir, "--env", "Staging"];
+    let run = cli(&[&["run"], &common[..]].concat());
+    let load = cli(&[
+        &["load"],
+        &common[..],
+        &["--vus", "1", "--duration", "1s", "--think", "200ms"],
+        &["--threshold", "error_rate<1%"],
+    ]
+    .concat());
+    assert_eq!(run.status.code(), Some(1), "{}", stderr(&run));
+    assert!(
+        String::from_utf8_lossy(&run.stdout).contains("not in the allowed hosts of Staging"),
+        "{}",
+        String::from_utf8_lossy(&run.stdout)
+    );
+    assert_eq!(load.status.code(), Some(1), "{}", stderr(&load));
+    assert!(heads(&server).is_empty());
+}
+
+#[test]
+fn changes_nobody_looked_at_are_refused_unless_trusted() {
+    let dir = TempDir::new("cli-review");
+    let (base, server) = serve();
+    saved_workspace(dir.path(), &base);
+    let id = collection().0.id;
+    let review = |has_new_scripts, new_hosts: &[&str]| {
+        Change::PutReview(Review {
+            owner_id: id.clone(),
+            has_new_scripts,
+            new_hosts: new_hosts.iter().map(|host| (*host).to_owned()).collect(),
+        })
+    };
+    change_saved(dir.path(), |store| {
+        store.apply(&[review(true, &["evil.test"])]).unwrap();
+    });
+    let data_dir = data_dir_arg(&dir);
+    let run = |more: &[&str]| {
+        let args = ["run", "Shop", "--data-dir", &data_dir, "--env", "Staging"];
+        cli(&[&args[..], &["--request", "Healthy"], more].concat())
+    };
+    let refused = run(&[]);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(
+        stderr(&refused).contains("evil.test"),
+        "{}",
+        stderr(&refused)
+    );
+    assert_eq!(run(&["--no-scripts"]).status.code(), Some(2));
+    assert!(heads(&server).is_empty());
+
+    assert_eq!(run(&["--trust-changes"]).status.code(), Some(0));
+    change_saved(dir.path(), |store| {
+        store.apply(&[review(true, &[])]).unwrap();
+    });
+    assert_eq!(run(&[]).status.code(), Some(2));
+    assert_eq!(run(&["--no-scripts"]).status.code(), Some(0));
+}
+
+#[test]
+fn a_secret_comes_from_the_environment_of_the_process() {
+    let dir = TempDir::new("cli-secret");
+    let (base, server) = serve();
+    saved_workspace(dir.path(), &base);
+    let data_dir = data_dir_arg(&dir);
+    let run = |secret: &str| {
+        Command::new(env!("CARGO_BIN_EXE_loom-cli"))
+            .args(["run", "Shop", "--data-dir", &data_dir, "--env", "Staging"])
+            .args(["--request", "Healthy", "--secret", secret])
+            .env("LOOM_TEST_TOKEN", "from-process")
+            .output()
+            .unwrap()
+    };
+    let missing = run("token=LOOM_TEST_NOT_SET");
+    assert_eq!(missing.status.code(), Some(2));
+    assert!(stderr(&missing).contains("LOOM_TEST_NOT_SET is not set"));
+
+    assert_eq!(run("token=LOOM_TEST_TOKEN").status.code(), Some(0));
+    let heads = heads(&server);
+    assert_eq!(heads.len(), 1);
+    assert!(
+        heads[0]
+            .to_ascii_lowercase()
+            .contains("x-token: from-process")
+    );
 }

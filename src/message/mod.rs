@@ -16,7 +16,7 @@ mod sidebar;
 pub(crate) use app::{AppMsg, FormatTarget, LayoutMsg, MenuId, WindowMsg};
 pub(crate) use capture::{CaptureMsg, PausedMsg, RulesMsg};
 pub(crate) use dialogs::{
-    CookiesMsg, EnvMsg, FindMsg, PaletteMsg, ProtectionMsg, SaveDialogMsg, VarCardMsg,
+    CookiesMsg, EnvMsg, FindMsg, PaletteMsg, ProtectionMsg, ReviewMsg, SaveDialogMsg, VarCardMsg,
 };
 pub(crate) use flows::{AssignmentEdit, FlowEdit, FlowMsg, FlowRunMsg, NodeEdit, ViewChange};
 pub(crate) use git::{GitMsg, GitView, RepoAddPayload, RepoHealth, RepoSummary, SyncPayload};
@@ -62,6 +62,7 @@ pub(crate) enum Message {
     Find(FindMsg),
     Env(EnvMsg),
     Protection(ProtectionMsg),
+    Review(ReviewMsg),
     VarCard(VarCardMsg),
     Layout(LayoutMsg),
     Window(WindowMsg),

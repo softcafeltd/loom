@@ -28,6 +28,7 @@ pub mod mime;
 pub mod mock;
 pub mod past_run;
 pub mod retry;
+pub mod review;
 pub mod run;
 pub mod schema;
 pub mod script;

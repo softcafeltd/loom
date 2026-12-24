@@ -82,6 +82,7 @@ impl ScriptFetch for TransportFetch {
             body,
             follow_redirects: true,
             grpc: None,
+            hosts: request.hosts,
         };
         let runner = Runner::new(
             self.transport.clone(),

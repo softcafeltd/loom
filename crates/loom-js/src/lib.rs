@@ -20,17 +20,17 @@ pub struct JsHost;
 
 impl ScriptHost for JsHost {
     fn run(&self, source: &str, input: ScriptInput) -> Result<Vec<Effect>, ScriptError> {
-        let input_fetch = input.fetch.clone();
+        let fetch = input.fetch.clone();
+        let hosts = input.hosts.clone();
         let input = input_json(&input).to_string();
         let source = source.to_owned();
-        let fetch = input_fetch.clone();
         let started = Instant::now();
         let (sender, receiver) = mpsc::channel();
         thread::Builder::new()
             .name("loom-js".to_owned())
             .stack_size(WORKER_STACK_BYTES)
             .spawn(move || {
-                native::install_fetch(fetch, started, DEADLINE);
+                native::install_fetch(fetch, hosts, started, DEADLINE);
                 let _ = sender.send(evaluate(&source, &input));
             })
             .map_err(|e| ScriptError::new(format!("cannot start the script thread: {e}")))?;

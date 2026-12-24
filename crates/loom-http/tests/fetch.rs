@@ -3,6 +3,8 @@ use std::net::TcpListener;
 use std::thread;
 use std::time::Duration;
 
+use loom_core::domain::environment::AppEnvironment;
+use loom_core::leaks::HostRule;
 use loom_core::run::SendOptions;
 use loom_core::script::{FetchRequest, ScriptFetch};
 use loom_http::{ReqwestTransport, TlsOptions, TransportFetch, build_client_with};
@@ -49,6 +51,7 @@ fn request(url: &str) -> FetchRequest {
         headers: vec![("X-A".into(), "1".into())],
         body: Some("hello".into()),
         timeout: Duration::from_secs(5),
+        hosts: HostRule::default(),
     }
 }
 
@@ -100,4 +103,24 @@ fn a_fetch_that_outlives_its_timeout_is_cut_off() {
     slow.timeout = Duration::from_millis(300);
     assert!(fetcher().fetch(slow).is_err());
     holder.join().unwrap();
+}
+
+#[test]
+fn a_script_reaches_only_the_hosts_its_environment_allows() {
+    let environment = |allowed_hosts: &str| AppEnvironment {
+        name: "production".into(),
+        allowed_hosts: allowed_hosts.into(),
+        ..AppEnvironment::default()
+    };
+    let (url, server) = serve_once("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+    let mut asked = request(&url);
+    asked.hosts = HostRule::of(Some(&environment("api.test")));
+    let refused = fetcher().fetch(asked.clone()).unwrap_err();
+    assert!(
+        refused.ends_with("is not in the allowed hosts of production."),
+        "{refused}"
+    );
+    asked.hosts = HostRule::of(Some(&environment("api.test, 127.0.0.1")));
+    assert_eq!(fetcher().fetch(asked).unwrap().status, 204);
+    server.join().unwrap();
 }

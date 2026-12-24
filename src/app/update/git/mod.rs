@@ -481,6 +481,7 @@ fn apply_global_script(state: &mut AppState, global_script: Option<(String, Stri
     let Some((pre_request, test)) = global_script else {
         return;
     };
+    super::review::note_global_scripts(state, [&pre_request, &test]);
     state.global_pre_request_editor = crate::state::tabs::make_code_editor(&pre_request, "js");
     state.global_test_editor = crate::state::tabs::make_code_editor(&test, "js");
 }

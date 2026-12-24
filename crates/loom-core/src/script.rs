@@ -15,7 +15,7 @@ use crate::domain::environment::AppEnvironment;
 use crate::domain::model::{BodyKind, Request};
 use crate::domain::request::{HttpMethod, KeyValue, reconcile_url_params};
 use crate::domain::response::HttpResponse;
-use crate::leaks::KnownSecrets;
+use crate::leaks::{HostRule, KnownSecrets};
 
 /// What a script can read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -36,6 +36,7 @@ pub struct ScriptInput {
     pub globals: Vec<(String, String)>,
     pub iteration: Option<crate::iteration::Iteration>,
     pub fetch: FetchHandle,
+    pub hosts: HostRule,
 }
 
 /// A request a script sends with `pm.sendRequest`.
@@ -47,6 +48,8 @@ pub struct FetchRequest {
     pub body: Option<String>,
     /// How long the exchange may take: what is left of the script's own deadline.
     pub timeout: Duration,
+    /// The hosts the script's environment lets it reach.
+    pub hosts: HostRule,
 }
 
 /// Sends the requests scripts make, blocking until the response is in.
@@ -352,6 +355,7 @@ impl ScriptInput {
             globals: Vec::new(),
             iteration: None,
             fetch: FetchHandle::default(),
+            hosts: HostRule::default(),
         }
     }
 
@@ -415,6 +419,7 @@ impl Sent {
             globals: Vec::new(),
             iteration: None,
             fetch: FetchHandle::default(),
+            hosts: HostRule::default(),
         }
     }
 }
@@ -503,6 +508,7 @@ fn run_scripts(
         script_input.globals = vars_after(&chain.globals, &outcome.globals);
         script_input.iteration.clone_from(&chain.iteration);
         script_input.fetch = chain.fetch.clone();
+        script_input.hosts = HostRule::of(env.as_deref());
         let effects = match host.run(source, script_input) {
             Ok(effects) => effects,
             Err(e) => {

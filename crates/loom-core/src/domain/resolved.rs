@@ -11,6 +11,7 @@ use super::protocol_options::ProtocolOptions;
 use super::request::{
     ApiKeyLocation, FormField, FormFieldType, HttpMethod, KeyValue, graphql_body,
 };
+use crate::leaks::HostRule;
 use crate::template::{collect_unresolved, resolve_url, substitute};
 use crate::url::{apply_path_variables, encode_query_component, split_fragment};
 
@@ -33,6 +34,19 @@ pub struct ResolvedRequest<'a> {
     /// The method to call, for a gRPC request: `body` is then its message and
     /// `headers` its metadata.
     pub grpc: Option<GrpcOptions>,
+    /// The hosts it may go to.
+    pub hosts: HostRule,
+}
+
+impl ResolvedRequest<'_> {
+    /// The same request, whose own address the user was asked about.
+    #[must_use]
+    pub fn with_accepted_address(self) -> Self {
+        Self {
+            hosts: self.hosts.with_accepted_address(),
+            ..self
+        }
+    }
 }
 
 /// The body that is sent, variables expanded.
@@ -262,6 +276,7 @@ impl<'a> Sendable<'a> {
             grpc: self
                 .grpc
                 .map(|grpc| grpc.map_text(|text| substitute(text, env))),
+            hosts: HostRule::of(env),
         }
     }
 }

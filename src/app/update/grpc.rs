@@ -184,7 +184,7 @@ fn load(state: &mut AppState) -> Task<Message> {
     let tab_id = tab.id.clone();
     Task::perform(
         async move {
-            let resolved = request.resolve(env.as_ref());
+            let resolved = request.resolve(env.as_ref()).with_accepted_address();
             tokio::select! {
                 biased;
                 () = cancel.cancelled() => None,

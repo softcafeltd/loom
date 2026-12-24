@@ -8,6 +8,7 @@ use iced::Task;
 use iced::futures::Stream;
 use loom_core::domain::environment::AppEnvironment;
 use loom_core::domain::protocol::Protocol;
+use loom_core::leaks::HostRule;
 use loom_core::template::{resolve_url, substitute};
 use serde_json::Value;
 
@@ -52,6 +53,10 @@ pub(super) fn connect(state: &mut AppState) -> Task<Message> {
     };
     if address.is_empty() {
         tab.live.problem = Some("Type the server's address first.".to_owned());
+        return Task::none();
+    }
+    if let Err(refused) = HostRule::of(env.as_ref()).check_address(&address) {
+        tab.live.problem = Some(refused.to_string());
         return Task::none();
     }
     let session = LiveSession::connecting();

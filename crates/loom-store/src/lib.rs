@@ -24,6 +24,7 @@ mod mocks;
 mod proxy_ca;
 mod proxy_rules;
 mod requests;
+mod reviews;
 mod rows;
 mod runs;
 mod schema;

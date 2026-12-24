@@ -37,7 +37,9 @@ The older `postman.*` functions, `tests["name"]`, `responseBody`, `responseCode`
 
 ## Sending a request from a script
 
-`pm.sendRequest(request, callback)` takes a URL, or `{ url, method, header, body }` in Postman's shape. The callback receives `(error, response)`. It uses the same proxy, TLS settings and cookies as a normal send. A script can make 20 such calls.
+`pm.sendRequest(request, callback)` takes a URL, or `{ url, method, header, body }` in Postman's shape. The callback receives `(error, response)`. It uses the same proxy, TLS settings and cookies as a normal send. A script can make 20 such calls. When the environment has allowed hosts, a call to any other host fails.
+
+Scripts that an import or a repository brought in do not run until you agree: Loom asks before the first send, and again when they change.
 
 ```js
 pm.sendRequest(pm.environment.get("base_url") + "/token", (error, response) => {

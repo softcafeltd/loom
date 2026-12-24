@@ -15,6 +15,21 @@ Build it with `cargo build --release -p loom-cli`.
 
 An environment marked as protected in the app needs `--allow-protected`.
 
+An environment with allowed hosts sends to those hosts only. A request, a redirect or a script's `pm.sendRequest` to any other host fails, and the message names the host.
+
+A saved collection whose new scripts or hosts came from an import or a repository, and that nobody has looked at in the app yet, is not run. Send from it once in the app and answer the question, or pass `--trust-changes`. A collection file named on the command line is always run, because you chose it.
+
+## Secrets
+
+Do not put secrets in `--var`: other users of the computer can see the arguments of a running program, and the shell keeps them in its history. Use `--secret`, which reads the value from an environment variable:
+
+```
+export API_TOKEN=...
+loom-cli run collection.json --secret token=API_TOKEN
+```
+
+`--secret API_TOKEN` sets the variable `API_TOKEN` from the environment variable of the same name. A name that is not set stops the run with status 2.
+
 ## Exit status
 
 `run` exits with status 0 when every request passed, 1 when one failed, and 2 when nothing could be run. That is enough to fail a CI step.
@@ -69,13 +84,15 @@ jobs:
           report_paths: results.xml
 ```
 
-Adjust the first step to however your job obtains `loom-cli` (`cargo build --release -p loom-cli`; there are no packaged releases yet). Values the collection needs are passed as `--var NAME=VALUE`, for example from repository secrets, or with `--env` for an environment saved in the app:
+Adjust the first step to however your job obtains `loom-cli` (`cargo build --release -p loom-cli`; there are no packaged releases yet). Values the collection needs are passed as `--var NAME=VALUE`, secrets as `--secret NAME` from the environment, or with `--env` for an environment saved in the app:
 
 ```yaml
           ./loom-cli run api/collection.json \
             --var base_url=https://staging.example.com \
-            --var token=${{ secrets.API_TOKEN }} \
+            --secret token=API_TOKEN \
             --reporter junit --out results.xml
+        env:
+          API_TOKEN: ${{ secrets.API_TOKEN }}
 ```
 
 Every request becomes one JUnit test case, grouped into one test suite per collection. A request that got no response, or whose script failed, is reported as an error. A request whose status is 400 or more, or whose test, check, contract or baseline failed, is reported as a failure that lists the reasons. A request skipped by a script is reported as skipped.
@@ -92,8 +109,10 @@ Every request becomes one JUnit test case, grouped into one test suite per colle
       - name: Checkout flow
         run: |
           loom-cli flow collection.json --flow Checkout \
-            --var token=${{ secrets.API_TOKEN }} \
+            --secret token=API_TOKEN \
             --reporter junit --out flow.xml
+        env:
+          API_TOKEN: ${{ secrets.API_TOKEN }}
 ```
 
 It takes the options of `run` except the ones that pick or repeat requests. Exit status is 0 when the flow went through, 1 when a request failed and nothing is connected to its fail port, or another step went wrong, and 2 when the flow could not be run. A failed request that the flow handles counts as passed in the reports, which still show its status.
@@ -106,11 +125,13 @@ It takes the options of `run` except the ones that pick or repeat requests. Exit
       - name: Load test
         run: |
           loom-cli load collection.json \
-            --env Staging --var token=${{ secrets.API_TOKEN }} \
+            --env Staging --secret token=API_TOKEN \
             --stages 10:30s,50:1m,0:15s \
             --think 200ms \
             --threshold "p95<500ms" --threshold "error_rate<1%" \
             --reporter junit --out load.xml
+        env:
+          API_TOKEN: ${{ secrets.API_TOKEN }}
 ```
 
 Pick one way to shape the load:

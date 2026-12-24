@@ -361,6 +361,7 @@ fn duplicate_collection(state: &mut AppState, id: &str) -> Task<Message> {
         id: copy.collection.id.clone(),
     };
     workspace::insert_collection(state, &copy);
+    crate::app::update::review::note_copy(state, id, &copy.collection.id);
     start_rename(state, target)
 }
 

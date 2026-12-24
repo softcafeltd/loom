@@ -9,6 +9,7 @@ pub(crate) const DB_FILE: &str = "loom.db";
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/1__baseline.sql"),
     include_str!("../migrations/2__graphql_schemas.sql"),
+    include_str!("../migrations/3__collection_reviews.sql"),
 ];
 
 const APPLICATION_ID: i32 = 0x4C4F_4F4D;

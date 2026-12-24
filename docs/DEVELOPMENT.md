@@ -56,7 +56,7 @@ One `AppState`, one `Message` enum, one `update` function that hands each messag
 1. `tab.to_request()` builds the request and fills in inherited auth.
 2. Pre-request scripts run on a blocking task: global, collection, folders from the outermost in, then the request.
 3. `{{variables}}` are resolved, so values the scripts set are used.
-4. Loom asks before a change goes to a protected environment, and before a secret would leak.
+4. Loom asks before a change goes to a protected environment, and before a secret would leak. A collection that an import or a pull changed is held back in `src/app/update/review.rs` until the user trusts its new scripts and hosts. The transport checks the allowed hosts once more, on every redirect (`HostRule` in `loom-core`).
 5. The transport sends the request. Test scripts run on the response, and the request is added to history.
 
 Collection runs, flows and load tests use the same `Runner` from `loom-core`, in the app and in `loom-cli`.

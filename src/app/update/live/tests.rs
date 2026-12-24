@@ -286,3 +286,36 @@ fn the_editor_and_its_messages_draw() {
             .is_some()
     );
 }
+
+#[test]
+fn no_live_connection_opens_to_a_host_that_is_not_allowed() {
+    let (mut state, _dir) = scratch("live-hosts");
+    state.environments = vec![crate::domain::environment::AppEnvironment {
+        id: "prod".into(),
+        name: "production".into(),
+        is_active: true,
+        allowed_hosts: "api.test".into(),
+        ..Default::default()
+    }];
+    let refusal = "Not sent: localhost:1 is not in the allowed hosts of production.";
+    let tab = state.tabs.active_tab_mut();
+    tab.set_url("http://localhost:1".to_owned());
+    let _ = send(&mut state, Message::Live(LiveMsg::Connected));
+    let live = &state.tabs.active_tab().live;
+    assert!(live.session.is_none());
+    assert_eq!(live.problem.as_deref(), Some(refusal));
+
+    let tab = state.tabs.active_tab_mut();
+    tab.set_url("ws://localhost:1".to_owned());
+    let _ = send(
+        &mut state,
+        Message::Request(crate::message::RequestMsg::WsConnect),
+    );
+    let ws = &state.tabs.active_tab().ws;
+    assert!(!ws.connecting);
+    assert!(
+        format!("{:?}", ws.messages).contains(refusal),
+        "{:?}",
+        ws.messages
+    );
+}

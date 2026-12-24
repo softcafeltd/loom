@@ -133,6 +133,7 @@ pub(crate) struct AppState {
     pub env_compare: Option<crate::state::env_tools::EnvCompare>,
     pub env_matrix: bool,
     pub protection: crate::state::protection::Protection,
+    pub reviews: crate::state::review::Reviews,
     pub history_keeps_secrets: bool,
     pub pending_export: Option<crate::state::export::PendingExport>,
     pub har_export: Option<crate::state::export::HarExport>,
@@ -273,6 +274,7 @@ impl AppState {
     pub(crate) fn modal_open(&self) -> bool {
         self.palette_open
             || self.protection.pending.is_some()
+            || self.reviews.held.is_some()
             || self.pending_export.is_some()
             || self.har_export.is_some()
             || !self.close_confirm_tabs.is_empty()

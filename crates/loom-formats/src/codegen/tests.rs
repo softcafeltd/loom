@@ -11,6 +11,7 @@ fn request(
 ) -> ResolvedRequest<'static> {
     ResolvedRequest {
         grpc: None,
+        hosts: loom_core::leaks::HostRule::default(),
         follow_redirects: true,
         method,
         url: "https://api.test/items".into(),

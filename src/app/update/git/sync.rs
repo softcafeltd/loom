@@ -8,6 +8,7 @@ use iced::Task;
 
 use super::jobs;
 use crate::app::AppState;
+use crate::app::update::review::Before;
 use crate::domain::collection::SavedRequest;
 use crate::domain::group::ImportedCollection;
 use crate::message::{Message, RepoAddPayload, SidebarPanel, SyncPayload};
@@ -47,9 +48,11 @@ pub(super) fn synced(state: &mut AppState, payload: SyncPayload) -> Task<Message
     let mut ids: Vec<String> = incoming.iter().map(|id| (*id).to_owned()).collect();
     ids.extend(kept);
     let before = open_requests(state);
+    let unchanged = Before::of(state, ids.iter().map(String::as_str));
     apply(state, collections);
     apply_specs(state, loaded.specs, &ids, &mut notes);
     apply_flows(state, loaded.flows, &ids);
+    unchanged.note_changes(state, &ids);
     super::apply_global_script(state, global_script);
     resync_tabs(state, &before);
     if let Some(repo) = state.git_repos.iter_mut().find(|r| r.id == repo_id) {
@@ -85,9 +88,11 @@ pub(super) fn repo_added(state: &mut AppState, payload: RepoAddPayload) -> Task<
         state.git.local_only.retain(|kept| !ids.contains(kept));
         repos::save_local_only(&state.data_dir, &state.git.local_only);
     }
+    let unchanged = Before::of(state, ids.iter().map(String::as_str));
     apply(state, collections);
     apply_specs(state, loaded.specs, &ids, &mut notes);
     apply_flows(state, loaded.flows, &ids);
+    unchanged.note_changes(state, &ids);
     super::apply_global_script(state, global_script);
     state.git_repos.push(GitRepo {
         id: id.clone(),

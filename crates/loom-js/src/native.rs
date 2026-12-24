@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 
 use boa_engine::{Context, JsResult, JsString, JsValue, NativeFunction, js_string};
 use hmac::{Hmac, KeyInit, Mac};
+use loom_core::leaks::HostRule;
 use loom_core::script::{FetchHandle, FetchRequest};
 use md5::Md5;
 use serde_json::{Value, json};
@@ -13,6 +14,7 @@ pub(crate) const MAX_FETCHES: u32 = 20;
 
 struct FetchState {
     handle: FetchHandle,
+    hosts: HostRule,
     started: Instant,
     deadline: Duration,
     calls: u32,
@@ -22,10 +24,16 @@ thread_local! {
     static FETCH: RefCell<Option<FetchState>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn install_fetch(handle: FetchHandle, started: Instant, deadline: Duration) {
+pub(crate) fn install_fetch(
+    handle: FetchHandle,
+    hosts: HostRule,
+    started: Instant,
+    deadline: Duration,
+) {
     FETCH.with(|state| {
         *state.borrow_mut() = Some(FetchState {
             handle,
+            hosts,
             started,
             deadline,
             calls: 0,
@@ -127,6 +135,7 @@ fn fetch_outcome(spec: &str) -> Value {
             headers,
             body: spec.get("body").and_then(Value::as_str).map(str::to_owned),
             timeout: remaining,
+            hosts: state.hosts.clone(),
         };
         match port.fetch(request) {
             Ok(response) => json!({

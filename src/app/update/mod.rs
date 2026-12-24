@@ -30,6 +30,7 @@ mod protection;
 mod request;
 mod response;
 mod retry;
+mod review;
 mod runner;
 mod save_dialog;
 mod settings;
@@ -53,7 +54,10 @@ pub(crate) fn update(state: &mut AppState, message: Message) -> Task<Message> {
     let log_before = message_log::shown(state);
     let may_change_flow = !only_moves_or_runs(&message);
     let modal_before = state.modal_open();
-    let task = dispatch(state, message);
+    let task = match review::hold(state, message) {
+        Some(message) => dispatch(state, message),
+        None => Task::none(),
+    };
     let task = if state.modal_open() && !modal_before {
         app_msg::take_focus(state).chain(task)
     } else {
@@ -291,6 +295,7 @@ fn dispatch(state: &mut AppState, message: Message) -> Task<Message> {
         Message::Find(msg) => find::handle(state, msg),
         Message::Env(msg) => envs::handle(state, msg),
         Message::Protection(msg) => protection::handle(state, msg),
+        Message::Review(msg) => review::handle(state, msg),
         Message::VarCard(msg) => var_card::handle(state, msg),
         Message::Layout(msg) => handle_layout(state, msg),
         Message::Window(msg) => window::handle(state, msg),

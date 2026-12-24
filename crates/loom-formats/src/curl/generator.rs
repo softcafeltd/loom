@@ -287,6 +287,7 @@ mod tests {
     fn resolved(auth: Auth<String>, body: ResolvedBody<'static>) -> ResolvedRequest<'static> {
         ResolvedRequest {
             grpc: None,
+            hosts: loom_core::leaks::HostRule::default(),
             follow_redirects: true,
             method: HttpMethod::Post,
             url: "https://x.io/a".into(),
@@ -390,6 +391,7 @@ mod tests {
     ) -> ResolvedRequest<'static> {
         ResolvedRequest {
             grpc: None,
+            hosts: loom_core::leaks::HostRule::default(),
             follow_redirects: true,
             method,
             url: url.into(),

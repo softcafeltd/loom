@@ -18,6 +18,7 @@ use crate::domain::model::AuthSettings;
 use crate::load::StoredLoadRun;
 use crate::mock::Mock;
 use crate::past_run::StoredRun;
+use crate::review::Review;
 
 /// Everything a workspace holds.
 #[derive(Debug, Clone, Default)]
@@ -38,6 +39,8 @@ pub struct Workspace {
     pub baselines: Vec<StoredBaseline>,
     pub mocks: Vec<Mock>,
     pub proxy_rules: Vec<ProxyRule>,
+    /// What the user has not looked at yet.
+    pub reviews: Vec<Review>,
 }
 
 /// One write to a workspace.
@@ -136,6 +139,11 @@ pub enum Change {
     PutLoadRun(Box<StoredLoadRun>),
     DeleteLoadRun {
         id: String,
+    },
+    /// Keeps what waits to be looked at, replacing its owner's earlier one.
+    PutReview(Review),
+    DeleteReview {
+        owner_id: String,
     },
 }
 

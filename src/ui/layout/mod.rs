@@ -67,6 +67,8 @@ pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
 
     let modal = if state.palette_open {
         crate::ui::command_palette::view(state)
+    } else if state.reviews.held.is_some() {
+        dialogs::review_dialog(state)
     } else if state.protection.pending.is_some() {
         dialogs::protected_send_dialog(state)
     } else if state.pending_export.is_some() {

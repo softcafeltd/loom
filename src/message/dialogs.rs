@@ -18,6 +18,13 @@ pub(crate) enum ProtectionMsg {
     AskAgain(String),
 }
 
+/// The answer to a question about changes that came from outside.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ReviewMsg {
+    Trusted,
+    Cancelled,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum EnvMsg {
     CompareOpened,

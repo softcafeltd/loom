@@ -2,7 +2,7 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-24 · **1 / 6 phases done** · Review finished at commit `f35053f`; S1 is done, S2 is next
+Last updated: 2026-12-24 · **2 / 6 phases done** · Review finished at commit `f35053f`; S1 and S2 are done, S3 is next
 
 **This file describes flaws that are not fixed yet. Do not publish it before phases S1 to S3 are released.**
 
@@ -11,7 +11,7 @@ Last updated: 2026-12-24 · **1 / 6 phases done** · Review finished at commit `
 | Phase | Name | Status | Blocks | Depends on |
 |---|---|---|---|---|
 | S1 | Vulnerable dependencies | DONE | S6 | plan approval |
-| S2 | Credential leaks | NOT STARTED | S6 | plan approval |
+| S2 | Credential leaks | DONE | S6 | plan approval |
 | S3 | Untrusted repositories and files | NOT STARTED | S6 | S1 |
 | S4 | Network settings and local servers | NOT STARTED | S6 | S2 |
 | S5 | Data at rest | NOT STARTED | S6 | plan approval, D3 |
@@ -114,27 +114,27 @@ None.
 
 # Phase S2: Credential leaks
 
-`Status: NOT STARTED` · Blocks S4, S6 · Depends on plan approval · Est: medium
+`Status: DONE` · Blocks S4, S6 · Depends on plan approval · Est: medium
 
-- [ ] S2.1 (F1) Answer a Digest challenge only on the origin the user addressed.
-- [ ] S2.2 (F3) Read the host with the same URL parser that sends the request; treat an unreadable host as not allowed.
-- [ ] S2.3 (F2) Enforce allowed hosts in one place that the runner, flows, load tests, `pm.sendRequest` and `loom-cli` share, on redirects too.
-- [ ] S2.4 (F4) When a pull changes where a request goes, do not put its secret back without a question.
-- [ ] S2.5 (F4) Ask before scripts from an import or a pull run for the first time, and again when they change.
-- [ ] S2.6 (F19) Let `loom-cli` read secrets from environment variables, and document it.
+- [x] S2.1 (F1) Answer a Digest challenge only on the origin the user addressed.
+- [x] S2.2 (F3) Read the host with the same URL parser that sends the request; treat an unreadable host as not allowed.
+- [x] S2.3 (F2) Enforce allowed hosts in one place that the runner, flows, load tests, `pm.sendRequest` and `loom-cli` share, on redirects too.
+- [x] S2.4 (F4) When a pull changes where a request goes, do not put its secret back without a question.
+- [x] S2.5 (F4) Ask before scripts from an import or a pull run for the first time, and again when they change.
+- [x] S2.6 (F19) Let `loom-cli` read secrets from environment variables, and document it.
 
 ## 1. Backend Architecture
 A host rule in `loom-core` beside `find_leaks`. The transport applies it per hop. `loom-cli` exits with a failure that names the host.
 
 ## 2. Database Schema & Flyway Migrations
-`3__script_trust.sql`: a table with collection id, script hash and approval time.
+`3__collection_reviews.sql`: one row for each collection, and one for the global scripts, that has something nobody has looked at yet: whether it has new scripts, and its new hosts. A collection without a row is trusted, so existing data runs unchanged. The row goes when the user trusts it or deletes the collection.
 
 ## 3. Frontend Integration Requirements
-A question listing changed destinations after a pull, a question for new scripts, and a "blocked: host not allowed" result in runs.
+One question before the first send from a changed collection. It lists the new hosts and says whether there are new scripts. Every message that can send passes the same check in `src/app/update/review.rs`. A host that is not allowed fails the request with "Not sent: … is not in the allowed hosts of …".
 
 **Exit criteria**
-- [ ] Each of F1 to F4 has a test that fails without the fix
-- [ ] Existing collections run unchanged when "Allowed hosts" is empty
+- [x] Each of F1 to F4 has a test that fails without the fix
+- [x] Existing collections run unchanged when "Allowed hosts" is empty
 
 # Phase S3: Untrusted repositories and files
 

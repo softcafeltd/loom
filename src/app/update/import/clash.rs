@@ -5,6 +5,7 @@
 
 use crate::app::AppState;
 use crate::app::tree::{insert_collection, root_collection_of, with_fresh_ids};
+use crate::app::update::review::Before;
 use crate::domain::group::ImportedCollection;
 use crate::message::ClashChoice;
 use crate::services::import::{ImportOutcome, ImportedSpec};
@@ -55,7 +56,9 @@ fn insert(
     warnings: &mut Vec<String>,
 ) {
     let id = collection.collection.id.clone();
+    let before = Before::of(state, [id.as_str()]);
     insert_collection(state, collection);
+    before.note_changes(state, std::slice::from_ref(&id));
     if let Some(ImportedSpec { name, source }) = spec
         && let Err(e) = state.attach_spec(&id, name.clone(), source)
     {
@@ -202,6 +205,21 @@ mod tests {
         drop(state);
         let reloaded = crate::app::boot::load(dir.path().to_path_buf());
         assert_eq!(reloaded.api_specs.len(), 2);
+    }
+
+    #[test]
+    fn imported_scripts_wait_to_be_looked_at_and_a_plain_import_does_not() {
+        let (mut state, _dir) = app();
+        let plain = crate::test_support::second_collection();
+        let id = plain.collection.id.clone();
+        import(&mut state, vec![plain.clone()]);
+        assert!(state.reviews.waiting.is_empty());
+
+        let mut scripted = plain;
+        loom_core::script_chain::write_scripts(&mut scripted.collection, None, "1 + 1", "");
+        import(&mut state, vec![scripted]);
+        answer(&mut state, ClashChoice::Replace);
+        assert!(state.reviews.waiting[&id].has_new_scripts);
     }
 
     #[test]
