@@ -1,4 +1,4 @@
-# Command line
+# loom-cli: run API collections from the command line and CI
 
 `loom-cli` runs your collections without the desktop app, in a terminal or in CI. It has four commands:
 

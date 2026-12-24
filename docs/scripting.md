@@ -1,4 +1,4 @@
-# Scripting
+# Pre-request and test scripts with the pm API
 
 Pre-request and test scripts are JavaScript with the Postman `pm` API, so scripts from an imported Postman collection usually run as they are. An embedded interpreter runs them. They have no file access, and their only network access is `pm.sendRequest`.
 

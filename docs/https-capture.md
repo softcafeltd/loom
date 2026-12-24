@@ -1,4 +1,4 @@
-# Capturing HTTPS traffic
+# Capture and inspect HTTPS traffic
 
 Loom's capture proxy passes HTTPS connections through without reading them. To see inside the connections to hosts you choose (**Hosts** in the **Capture** view, **Decrypt HTTPS for**), a program has to trust the certificate Loom signs with. Loom never installs that certificate for you.
 

@@ -8,6 +8,6 @@ TryExec=loom
 Icon=com.softcafesolution.loom
 Terminal=false
 Categories=Development;
-Keywords=API;REST;HTTP;WebSocket;testing;client;curl;
+Keywords=API;REST;HTTP;GraphQL;gRPC;WebSocket;MQTT;testing;client;curl;
 StartupNotify=true
 StartupWMClass=com.softcafesolution.loom
