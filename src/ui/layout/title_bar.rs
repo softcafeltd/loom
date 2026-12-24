@@ -22,7 +22,6 @@ const HEIGHT: f32 = TAB_STRIP_HEIGHT - 1.0;
 /// Width of the centered search field.
 const SEARCH_WIDTH: f32 = 280.0;
 /// Room left for the macOS traffic lights.
-#[cfg(target_os = "macos")]
 const TRAFFIC_LIGHTS: f32 = 72.0;
 
 pub(super) fn view<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
@@ -43,12 +42,14 @@ pub(super) fn view<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Messag
 
 fn brand(t: &Tokens) -> Element<'_, Message> {
     let logo = crate::ui::brand::title_bar_logo();
-    #[cfg(target_os = "macos")]
-    let lead: Element<'_, Message> = row![Space::new().width(TRAFFIC_LIGHTS), logo].into();
-    #[cfg(not(target_os = "macos"))]
-    let lead: Element<'_, Message> = row![Space::new().width(SPACE_LG), logo].into();
+    let lead = if cfg!(target_os = "macos") {
+        TRAFFIC_LIGHTS
+    } else {
+        SPACE_LG
+    };
     row![
-        lead,
+        Space::new().width(lead),
+        logo,
         Space::new().width(SPACE_MD),
         text("Loom")
             .size(TEXT_MD)
@@ -83,10 +84,11 @@ fn search(t: &Tokens) -> Element<'_, Message> {
     tooltip(t, field, "Command palette", None)
 }
 
-#[cfg(target_os = "macos")]
-const PALETTE_KEYS: &str = "Cmd K";
-#[cfg(not(target_os = "macos"))]
-const PALETTE_KEYS: &str = "Ctrl K";
+const PALETTE_KEYS: &str = if cfg!(target_os = "macos") {
+    "Cmd K"
+} else {
+    "Ctrl K"
+};
 
 pub(super) fn search_style(
     t: &Tokens,
@@ -133,9 +135,9 @@ fn controls<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
     ]
     .spacing(SPACE_XS)
     .align_y(Alignment::Center);
-    #[cfg(target_os = "macos")]
-    return container(toggles).padding([0.0, SPACE_MD]).into();
-    #[cfg(not(target_os = "macos"))]
+    if cfg!(target_os = "macos") {
+        return container(toggles).padding([0.0, SPACE_MD]).into();
+    }
     row![
         toggles,
         Space::new().width(SPACE_MD),
@@ -146,7 +148,6 @@ fn controls<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
 }
 
 /// Minimize, maximize/restore and close, each a full-height square.
-#[cfg(not(target_os = "macos"))]
 fn window_controls<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
     let control = |glyph: iced::widget::Text<'a>, msg: WindowMsg, danger: bool| {
         button(container(glyph.size(ICON_LG)).center(Length::Fill))
