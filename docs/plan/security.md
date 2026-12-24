@@ -90,7 +90,7 @@ The lock file was matched against 3,364 crates.io advisories from OSV; bundled C
 | D2 | A request blocked by "Allowed hosts" fails in the runner, flows, load tests, scripts and `loom-cli`; tabs keep the question | Nobody is there to answer in a run | AGREED |
 | D3 | Seal history, saved responses and the proxy password with the existing vault instead of adding SQLCipher | No new dependency. Request names and URLs in collections stay readable | AGREED |
 | D4 | No new dependency in any phase | Gate G4 | AGREED; one exception, D6 |
-| D5 | Build SQLite without full-text search | CVE-2026-154740 has no released fix, and Loom does not use the module | Taken in S6; the owner has not confirmed it yet |
+| D5 | Build SQLite without full-text search | CVE-2026-154740 has no released fix, and Loom does not use the module | AGREED |
 | D6 | Add the package `async-fs` | The Rust D-Bus library needs it, and it removes libdbus with CVE-2026-143951 | AGREED |
 
 # Phase S1: Vulnerable dependencies
