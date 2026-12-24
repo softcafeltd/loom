@@ -26,6 +26,10 @@ pub struct GitRepo {
     /// The collections that live in this repository.
     #[serde(default)]
     pub collection_ids: Vec<String>,
+    /// The repository's own settings that can run programs, as the user
+    /// agreed to them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trusted_settings: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -58,6 +62,7 @@ pub fn load(data_dir: &Path) -> Vec<GitRepo> {
                 path: data_dir.join("collections"),
                 remote_url: None,
                 collection_ids: Vec::new(),
+                trusted_settings: Vec::new(),
             },
         );
     }
@@ -220,6 +225,7 @@ mod tests {
             path: PathBuf::from(format!("/repos/{id}")),
             remote_url: None,
             collection_ids: Vec::new(),
+            trusted_settings: Vec::new(),
         }
     }
 

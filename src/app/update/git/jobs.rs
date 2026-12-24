@@ -79,15 +79,18 @@ fn prepare(state: &AppState, job: GitJob) -> Option<Work> {
         }
         GitJob::Fetch { repo } => {
             let path = repo_path(state, &repo)?;
-            Some(blocking(move || worker::fetch(&path)))
+            let trusted = trusted_settings(state, &repo);
+            Some(blocking(move || worker::fetch(repo, &path, &trusted)))
         }
         GitJob::Push { repo } => {
             let path = repo_path(state, &repo)?;
-            Some(blocking(move || worker::push(&path)))
+            let trusted = trusted_settings(state, &repo);
+            Some(blocking(move || worker::push(repo, &path, &trusted)))
         }
         GitJob::Pull { repo } => {
             let id = repo.clone();
-            with_tree(state, &id, move |tree| worker::pull(repo, &tree))
+            let trusted = trusted_settings(state, &repo);
+            with_tree(state, &id, move |tree| worker::pull(repo, &tree, &trusted))
         }
         GitJob::Switch {
             repo,
@@ -194,6 +197,15 @@ pub(super) fn read_collections(
     } else {
         Err(StoreError::new("a collection isn't saved yet; try again"))
     }
+}
+
+fn trusted_settings(state: &AppState, repo: &str) -> Vec<String> {
+    state
+        .git_repos
+        .iter()
+        .find(|r| r.id == repo)
+        .map(|r| r.trusted_settings.clone())
+        .unwrap_or_default()
 }
 
 pub(super) fn repo_path(state: &AppState, repo: &str) -> Option<PathBuf> {

@@ -18,6 +18,17 @@ pub enum GitError {
     /// A checkout was refused: these uncommitted paths would be overwritten.
     #[error("{} uncommitted change(s) would be overwritten", .0.len())]
     Dirty(Vec<String>),
+    #[error(
+        "this repository's settings put its files in {}, not in the folder you opened", .0.display()
+    )]
+    ForeignWorktree(PathBuf),
+    /// A checkout was refused before it wrote anything.
+    #[error("it holds {what} ({path}), which Loom does not check out. Use git itself for this one")]
+    UnsafeTree { what: &'static str, path: String },
+    /// The repository's own settings, as `name = value`, that nobody has
+    /// agreed to yet.
+    #[error("this repository's own settings can run programs or redirect your sign-in: {}", .0.join("; "))]
+    ActingSettings(Vec<String>),
     #[error("could not run git (is it installed?): {0}")]
     Spawn(std::io::Error),
     /// The command ran and failed; holds its trimmed stderr.

@@ -18,7 +18,19 @@ mod test_support;
 #[cfg(test)]
 mod test_window;
 
+#[global_allocator]
+static HEAP: loom_sandbox::Heap = loom_sandbox::Heap;
+
+const WORKERS: &[loom_sandbox::Job] = &[
+    services::spreadsheet::SHEET_WORKER,
+    #[cfg(feature = "js-scripts")]
+    loom_js::SCRIPT_WORKER,
+];
+
 fn main() -> iced::Result {
+    if loom_sandbox::run_worker(WORKERS) {
+        return Ok(());
+    }
     prefer_integrated_gpu_on_linux();
     app::run()
 }
@@ -48,6 +60,9 @@ fn main() -> iced::Result {
 /// and on hybrid laptops it owns the display outputs anyway, avoiding a
 /// cross-GPU present path entirely.
 ///
+/// The variable has to be there before any thread starts, so the program
+/// replaces itself with one that has it. Failing that, it goes on without.
+///
 /// This only sets a *default*: an explicit `WGPU_POWER_PREF` (or
 /// `WGPU_ADAPTER_NAME`) from the environment is respected untouched, so anyone
 /// who wants the discrete GPU can still ask for it with
@@ -60,12 +75,12 @@ fn prefer_integrated_gpu_on_linux() {
             || std::env::var_os("WGPU_ADAPTER_NAME").is_some();
 
         if !already_chosen {
-            // SAFETY: called from the very start of `main`, before any threads
-            // exist and before wgpu reads this variable, so there is no
-            // concurrent access to the environment.
-            unsafe {
-                std::env::set_var("WGPU_POWER_PREF", "low");
-            }
+            use std::os::unix::process::CommandExt;
+            let error = std::process::Command::new("/proc/self/exe")
+                .args(std::env::args_os().skip(1))
+                .env("WGPU_POWER_PREF", "low")
+                .exec();
+            eprintln!("loom: keeping the default graphics card: {error}");
         }
     }
 }

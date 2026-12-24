@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use git2::Repository;
 
 use super::error::GitError;
-use super::open;
+use super::{guard, open};
 
 /// Generous: a first clone of a big repository can take minutes, and the
 /// transfer limits below catch a dead connection much sooner.
@@ -44,24 +44,26 @@ pub fn clone_repo(url: &str, dest: &Path) -> Result<(), GitError> {
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let mut command = git();
+    let mut command = git_without_hooks();
     command.arg("clone").arg("--").arg(url).arg(dest);
     run(command).map(drop)
 }
 
-/// `git fetch --all`.
-pub fn fetch(data_dir: &Path) -> Result<(), GitError> {
-    run_in(data_dir, &["fetch", "--all"]).map(drop)
+/// `git fetch --all`. Like [`push`] and [`pull`], it fails with
+/// [`GitError::ActingSettings`] while the repository makes settings that
+/// can run programs and that are not in `trusted`.
+pub fn fetch(data_dir: &Path, trusted: &[String]) -> Result<(), GitError> {
+    run_in(data_dir, trusted, &["fetch", "--all"]).map(drop)
 }
 
 /// `git push -u origin HEAD`.
-pub fn push(data_dir: &Path) -> Result<(), GitError> {
-    run_in(data_dir, &["push", "-u", "origin", "HEAD"]).map(drop)
+pub fn push(data_dir: &Path, trusted: &[String]) -> Result<(), GitError> {
+    run_in(data_dir, trusted, &["push", "-u", "origin", "HEAD"]).map(drop)
 }
 
 /// `git pull --ff-only`, returning git's summary or "Up to date".
-pub fn pull(data_dir: &Path) -> Result<String, GitError> {
-    let output = run_in(data_dir, &["pull", "--ff-only"])?;
+pub fn pull(data_dir: &Path, trusted: &[String]) -> Result<String, GitError> {
+    let output = run_in(data_dir, trusted, &["pull", "--ff-only"])?;
     let summary = output.trim();
     Ok(if summary.is_empty() {
         "Up to date".to_owned()
@@ -71,9 +73,13 @@ pub fn pull(data_dir: &Path) -> Result<String, GitError> {
 }
 
 /// `git <args>` in the existing repository at `repo`, returning its stdout.
-fn run_in(repo: &Path, args: &[&str]) -> Result<String, GitError> {
-    open(repo)?;
-    let mut command = git();
+fn run_in(repo: &Path, trusted: &[String], args: &[&str]) -> Result<String, GitError> {
+    let mut acting = guard::acting_settings(&open(repo)?)?;
+    acting.retain(|setting| !trusted.contains(setting));
+    if !acting.is_empty() {
+        return Err(GitError::ActingSettings(acting));
+    }
+    let mut command = git_without_hooks();
     command.arg("-C").arg(repo).args(args);
     run(command)
 }
@@ -100,6 +106,22 @@ fn git() -> Command {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
+/// [`git`] that runs nothing a repository brings along: no hooks, no file
+/// monitor, no submodules, and no address that names a program.
+fn git_without_hooks() -> Command {
+    let mut command = git();
+    for setting in [
+        "core.hooksPath=/dev/null",
+        "core.fsmonitor=false",
+        "submodule.recurse=false",
+        "fetch.recurseSubmodules=false",
+        "protocol.ext.allow=never",
+    ] {
+        command.args(["-c", setting]);
     }
     command
 }
@@ -220,7 +242,7 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<St
 /// `text` with the user info of every `scheme://user:token@host` URL
 /// masked, so an error can be shown without leaking a token. A token may be
 /// the user name alone (`https://TOKEN@host`), so all of it goes.
-fn redact_credentials(text: &str) -> String {
+pub(super) fn redact_credentials(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find("://") {

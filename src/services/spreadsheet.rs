@@ -1,8 +1,11 @@
 //! Parses spreadsheet response bodies (xlsx/xls/xlsb/ods) for preview.
 
 use std::io::Cursor;
+use std::time::{Duration, Instant};
 
 use calamine::{Data, DataRef, Reader, Sheets, open_workbook_auto_from_rs};
+use loom_sandbox::{Ended, Job, MEMORY_LIMIT_MB, Worker, read_frame, write_frame};
+use serde::{Deserialize, Serialize};
 
 /// The preview shows at most this many rows and columns; the rest is for
 /// the saved file. Bounded so the preview stays one cheap paragraph.
@@ -12,9 +15,17 @@ pub(crate) const MAX_COLUMNS: usize = 26;
 const CELL_CHARS: usize = 16;
 /// Spaces between preview columns.
 const COLUMN_GAP: usize = 2;
+const DEADLINE: Duration = Duration::from_secs(20);
+
+/// Reads one spreadsheet in a process of its own: a small file can unpack
+/// to gigabytes.
+pub(crate) const SHEET_WORKER: Job = Job {
+    flag: "--loom-sheet-worker",
+    run: serve,
+};
 
 /// A spreadsheet's first sheet, laid out for a plain-text preview.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct ParsedSheet {
     /// "Sheet1 · 12 rows", noting what the preview leaves out.
     pub summary: String,
@@ -62,13 +73,41 @@ fn index(n: u32) -> usize {
     usize::try_from(n).unwrap_or(usize::MAX)
 }
 
+/// The preview of a spreadsheet file, made by a worker process when this
+/// program has one to start.
+pub(crate) fn preview(bytes: &[u8]) -> Result<ParsedSheet, String> {
+    let Some(program) = loom_sandbox::program() else {
+        return parse_first_sheet(bytes);
+    };
+    let mut worker = Worker::start(program, SHEET_WORKER.flag).map_err(|e| e.to_string())?;
+    let answer = worker
+        .send(bytes)
+        .and_then(|()| worker.receive(Instant::now() + DEADLINE));
+    match answer {
+        Ok(sheet) => serde_json::from_slice(&sheet).map_err(|e| e.to_string())?,
+        Err(Ended::OutOfMemory) => Err(format!(
+            "It needs more than {MEMORY_LIMIT_MB} MB of memory to read"
+        )),
+        Err(Ended::Late) => Err("It takes too long to read".to_owned()),
+        Err(Ended::Finished | Ended::Crashed) => Err("It could not be read".to_owned()),
+    }
+}
+
+fn serve() {
+    if let Ok(Some(bytes)) = read_frame(&mut std::io::stdin().lock())
+        && let Ok(sheet) = serde_json::to_vec(&parse_first_sheet(&bytes))
+    {
+        let _ = write_frame(&mut std::io::stdout().lock(), &sheet);
+    }
+}
+
 /// Parses the first worksheet of a spreadsheet file for preview.
 ///
 /// xlsx and xlsb sheets are streamed cell by cell and left as soon as the
 /// preview is full, so a sheet claiming a range like A1:XFD1048576 costs no
 /// more than a small one. Returns `Err` with a short message if the bytes
 /// aren't a recognisable spreadsheet, or it has no sheets.
-pub(crate) fn parse_first_sheet(bytes: &[u8]) -> Result<ParsedSheet, String> {
+fn parse_first_sheet(bytes: &[u8]) -> Result<ParsedSheet, String> {
     let mut workbook = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let name = workbook
         .sheet_names()

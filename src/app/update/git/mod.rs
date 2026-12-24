@@ -78,6 +78,11 @@ pub(super) fn handle(state: &mut AppState, msg: GitMsg) -> Task<Message> {
             state.git.prompt = Some(GitPrompt::Switch { branch, changes });
             Task::none()
         }
+        GitMsg::AsksTrust { settings, job } => {
+            state.git.prompt = Some(GitPrompt::TrustSettings { settings, job });
+            Task::none()
+        }
+        GitMsg::ConfirmTrust => confirm_trust(state),
         GitMsg::AskRestore(id) => {
             state.git_restore_confirm = Some(id);
             Task::none()
@@ -295,6 +300,24 @@ fn confirm_init(state: &mut AppState) -> Task<Message> {
     }
 }
 
+/// Remembers the settings as agreed to and does what waited for them.
+fn confirm_trust(state: &mut AppState) -> Task<Message> {
+    let (settings, job) = match state.git.prompt.take() {
+        Some(GitPrompt::TrustSettings { settings, job }) => (settings, job),
+        other => {
+            state.git.prompt = other;
+            return Task::none();
+        }
+    };
+    if let GitJob::Fetch { repo } | GitJob::Push { repo } | GitJob::Pull { repo } = &job
+        && let Some(repo) = state.git_repos.iter_mut().find(|r| &r.id == repo)
+    {
+        repo.trusted_settings.extend(settings);
+        repos::save(&state.data_dir, &state.git_repos);
+    }
+    jobs::enqueue(state, job)
+}
+
 /// Asks what becomes of the repository's collections; one without any
 /// goes at once.
 fn ask_remove_repo(state: &mut AppState, id: &str) -> Task<Message> {
@@ -497,6 +520,7 @@ mod restore_tests {
             path: PathBuf::from("/tmp"),
             remote_url: None,
             collection_ids: cols.iter().map(std::string::ToString::to_string).collect(),
+            trusted_settings: Vec::new(),
         }
     }
 
@@ -620,6 +644,7 @@ mod unsaved_tab_tests {
             path: state.data_dir.join("repos/other"),
             remote_url: None,
             collection_ids: vec!["c".into()],
+            trusted_settings: Vec::new(),
         });
         let local = owned_collection_ids(&state, &state.git_active_repo);
         assert!(local.is_empty(), "c now belongs to the other repo");

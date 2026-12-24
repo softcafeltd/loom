@@ -112,7 +112,7 @@ fn operations_never_turn_a_plain_folder_into_a_repository() {
     assert!(commit(dir.path(), &me(), "x").is_err());
     assert!(branches(dir.path()).is_err());
     assert!(set_remote(dir.path(), "https://example.invalid/x.git").is_err());
-    assert!(fetch(dir.path()).is_err());
+    assert!(fetch(dir.path(), &[]).is_err());
     assert_eq!(remote_url(dir.path()), None);
 
     assert!(!dir.path().join(".git").exists());
@@ -1073,4 +1073,186 @@ fn flow_ids_that_could_escape_the_folder_are_not_written() {
     .unwrap();
     assert!(!dir.path().join("escape.json").exists());
     assert!(!dir.path().join("flows/../escape.json").exists());
+}
+
+// ── Repositories made by someone else ─────────────────────────────────────────
+
+fn git(dir: &std::path::Path, args: &[&str]) -> bool {
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+/// A repository whose origin is another one on this disk.
+fn with_origin(label: &str) -> (TempDir, TempDir) {
+    let (origin, _) = committed_repo("Shop");
+    let dir = repo(label);
+    set_remote(dir.path(), &origin.path().to_string_lossy()).unwrap();
+    (dir, origin)
+}
+
+#[test]
+fn a_setting_that_runs_a_program_is_refused_until_the_user_trusts_it() {
+    let (dir, _origin) = with_origin("vcs-acting");
+    let marker = dir.path().join("ran");
+    let command = "touch ran; git-upload-pack";
+    assert!(git(
+        dir.path(),
+        &["config", "remote.origin.uploadpack", command]
+    ));
+    git(dir.path(), &["fetch", "--all"]);
+    assert!(marker.exists(), "git itself runs the setting");
+    std::fs::remove_file(&marker).unwrap();
+
+    for refused in [
+        fetch(dir.path(), &[]),
+        push(dir.path(), &[]),
+        pull(dir.path(), &[]).map(drop),
+    ] {
+        let Err(GitError::ActingSettings(settings)) = refused else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(settings, [format!("remote.origin.uploadpack = {command}")]);
+        assert!(!marker.exists());
+    }
+
+    let agreed = [format!("remote.origin.uploadpack = {command}")];
+    fetch(dir.path(), &agreed).unwrap();
+    assert!(marker.exists());
+    let other = "touch ran; git-upload-pack ";
+    git(
+        dir.path(),
+        &["config", "remote.origin.uploadpack", &format!("{other}#")],
+    );
+    assert!(
+        matches!(fetch(dir.path(), &agreed), Err(GitError::ActingSettings(_))),
+        "a changed setting is a new one"
+    );
+}
+
+#[test]
+fn hooks_and_the_file_monitor_of_a_repository_never_run() {
+    let (dir, origin) = with_origin("vcs-hooks");
+    let marker = dir.path().join("ran");
+    let script = "#!/bin/sh\ntouch ran\n";
+    let hooks = dir.path().join(".git/hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    for name in ["reference-transaction", "post-merge", "pre-push", "monitor"] {
+        let hook = hooks.join(name);
+        std::fs::write(&hook, script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+    git(
+        dir.path(),
+        &["config", "core.fsmonitor", ".git/hooks/monitor"],
+    );
+    git(dir.path(), &["fetch", "--all"]);
+    assert!(marker.exists(), "git itself runs them");
+    let branch = current_branch(origin.path()).unwrap();
+    let fetched = format!("refs/remotes/origin/{branch}");
+    assert!(git(dir.path(), &["update-ref", "-d", &fetched]));
+    std::fs::remove_file(&marker).unwrap();
+
+    fetch(dir.path(), &[]).unwrap();
+    let raw = Repository::open(dir.path()).unwrap();
+    assert!(raw.find_reference(&fetched).is_ok(), "it did fetch");
+    let _ = pull(dir.path(), &[]);
+    let _ = push(dir.path(), &[]);
+    assert!(!marker.exists());
+}
+
+#[test]
+fn a_working_tree_somewhere_else_is_refused() {
+    let dir = repo("vcs-elsewhere");
+    let other = TempDir::new("vcs-other");
+    std::fs::write(other.path().join("col-1.json"), "{}").unwrap();
+    git(
+        dir.path(),
+        &["config", "core.worktree", &other.path().to_string_lossy()],
+    );
+    assert!(matches!(
+        write_working_tree(dir.path(), &[], "", ""),
+        Err(GitError::ForeignWorktree(_))
+    ));
+    assert!(status(dir.path()).is_err());
+}
+
+#[test]
+fn a_branch_with_links_submodules_or_twin_names_is_not_checked_out() {
+    let (dir, first) = committed_repo("Shop");
+    let raw = Repository::open(dir.path()).unwrap();
+    let parent = raw
+        .find_commit(git2::Oid::from_str(&first).unwrap())
+        .unwrap();
+    let blob = raw.blob(b"elsewhere").unwrap();
+    let me = git2::Signature::now("x", "x@example.invalid").unwrap();
+    let mut branches = vec![
+        ("link", vec![("inside", blob, 0o120_000)]),
+        ("submodule", vec![("inside", parent.id(), 0o160_000)]),
+    ];
+    if cfg!(any(windows, target_os = "macos")) {
+        branches.push((
+            "twins",
+            vec![("Read", blob, 0o100_644), ("read", blob, 0o100_644)],
+        ));
+    }
+    for (branch, entries) in branches {
+        let mut folder = raw.treebuilder(None).unwrap();
+        for (name, id, mode) in entries {
+            folder.insert(name, id, mode).unwrap();
+        }
+        let folder = folder.write().unwrap();
+        let mut root = raw.treebuilder(Some(&parent.tree().unwrap())).unwrap();
+        root.insert("folder", folder, 0o040_000).unwrap();
+        let tree = raw.find_tree(root.write().unwrap()).unwrap();
+        let refname = format!("refs/heads/{branch}");
+        raw.commit(Some(&refname), &me, &me, branch, &tree, &[&parent])
+            .unwrap();
+        for mode in [Checkout::Safe, Checkout::DiscardChanges] {
+            let Err(GitError::UnsafeTree { path, .. }) = checkout_branch(dir.path(), branch, mode)
+            else {
+                panic!("{branch} was checked out");
+            };
+            assert!(path.starts_with("folder/"), "{path}");
+        }
+        assert!(!dir.path().join("folder").exists());
+    }
+}
+
+#[test]
+fn an_oversized_file_is_neither_read_nor_replaced() {
+    let dir = repo("vcs-large");
+    let id = sample_collection().collection.id;
+    for name in [format!("{id}.json"), "global.json".to_owned()] {
+        let file = std::fs::File::create(dir.path().join(name)).unwrap();
+        file.set_len(101 * 1024 * 1024).unwrap();
+    }
+    let loaded = load_collections_from(dir.path()).unwrap();
+    assert!(loaded.collections.is_empty());
+    assert_eq!(loaded.unreadable[0].problem, FileProblem::TooLarge);
+    assert!(read_global_script(dir.path()).is_none());
+    let skipped = write_working_tree(dir.path(), &renamed("Shop"), "1", "").unwrap();
+    assert_eq!(skipped.unreadable.len(), 2);
+    let kept = std::fs::metadata(dir.path().join("global.json")).unwrap();
+    assert_eq!(kept.len(), 101 * 1024 * 1024);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_global_script_is_not_followed() {
+    let dir = repo("vcs-linked");
+    let outside = TempDir::new("vcs-outside");
+    let secret = outside.path().join("scripts.json");
+    std::fs::write(&secret, r#"{"pre_request_script":"1","test_script":""}"#).unwrap();
+    std::os::unix::fs::symlink(&secret, dir.path().join("global.json")).unwrap();
+    assert!(read_global_script(dir.path()).is_none());
 }

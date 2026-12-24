@@ -49,6 +49,14 @@ pub(crate) enum GitMsg {
         branch: String,
         changes: Vec<String>,
     },
+    /// `job` was refused: the repository makes these settings, which can run
+    /// programs, itself.
+    AsksTrust {
+        settings: Vec<String>,
+        job: crate::state::git::GitJob,
+    },
+    /// Agree to the settings the panel asked about, and do the job.
+    ConfirmTrust,
     /// Switch to the branch anyway, discarding uncommitted edits.
     DiscardAndSwitch(String),
     /// Show this tab's request as git changed it, dropping the tab's edits.

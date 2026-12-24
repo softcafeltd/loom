@@ -99,6 +99,7 @@ pub(crate) fn load(data_dir: PathBuf) -> AppState {
     reason = "the state starts with one line for each of its fields"
 )]
 pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState {
+    crate::services::previews::clear(&data_dir);
     // Another running Loom, or data from a newer one, opens read-only:
     // two writers would each overwrite the other's session.
     let (db, mut storage_error, data_lock) = match storage::open_app_data(&data_dir) {

@@ -26,6 +26,7 @@ fn repo_at(path: &Path, id: &str) -> GitRepo {
         path: path.to_path_buf(),
         remote_url: None,
         collection_ids: Vec::new(),
+        trusted_settings: Vec::new(),
     }
 }
 
@@ -651,4 +652,44 @@ fn a_loaded_view_brings_the_repositorys_identity_without_touching_settings() {
         state.git.repo_identity,
         Some(identity("Work Ada", "ada@work.invalid"))
     );
+}
+
+// ── Settings a repository brings along ────────────────────────────────────────
+
+#[test]
+fn settings_that_run_programs_are_asked_about_once() {
+    let (mut state, dir) = app("git-trust");
+    let folder = dir.path().join("shared");
+    vcs::init(&folder).unwrap();
+    let config = folder.join(".git/config");
+    let mut text = std::fs::read_to_string(&config).unwrap();
+    text.push_str("[core]\n\tsshCommand = no-such-program\n");
+    std::fs::write(&config, text).unwrap();
+    state.git_repos.push(repo_at(&folder, "shared"));
+
+    settle(&mut state, worker::fetch("shared".into(), &folder, &[]));
+    let Some(GitPrompt::TrustSettings { settings, .. }) = &state.git.prompt else {
+        panic!("nothing was asked");
+    };
+    assert_eq!(settings, &["core.sshcommand = no-such-program"]);
+    settle(&mut state, GitMsg::DismissPrompt);
+    assert!(
+        state
+            .git_repos
+            .iter()
+            .all(|r| r.trusted_settings.is_empty())
+    );
+    settle(&mut state, GitMsg::ConfirmTrust);
+    assert!(
+        !state.git.jobs.is_busy(),
+        "there is no question to agree to"
+    );
+
+    settle(&mut state, worker::fetch("shared".into(), &folder, &[]));
+    settle(&mut state, GitMsg::ConfirmTrust);
+    assert!(state.git.jobs.is_busy(), "the fetch goes on");
+    let saved = repos::load(&state.data_dir);
+    let shared = saved.iter().find(|r| r.id == "shared").unwrap();
+    let again = worker::fetch("shared".into(), &folder, &shared.trusted_settings);
+    assert!(!matches!(again, GitMsg::AsksTrust { .. }), "{again:?}");
 }

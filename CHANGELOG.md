@@ -23,6 +23,14 @@ Notable changes to Loom. The format follows [Keep a Changelog](https://keepachan
 
 - OpenAPI import turns security schemes into Bearer, Basic, API key or OAuth 2.0 settings with variables in place of secrets. Paths use `/pets/:id`, requests take the auth of their collection, and optional query parameters come switched off.
 
+### Security
+
+- Scripts and spreadsheets run in a separate process that ends at 256 MB of memory.
+- Git hooks never run, and Loom asks before it uses a repository whose own settings can start programs.
+- Branches with symbolic links, submodules or names that clash are not checked out.
+- "Open in browser" shows a response without its scripts and remote content, and deletes the file afterwards.
+- Files over 100 MB are refused in repositories and by `loom-cli`.
+
 ### Fixed
 
 - The second start on a new data folder no longer says that the vault key doesn't match. The key was filed under two names, one before the folder existed and one after. A key saved under the old name is found and kept.

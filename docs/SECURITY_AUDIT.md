@@ -12,7 +12,7 @@ This is a review of the source code by the maintainers. No outside party has aud
 | Requests | Go only to addresses the user enters, directly or through an import, script, flow or proxy setting. |
 | GraphQL schemas | Fetched only when the user presses the button, with the same checks as a request: protected environments, leaking secrets, proxy and certificates. |
 | Links | The About page opens the SoftCafe website or an email in the default program, only on a click. |
-| Git | Clone, fetch, pull and push run the system's `git`, only when the user presses the button. |
+| Git | Clone, fetch, pull and push run the system's `git`, only when the user presses the button. Hooks, `core.fsmonitor`, submodules and `ext::` addresses are always off. |
 | Redirects | At most 10. When a redirect leaves the original site, headers the user supplied are dropped, `Authorization` included. |
 | TLS | Certificates are checked. A setting can turn this off, and the status bar shows it while it is off. |
 | Local servers | Mock servers and the capture proxy listen on `127.0.0.1` only. |
@@ -50,9 +50,21 @@ This is a review of the source code by the maintainers. No outside party has aud
 - **Imports.** The Insomnia, Bruno, OpenAPI and GraphQL readers have seeded fuzz tests, because a release build ends on a panic. A Bruno folder is read without leaving it: links inside it are not followed.
 - **OpenAPI export.** Credentials are always left out, whatever the "Include secrets" switch says. Loom also warns when a known secret is still in the text.
 
+- **Previews.** "Open in browser" writes the response to `previews/` in the data folder, under a random name. The page runs no scripts and loads nothing from the network. Previews are deleted when Loom closes and when it starts.
+
+## Git repositories from others
+
+- **Settings.** A repository's own `.git/config` can name programs to run or send sign-ins elsewhere. Loom fetches, pulls and pushes only when it knows every such setting to be harmless; otherwise it lists them and asks. The answer holds for exactly those settings.
+- **Hooks.** They never run, which includes those of Git LFS and of commit checkers. Use `git` itself where a hook is needed.
+- **Checkout.** A branch that holds a symbolic link, a submodule, or two files whose names the file system cannot tell apart is refused before anything is written.
+- **Working folder.** A repository whose settings place its files outside the opened folder is refused.
+- **Files.** Links and files over 100 MB are not read, and never replaced or deleted.
+
 ## Scripts
 
-Scripts cannot read files or start programs. Their only network access is `pm.sendRequest`, at most 20 calls each. Loop, recursion and time limits stop runaway scripts. There is no memory limit.
+Scripts cannot read files or start programs. Their only network access is `pm.sendRequest`, at most 20 calls each. Loop, recursion and time limits stop runaway scripts.
+
+The app and `loom-cli` run scripts, and the app opens spreadsheets, in a second copy of the program that starts without the user's environment variables. That process ends when it uses more than 256 MB or takes too long, so a hostile script or file cannot take the computer's memory or bring Loom down. The process has the user's rights: it limits memory and time, and is not an operating-system sandbox.
 
 ## HTTPS capture
 

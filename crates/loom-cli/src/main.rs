@@ -2,6 +2,7 @@
 //! command line, for scripts and CI.
 
 mod args;
+mod files;
 mod flow;
 mod load;
 mod mock;
@@ -28,7 +29,18 @@ use loom_js::JsHost as Engine;
 
 use crate::args::{Command, RunOptions, USAGE};
 
+#[global_allocator]
+static HEAP: loom_sandbox::Heap = loom_sandbox::Heap;
+
+const WORKERS: &[loom_sandbox::Job] = &[
+    #[cfg(feature = "js-scripts")]
+    loom_js::SCRIPT_WORKER,
+];
+
 fn main() -> ExitCode {
+    if loom_sandbox::run_worker(WORKERS) {
+        return ExitCode::SUCCESS;
+    }
     match args::parse(std::env::args().skip(1)) {
         Ok(Command::Run(options)) => match run(&options) {
             Ok(0) => ExitCode::SUCCESS,
@@ -145,14 +157,7 @@ fn passes(options: &RunOptions) -> Result<Vec<Option<Row>>, String> {
             None => vec![None],
         });
     };
-    let size = std::fs::metadata(path)
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))?
-        .len();
-    if size > MAX_DATA_FILE {
-        return Err(format!("{} is larger than 64 MB", path.display()));
-    }
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let text = files::read_text(path, MAX_DATA_FILE)?;
     let name = path
         .file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned());

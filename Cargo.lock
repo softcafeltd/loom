@@ -3701,6 +3701,7 @@ dependencies = [
  "loom-http",
  "loom-js",
  "loom-load",
+ "loom-sandbox",
  "loom-serve",
  "loom-store",
  "loom-testkit",
@@ -3729,6 +3730,7 @@ dependencies = [
  "loom-http",
  "loom-js",
  "loom-load",
+ "loom-sandbox",
  "loom-serve",
  "loom-store",
  "loom-testkit",
@@ -3828,6 +3830,7 @@ dependencies = [
  "boa_engine",
  "hmac 0.13.0",
  "loom-core",
+ "loom-sandbox",
  "md-5",
  "serde_json",
  "sha1 0.11.0",
@@ -3843,6 +3846,10 @@ dependencies = [
  "tokio",
  "tokio-util",
 ]
+
+[[package]]
+name = "loom-sandbox"
+version = "0.1.0"
 
 [[package]]
 name = "loom-serve"

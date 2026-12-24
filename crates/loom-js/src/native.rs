@@ -11,6 +11,7 @@ use sha1::{Digest, Sha1};
 use sha2::{Sha224, Sha256, Sha384, Sha512};
 
 pub(crate) const MAX_FETCHES: u32 = 20;
+pub(crate) const NO_FETCH: &str = "pm.sendRequest is not available here";
 
 struct FetchState {
     handle: FetchHandle,
@@ -93,10 +94,10 @@ fn fetch_outcome(spec: &str) -> Value {
     FETCH.with(|state| {
         let mut state = state.borrow_mut();
         let Some(state) = state.as_mut() else {
-            return failed("pm.sendRequest is not available here");
+            return failed(NO_FETCH);
         };
         let Some(port) = state.handle.get().cloned() else {
-            return failed("pm.sendRequest is not available here");
+            return failed(NO_FETCH);
         };
         if state.calls >= MAX_FETCHES {
             return failed(&format!(

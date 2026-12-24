@@ -2038,6 +2038,42 @@ fn a_grpc_call_runs_like_any_other_request() {
     assert!(lines[1].starts_with("400 "), "{printed}");
 }
 
+#[test]
+#[cfg(feature = "js-scripts")]
+fn a_script_that_takes_too_much_memory_is_stopped_and_the_run_goes_on() {
+    let dir = TempDir::new("cli-memory");
+    let (base, server) = serve();
+    let (collection, mut requests) = collection();
+    requests.truncate(2);
+    requests[0].pre_request_script =
+        "let a = [], s = 'x'.repeat(1000000); for (let i = 0; i < 600; i++) a.push(s + i);".into();
+    requests[1].pre_request_script =
+        "pm.sendRequest(pm.variables.get('base') + '/token', (e, r) => pm.environment.set('token', r.json().token));".into();
+    let path = dir.path().join("hungry.json");
+    let file = ImportedCollection {
+        collection,
+        requests,
+        groups: Vec::new(),
+        flows: Vec::new(),
+    };
+    std::fs::write(
+        &path,
+        native_export(&file, ExportOptions::default()).unwrap(),
+    )
+    .unwrap();
+    let file = path.to_string_lossy().into_owned();
+    let output = cli(&["run", &file, "--var", &format!("base={base}")]);
+    let printed = stdout(&output) + &stderr(&output);
+    assert!(printed.contains("more than 256 MB of memory"), "{printed}");
+    let heads = heads(&server);
+    assert!(
+        heads
+            .iter()
+            .any(|head| head.to_ascii_lowercase().contains("x-token: fetched-1")),
+        "{heads:?}"
+    );
+}
+
 fn change_saved(data_dir: &Path, change: impl FnOnce(&mut SqliteStore)) {
     change(&mut SqliteStore::open(data_dir).unwrap());
 }

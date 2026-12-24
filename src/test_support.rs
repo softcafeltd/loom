@@ -231,6 +231,7 @@ pub(crate) fn git_repos() -> Vec<GitRepo> {
             path: PathBuf::from("/data/loom/collections"),
             remote_url: None,
             collection_ids: vec![COLLECTION_ID.into()],
+            trusted_settings: Vec::new(),
         },
         GitRepo {
             id: "team-api".into(),
@@ -238,6 +239,7 @@ pub(crate) fn git_repos() -> Vec<GitRepo> {
             path: PathBuf::from("/data/loom/repos/team-api"),
             remote_url: Some("https://example.invalid/team/api.git".into()),
             collection_ids: vec!["col-auth".into(), "col-billing".into()],
+            trusted_settings: Vec::new(),
         },
     ]
 }

@@ -5,7 +5,7 @@ use super::examples;
 use crate::app::AppState;
 use crate::domain::response::HttpResponse;
 use crate::message::{Message, ResponseMsg, ResponseTab};
-use crate::services::format;
+use crate::services::{format, previews};
 use crate::state::response_filter::{FilterStatus, ResponseFilter};
 use crate::state::tabs::{RequestTabState, editor_message_edits_content};
 
@@ -205,24 +205,15 @@ fn open_body_in_browser(state: &mut AppState) -> Task<Message> {
         return Task::none();
     }
     let html = resp.body.clone();
-    // Write to a temp file and hand it to the system opener. This
-    // gives a fully rendered page (CSS and scripts included, in the
-    // browser's own sandbox) without embedding a web engine; relative
-    // assets won't resolve, since the file has no original URL base.
+    let data_dir = state.data_dir.clone();
     Task::perform(
         async move {
-            let path = std::env::temp_dir().join(format!(
-                "loom-preview-{}-{}.html",
-                std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |d| d.as_millis())
-            ));
-            tokio::fs::write(&path, html.as_bytes())
-                .await
-                .map_err(|e| e.to_string())?;
-            open::that(&path).map_err(|e| e.to_string())?;
-            Ok(())
+            tokio::task::spawn_blocking(move || {
+                previews::write(&data_dir, &html).and_then(open::that)
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())
         },
         |result| Message::Response(ResponseMsg::BodyOpened(result)),
     )

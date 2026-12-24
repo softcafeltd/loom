@@ -2,7 +2,7 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-24 · **2 / 6 phases done** · Review finished at commit `f35053f`; S1 and S2 are done, S3 is next
+Last updated: 2026-12-24 · **3 / 6 phases done** · Review finished at commit `f35053f`; S1 to S3 are done, S4 is next
 
 **This file describes flaws that are not fixed yet. Do not publish it before phases S1 to S3 are released.**
 
@@ -12,7 +12,7 @@ Last updated: 2026-12-24 · **2 / 6 phases done** · Review finished at commit `
 |---|---|---|---|---|
 | S1 | Vulnerable dependencies | DONE | S6 | plan approval |
 | S2 | Credential leaks | DONE | S6 | plan approval |
-| S3 | Untrusted repositories and files | NOT STARTED | S6 | S1 |
+| S3 | Untrusted repositories and files | DONE | S6 | S1 |
 | S4 | Network settings and local servers | NOT STARTED | S6 | S2 |
 | S5 | Data at rest | NOT STARTED | S6 | plan approval, D3 |
 | S6 | Build chain, managed policy and retest | NOT STARTED | bank rollout | S1 to S5 |
@@ -138,28 +138,28 @@ One question before the first send from a changed collection. It lists the new h
 
 # Phase S3: Untrusted repositories and files
 
-`Status: NOT STARTED` · Blocks S6 · Depends on S1 · Est: medium
+`Status: DONE` · Blocks S6 · Depends on S1 · Est: medium
 
-- [ ] S3.1 (F5) Refuse a checkout whose tree has symlinks, submodules or duplicate names.
-- [ ] S3.2 (F6) Run `git` with hooks, `core.fsmonitor` and repository-set commands off; ask before using a repository that sets a credential helper or SSH command.
-- [ ] S3.3 (F7) Limit the unpacked size of a spreadsheet before parsing it.
-- [ ] S3.4 (F8) Limit script memory as far as the engine allows, and make a stopped script end. If the engine cannot, run scripts in a separate process.
-- [ ] S3.5 (F9) Write previews to a private folder with a random name, disable scripts in them, and delete them at exit and at start.
-- [ ] S3.6 (F16) Limit file sizes and refuse symlinks in the Git store and `loom-cli`.
+- [x] S3.1 (F5) Refuse a checkout whose tree has symlinks, submodules or duplicate names.
+- [x] S3.2 (F6) Run `git` with hooks, `core.fsmonitor`, submodules and `ext::` addresses off; ask before using a repository that makes a setting not known to be harmless.
+- [x] S3.3 (F7) Parse spreadsheets in a process with a memory limit. This replaces the planned check of the unpacked size, which a file can state wrongly.
+- [x] S3.4 (F8) Run scripts in a separate process with a memory limit, so that a stopped script ends. The engine has no memory limit of its own.
+- [x] S3.5 (F9) Write previews to a private folder with a random name, disable scripts in them, and delete them at exit and at start.
+- [x] S3.6 (F16) Limit file sizes and refuse symlinks in the Git store and `loom-cli`.
 
 ## 1. Backend Architecture
-Guards sit in `loom-git`, `loom-js` and the app's file services. S3.4 starts with a short study of the engine.
+`loom-sandbox` starts the program a second time as a worker, whose heap ends the process at 256 MB. Its allocator is the only unsafe code, so the workspace lint went from `forbid` to `deny`. Checks on repositories are in `crates/loom-git/src/vcs/guard.rs`, previews in `src/services/previews.rs`. The unsafe `set_var` in the Linux start-up, which `forbid` had rejected there, is gone.
 
 ## 2. Database Schema & Flyway Migrations
 None.
 
 ## 3. Frontend Integration Requirements
-Clear messages for a refused repository, an oversized sheet and a stopped script.
+The Git panel lists the settings and offers "Cancel" and "Trust and continue"; `repos.json` keeps the answer in `trusted_settings`. Clear messages for a refused repository, an oversized sheet and a stopped script.
 
 **Exit criteria**
-- [ ] The spreadsheet and script programs from the review stay under a fixed memory limit
-- [ ] A repository with a hostile configuration runs no program
-- [ ] No preview file is left after exit
+- [x] The spreadsheet and script programs from the review stay under a fixed memory limit
+- [x] A repository with a hostile configuration runs no program
+- [x] No preview file is left after exit
 
 # Phase S4: Network settings and local servers
 

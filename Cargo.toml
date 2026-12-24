@@ -36,6 +36,7 @@ loom-graphql = { path = "crates/loom-graphql" }
 loom-http = { path = "crates/loom-http" }
 loom-js = { path = "crates/loom-js" }
 loom-load = { path = "crates/loom-load" }
+loom-sandbox = { path = "crates/loom-sandbox" }
 loom-serve = { path = "crates/loom-serve" }
 loom-store = { path = "crates/loom-store" }
 loom-testkit = { path = "crates/loom-testkit" }
@@ -99,7 +100,7 @@ zeroize = "1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 unreachable_pub = "warn"
 
 [workspace.lints.clippy]
@@ -160,6 +161,7 @@ loom-git.workspace = true
 loom-graphql.workspace = true
 loom-http.workspace = true
 loom-load.workspace = true
+loom-sandbox.workspace = true
 loom-serve.workspace = true
 loom-store.workspace = true
 

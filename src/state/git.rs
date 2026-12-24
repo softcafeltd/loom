@@ -72,6 +72,9 @@ pub(crate) enum GitPrompt {
         branch: String,
         changes: Vec<String>,
     },
+    /// `job` waits: the repository makes these settings itself, and they
+    /// can run programs.
+    TrustSettings { settings: Vec<String>, job: GitJob },
     /// Removing a repository: what becomes of its collections.
     RemoveRepo {
         id: String,

@@ -100,6 +100,7 @@ pub(super) fn repo_added(state: &mut AppState, payload: RepoAddPayload) -> Task<
         path,
         remote_url,
         collection_ids: ids,
+        trusted_settings: Vec::new(),
     });
     repos::save(&state.data_dir, &state.git_repos);
     let label = if count > 0 {

@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::args::MockArgs;
+use crate::files::{MAX_SOURCE_BYTES, read_text};
 use crate::source;
 
 /// Serves the collection's examples until Ctrl-C.
@@ -93,7 +94,7 @@ fn contract_in(args: &MockArgs) -> Option<ContractHandle> {
     if !args.run.contract {
         return None;
     }
-    let text = std::fs::read_to_string(&args.run.source).ok()?;
+    let text = read_text(args.run.source.as_ref(), MAX_SOURCE_BYTES).ok()?;
     let contract = loom_formats::import::swagger::contract(&text).ok()?;
     Some(ContractHandle::new(contract))
 }

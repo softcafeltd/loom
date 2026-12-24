@@ -67,6 +67,6 @@ Not available: `pm.vault`, `pm.visualizer`, `setTimeout`, `URL`, `Buffer`, lodas
 
 ## Limits and errors
 
-A script may run 5,000,000 loop iterations, 256 levels of recursion and 15 seconds. There is no memory cap.
+A script may run 5,000,000 loop iterations, 256 levels of recursion and 15 seconds, and may use 256 MB of memory. Scripts run in a separate process without access to your environment variables; one that takes too long or too much memory ends with that process, and Loom goes on.
 
 An exception stops the script and shows which one failed. If a pre-request script fails, the request is not sent. A failed `pm.test` is shown as a failed test and does not stop anything.

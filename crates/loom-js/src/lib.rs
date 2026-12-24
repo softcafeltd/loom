@@ -1,3 +1,4 @@
+mod isolated;
 mod native;
 
 use std::sync::mpsc;
@@ -9,17 +10,24 @@ use loom_core::script::{Effect, ScriptError, ScriptHost, ScriptInput, ScriptResp
 use loom_core::sse;
 use serde_json::{Value, json};
 
+pub use isolated::SCRIPT_WORKER;
+
 const PRELUDE: &str = include_str!("prelude.js");
 const LOOP_ITERATION_LIMIT: u64 = 5_000_000;
 const RECURSION_LIMIT: usize = 256;
 const WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(15);
 
+/// Runs scripts in worker processes, or on a thread of this process when it
+/// has none to start (see [`loom_sandbox::program`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct JsHost;
 
 impl ScriptHost for JsHost {
     fn run(&self, source: &str, input: ScriptInput) -> Result<Vec<Effect>, ScriptError> {
+        if let Some(program) = loom_sandbox::program() {
+            return isolated::run(program, source, &input);
+        }
         let fetch = input.fetch.clone();
         let hosts = input.hosts.clone();
         let input = input_json(&input).to_string();
@@ -35,16 +43,20 @@ impl ScriptHost for JsHost {
             })
             .map_err(|e| ScriptError::new(format!("cannot start the script thread: {e}")))?;
         match receiver.recv_timeout(DEADLINE) {
-            Ok(result) => result,
-            Err(mpsc::RecvTimeoutError::Timeout) => Err(ScriptError::new(format!(
-                "the script ran for more than {} seconds and was stopped",
-                DEADLINE.as_secs()
-            ))),
+            Ok(result) => effects(&result?),
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(too_slow()),
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 Err(ScriptError::new("the script engine stopped unexpectedly"))
             }
         }
     }
+}
+
+fn too_slow() -> ScriptError {
+    ScriptError::new(format!(
+        "the script ran for more than {} seconds and was stopped",
+        DEADLINE.as_secs()
+    ))
 }
 
 fn pairs(rows: &[(String, String)]) -> Value {
@@ -109,7 +121,8 @@ fn input_json(input: &ScriptInput) -> Value {
     })
 }
 
-fn evaluate(source: &str, input: &str) -> Result<Vec<Effect>, ScriptError> {
+/// Runs `source` and returns what it asked for, as JSON text.
+fn evaluate(source: &str, input: &str) -> Result<String, ScriptError> {
     let mut context = Context::default();
     let limits = context.runtime_limits_mut();
     limits.set_loop_iteration_limit(LOOP_ITERATION_LIMIT);
@@ -130,11 +143,10 @@ fn evaluate(source: &str, input: &str) -> Result<Vec<Effect>, ScriptError> {
     let finished = context
         .eval(Source::from_bytes("__finish()"))
         .map_err(|e| ScriptError::new(e.to_string()))?;
-    let text = finished
+    Ok(finished
         .to_string(&mut context)
         .map_err(|e| ScriptError::new(e.to_string()))?
-        .to_std_string_escaped();
-    effects(&text)
+        .to_std_string_escaped())
 }
 
 fn effects(text: &str) -> Result<Vec<Effect>, ScriptError> {

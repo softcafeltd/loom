@@ -26,6 +26,7 @@ The app is in `src/`. Everything below the user interface is in `crates/`, and n
 | `loom-graphql` | GraphQL schemas from introspection or SDL, completion at the cursor, validation. |
 | `loom-http` | HTTP transport on reqwest and rustls, cookies, Digest and AWS signing, WebSocket, Socket.IO, MQTT, gRPC. |
 | `loom-js` | `JsHost`, the script engine on boa, and the `pm` API in `prelude.js`. |
+| `loom-sandbox` | The second process for scripts and spreadsheets: a heap with a fixed limit, and the messages to and from it. |
 | `loom-load` | Load test engine. |
 | `loom-serve` | Mock server and capture proxy, bound to `127.0.0.1`. |
 | `loom-store` | SQLite storage, migrations, the encrypted vault, the data directory lock. |
@@ -48,6 +49,10 @@ Inside `src/`:
 One `AppState`, one `Message` enum, one `update` function that hands each message family to a reducer in `src/app/update/`, and one `view`.
 
 **Side effects never run in a reducer.** They go out as `Task::perform` and return as a message. `JobManager::start` cancels the previous job in a slot and raises its generation. A result with an old generation is dropped, which is how a second Send replaces the first.
+
+**Work on untrusted input that can use much memory runs in a worker.** `main` calls `loom_sandbox::run_worker` first: with a worker's flag, the same program does that one job and ends. A new job is a `Job` in `WORKERS`. Unit tests have no worker program, so they run scripts on a thread.
+
+**Unsafe code is denied in every package.** The one exception is the counting allocator in `loom-sandbox`, and `tests/sandbox.rs` fails when another appears.
 
 **Nothing ticks while the window is idle.** Frames are requested only while something animates.
 
@@ -131,4 +136,5 @@ Builds are unsigned until these are set in the repository settings:
 
 - `TabSnapshot::from` lists request fields by hand. Add new fields there or they are lost on restart.
 - A conflicting Git pull has to be resolved in a terminal.
+- Git hooks, Git LFS's among them, do not run for what Loom does.
 - Start-up builds the editors of every restored tab, including tabs that are not visible.

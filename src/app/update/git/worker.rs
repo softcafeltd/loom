@@ -9,6 +9,7 @@ use crate::domain::group::ImportedCollection;
 use crate::message::{GitMsg, GitView, RepoAddPayload, RepoHealth, RepoSummary, SyncPayload};
 use crate::services::repos::{self, GitRepo};
 use crate::services::vcs::{self, Checkout, GitError, GitIdentity, Skipped};
+use crate::state::git::GitJob;
 
 /// The log length the panel lists.
 const LOG_LIMIT: usize = 50;
@@ -197,20 +198,36 @@ pub(super) fn create_branch(path: &Path, name: &str) -> GitMsg {
     done(vcs::create_branch(path, name).map(|()| format!("Created branch {name}")))
 }
 
-pub(super) fn fetch(path: &Path) -> GitMsg {
-    done(vcs::fetch(path).map(|()| "Fetched from origin".to_owned()))
+pub(super) fn fetch(repo: String, path: &Path, trusted: &[String]) -> GitMsg {
+    match vcs::fetch(path, trusted) {
+        Err(GitError::ActingSettings(settings)) => GitMsg::AsksTrust {
+            settings,
+            job: GitJob::Fetch { repo },
+        },
+        fetched => done(fetched.map(|()| "Fetched from origin".to_owned())),
+    }
 }
 
-pub(super) fn push(path: &Path) -> GitMsg {
-    done(vcs::push(path).map(|()| "Pushed to origin".to_owned()))
+pub(super) fn push(repo: String, path: &Path, trusted: &[String]) -> GitMsg {
+    match vcs::push(path, trusted) {
+        Err(GitError::ActingSettings(settings)) => GitMsg::AsksTrust {
+            settings,
+            job: GitJob::Push { repo },
+        },
+        pushed => done(pushed.map(|()| "Pushed to origin".to_owned())),
+    }
 }
 
 /// Saved edits go to disk before pulling, so git refuses to overwrite them
 /// instead of the pull silently replacing them in the workspace.
-pub(super) fn pull(repo: String, tree: &Tree) -> GitMsg {
-    let pulled = tree.write().and_then(|_| vcs::pull(&tree.path));
+pub(super) fn pull(repo: String, tree: &Tree, trusted: &[String]) -> GitMsg {
+    let pulled = tree.write().and_then(|_| vcs::pull(&tree.path, trusted));
     match pulled {
         Ok(summary) => synced(repo, &tree.path, format!("Pull: {summary}")),
+        Err(GitError::ActingSettings(settings)) => GitMsg::AsksTrust {
+            settings,
+            job: GitJob::Pull { repo },
+        },
         Err(e) => error(&e),
     }
 }

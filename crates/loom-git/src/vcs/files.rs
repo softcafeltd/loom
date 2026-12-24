@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use git2::{Oid, Repository};
+use git2::{ObjectType, Oid, Repository};
 use loom_core::domain::collection::{Collection, SavedRequest, is_valid_collection_id};
 use loom_core::domain::group::{ImportedCollection, ImportedGroup};
 use loom_core::flow::Flow;
@@ -24,6 +24,8 @@ const GLOBAL_SCRIPT_FILE: &str = "global.json";
 const GLOBAL_SCRIPT_STEM: &str = "global";
 const SPEC_DIR: &str = "specs";
 const FLOW_DIR: &str = "flows";
+/// Far above any real collection, and still read without trouble.
+const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 const MAX_FLOW_BYTES: u64 = 2 * 1024 * 1024;
 const SPEC_EXTENSIONS: [&str; 3] = ["json", "yaml", "yml"];
 const MAX_SPEC_BYTES: u64 = 10 * 1024 * 1024;
@@ -110,6 +112,9 @@ pub enum FileProblem {
     Unsupported(String),
     /// A collection file holding the collection with this other id.
     OtherCollection(String),
+    TooLarge,
+    /// A link or a device, which could lead anywhere.
+    NotAFile,
 }
 
 impl std::fmt::Display for UnreadableFile {
@@ -125,6 +130,12 @@ impl std::fmt::Display for UnreadableFile {
                 )
             }
             FileProblem::OtherCollection(id) => write!(f, "{file} holds collection {id}"),
+            FileProblem::TooLarge => write!(
+                f,
+                "{file} is larger than {} MB",
+                MAX_FILE_BYTES / (1024 * 1024)
+            ),
+            FileProblem::NotAFile => write!(f, "{file} is a link, not a file"),
         }
     }
 }
@@ -141,6 +152,27 @@ pub struct Skipped {
 enum Content<T> {
     Readable(T),
     Unreadable(FileProblem),
+}
+
+/// The bytes of the plain file at `path`, when it is one of a sane size.
+fn read_file(path: &Path) -> std::io::Result<Content<Vec<u8>>> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    if !metadata.is_file() {
+        return Ok(Content::Unreadable(FileProblem::NotAFile));
+    }
+    if metadata.len() > MAX_FILE_BYTES {
+        return Ok(Content::Unreadable(FileProblem::TooLarge));
+    }
+    std::fs::read(path).map(Content::Readable)
+}
+
+impl<T> Content<T> {
+    fn and_then<U>(self, read: impl FnOnce(T) -> Content<U>) -> Content<U> {
+        match self {
+            Self::Readable(content) => read(content),
+            Self::Unreadable(problem) => Content::Unreadable(problem),
+        }
+    }
 }
 
 /// `bytes` as the collection `id`, the only content `{id}.json` may own.
@@ -196,12 +228,22 @@ pub fn load_collections_from(dir: &Path) -> Result<LoadedCollections, GitError> 
     let mut out = LoadedCollections::default();
     for path in regular_files(dir)? {
         if let Some(id) = collection_stem(&path) {
-            out.add(id, &std::fs::read(&path)?);
+            let file = read_file(&path)?.and_then(|bytes| as_collection(id, &bytes));
+            out.add(id, file);
         }
     }
     out.specs = read_specs(dir);
     out.flows = read_flows(dir);
     Ok(out)
+}
+
+/// The bytes of a committed file, unless it is too large to be read.
+fn read_blob(repo: &Repository, id: Oid) -> Result<Content<Vec<u8>>, GitError> {
+    let (size, _) = repo.odb()?.read_header(id)?;
+    if u64::try_from(size).unwrap_or(u64::MAX) > MAX_FILE_BYTES {
+        return Ok(Content::Unreadable(FileProblem::TooLarge));
+    }
+    Ok(Content::Readable(repo.find_blob(id)?.content().to_vec()))
 }
 
 /// The collections as committed in `commit_id`.
@@ -217,9 +259,10 @@ pub fn read_commit_collections(
             .name()
             .ok()
             .and_then(|n| collection_stem(Path::new(n)))
-            && let Some(blob) = entry.to_object(&repo)?.as_blob()
+            && entry.kind() == Some(ObjectType::Blob)
         {
-            out.add(id, blob.content());
+            let file = read_blob(&repo, entry.id())?.and_then(|bytes| as_collection(id, &bytes));
+            out.add(id, file);
         }
         if entry.name() == Ok(SPEC_DIR)
             && let Some(specs) = entry.to_object(&repo)?.as_tree()
@@ -227,8 +270,10 @@ pub fn read_commit_collections(
             out.specs = specs
                 .iter()
                 .filter_map(|file| {
-                    let blob = file.to_object(&repo).ok()?.into_blob().ok()?;
-                    spec_from(file.name().ok()?, blob.content())
+                    let Content::Readable(bytes) = read_blob(&repo, file.id()).ok()? else {
+                        return None;
+                    };
+                    spec_from(file.name().ok()?, &bytes)
                 })
                 .collect();
         }
@@ -238,8 +283,10 @@ pub fn read_commit_collections(
             out.flows = flows
                 .iter()
                 .filter_map(|file| {
-                    let blob = file.to_object(&repo).ok()?.into_blob().ok()?;
-                    flow_from(file.name().ok()?, blob.content())
+                    let Content::Readable(bytes) = read_blob(&repo, file.id()).ok()? else {
+                        return None;
+                    };
+                    flow_from(file.name().ok()?, &bytes)
                 })
                 .collect();
         }
@@ -248,8 +295,8 @@ pub fn read_commit_collections(
 }
 
 impl LoadedCollections {
-    fn add(&mut self, id: &str, bytes: &[u8]) {
-        match as_collection(id, bytes) {
+    fn add(&mut self, id: &str, file: Content<CollectionFile>) {
+        match file {
             Content::Readable(file) => self.collections.push(file.into()),
             Content::Unreadable(problem) => self.unreadable.push(UnreadableFile {
                 file: format!("{id}.json"),
@@ -434,8 +481,8 @@ pub fn write_flows(data_dir: &Path, flows: &[Flow], owned: &[String]) -> Result<
 
 /// The global (pre-request, test) scripts in `dir`, if saved there.
 pub fn read_global_script(dir: &Path) -> Option<(String, String)> {
-    let bytes = std::fs::read(dir.join(GLOBAL_SCRIPT_FILE)).ok()?;
-    let Content::Readable(file) = as_global_scripts(&bytes) else {
+    let file = read_file(&dir.join(GLOBAL_SCRIPT_FILE)).ok()?;
+    let Content::Readable(file) = file.and_then(|bytes| as_global_scripts(&bytes)) else {
         return None;
     };
     Some((file.pre_request_script, file.test_script))
@@ -449,12 +496,9 @@ pub fn read_commit_global_script(data_dir: &Path, commit_id: &str) -> Option<(St
         .ok()?
         .tree()
         .ok()?;
-    let object = tree
-        .get_path(Path::new(GLOBAL_SCRIPT_FILE))
-        .ok()?
-        .to_object(&repo)
-        .ok()?;
-    let Content::Readable(file) = as_global_scripts(object.as_blob()?.content()) else {
+    let file = tree.get_path(Path::new(GLOBAL_SCRIPT_FILE)).ok()?;
+    let file = read_blob(&repo, file.id()).ok()?;
+    let Content::Readable(file) = file.and_then(|bytes| as_global_scripts(&bytes)) else {
         return None;
     };
     Some((file.pre_request_script, file.test_script))
@@ -496,10 +540,8 @@ pub fn write_working_tree(
     for path in regular_files(workdir)? {
         if let Some(id) = collection_stem(&path)
             && !current.contains(id)
-            && matches!(
-                as_collection(id, &std::fs::read(&path)?),
-                Content::Readable(_)
-            )
+            && let Content::Readable(_) =
+                read_file(&path)?.and_then(|bytes| as_collection(id, &bytes))
         {
             std::fs::remove_file(&path)?;
         }
@@ -529,8 +571,8 @@ fn write_global_scripts(
         let bytes = serde_json::to_vec_pretty(&file)?;
         return replace(&path, &bytes, as_global_scripts, skipped);
     }
-    match std::fs::read(&path) {
-        Ok(old) => match as_global_scripts(&old) {
+    match read_file(&path) {
+        Ok(old) => match old.and_then(|bytes| as_global_scripts(&bytes)) {
             Content::Readable(_) => std::fs::remove_file(&path)?,
             Content::Unreadable(problem) => skipped.unreadable.push(unreadable(&path, problem)),
         },
@@ -548,9 +590,9 @@ fn replace<T>(
     read: impl FnOnce(&[u8]) -> Content<T>,
     skipped: &mut Skipped,
 ) -> Result<(), GitError> {
-    match std::fs::read(path) {
-        Ok(old) if old == bytes => Ok(()),
-        Ok(old) => match read(&old) {
+    match read_file(path) {
+        Ok(Content::Readable(old)) if old == bytes => Ok(()),
+        Ok(old) => match old.and_then(|old| read(&old)) {
             Content::Readable(_) => Ok(atomic::write(path, bytes)?),
             Content::Unreadable(problem) => {
                 skipped.unreadable.push(unreadable(path, problem));

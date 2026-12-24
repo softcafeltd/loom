@@ -6,7 +6,7 @@ use git2::{
 };
 
 use super::error::GitError;
-use super::{GitIdentity, open};
+use super::{GitIdentity, guard, open};
 
 /// The working diff stops here; beyond it the panel shows a truncation note.
 const MAX_DIFF_BYTES: usize = 2 * 1024 * 1024;
@@ -244,6 +244,7 @@ pub fn checkout_branch(data_dir: &Path, name: &str, mode: Checkout) -> Result<()
     let repo = open(data_dir)?;
     let refname = format!("refs/heads/{name}");
     let target = repo.revparse_single(&refname)?;
+    guard::refuse_unsafe_tree(&target.peel_to_tree()?)?;
     let mut opts = CheckoutBuilder::new();
     match mode {
         Checkout::Safe => {

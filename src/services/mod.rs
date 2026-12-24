@@ -3,6 +3,7 @@
 
 pub(crate) mod files;
 pub(crate) mod format;
+pub(crate) mod previews;
 pub(crate) mod spreadsheet;
 
 pub(crate) use loom_formats::{codegen, curl, import};

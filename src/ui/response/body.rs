@@ -496,9 +496,8 @@ fn save_text_button() -> Element<'static, Message> {
     text_action_button("Save", Message::Response(ResponseMsg::SaveBody))
 }
 
-/// Renders the HTML body in the system browser via a temp file, so a page
-/// gets a real engine and real CSS/scripts without one being linked into the
-/// app.
+/// Renders the HTML body in the system browser, so a page gets a real engine
+/// without one being linked into the app. Its scripts stay off.
 fn open_in_browser_button() -> Element<'static, Message> {
     text_action_button(
         "Open in browser",

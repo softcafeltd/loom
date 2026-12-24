@@ -16,6 +16,7 @@ use loom_store::vault::{self, KeyStore, MemoryKeyStore, OsKeyring, VaultStatus};
 use serde::Deserialize;
 
 use crate::args::RunOptions;
+use crate::files::{MAX_SOURCE_BYTES, read_text};
 
 /// The collections to run and the environment to run them with.
 pub(crate) struct Loaded {
@@ -206,8 +207,7 @@ fn contracts(
         return Ok(contracts);
     }
     if let Some(path) = &options.spec {
-        let text = std::fs::read_to_string(path)
-            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        let text = read_text(path, MAX_SOURCE_BYTES)?;
         let contract = loom_formats::import::swagger::contract(&text)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         for imported in collections {
@@ -363,8 +363,7 @@ fn outcome_of(source: &Path) -> Result<ImportOutcome, String> {
     let outcome = match bruno_folder(source) {
         Some(folder) => bruno::import_folder(folder)?,
         None => {
-            let text = std::fs::read_to_string(source)
-                .map_err(|e| format!("cannot read {}: {e}", source.display()))?;
+            let text = read_text(source, MAX_SOURCE_BYTES)?;
             import_collection(&text)?
         }
     };

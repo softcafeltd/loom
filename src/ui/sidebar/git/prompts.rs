@@ -17,6 +17,8 @@ use super::changes::change_label;
 /// Changed files named in the switch prompt; the rest are counted.
 const CHANGES_NAMED: usize = 5;
 
+const TRUST_NOTE: &str = "These settings come with the repository, not from you. They can run programs on this computer or send your sign-in elsewhere.";
+
 pub(super) fn prompt<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
     let busy = state.git.jobs.is_busy();
     match &state.git.prompt {
@@ -85,6 +87,7 @@ pub(super) fn prompt<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a,
             .spacing(SPACE_XS);
             card(t, "Uncommitted changes", body, actions)
         }
+        Some(GitPrompt::TrustSettings { settings, .. }) => trust_settings(settings, busy, t),
         Some(GitPrompt::RemoveRepo {
             id,
             name,
@@ -98,9 +101,6 @@ pub(super) fn prompt<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a,
                     })
                 })
             };
-            let note = format!(
-                "Its folder and history stay on disk. {collections} collection(s) from {name} are in your workspace: keep them outside git, or remove them too?"
-            );
             let actions = row![
                 button(t, "Keep collections", Variant::Primary, Size::Compact)
                     .on_press_maybe(confirm(true)),
@@ -113,11 +113,46 @@ pub(super) fn prompt<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a,
             card(
                 t,
                 "Remove this repository from Loom?",
-                text(note).size(TEXT_SM).color(t.text_muted),
+                text(remove_note(name, *collections))
+                    .size(TEXT_SM)
+                    .color(t.text_muted),
                 actions,
             )
         }
     }
+}
+
+fn trust_settings<'a>(
+    settings: &'a [String],
+    busy: bool,
+    t: &'static Tokens,
+) -> Element<'a, Message> {
+    let list = settings.iter().map(|setting| {
+        text(on_one_line(setting))
+            .size(TEXT_CAPTION)
+            .font(MONO)
+            .color(t.text)
+            .into()
+    });
+    let body = column![
+        text(TRUST_NOTE).size(TEXT_SM).color(t.text_muted),
+        column(list).spacing(SPACE_XS),
+    ]
+    .spacing(SPACE_MD);
+    let actions = row![
+        button(t, "Cancel", Variant::Primary, Size::Compact)
+            .on_press(Message::Git(GitMsg::DismissPrompt)),
+        button(t, "Trust and continue", Variant::Secondary, Size::Compact)
+            .on_press_maybe((!busy).then_some(Message::Git(GitMsg::ConfirmTrust))),
+    ]
+    .spacing(SPACE_XS);
+    card(t, "Trust this repository's settings?", body, actions)
+}
+
+/// `setting` with line breaks made visible, so one setting can't pass for
+/// several.
+fn on_one_line(setting: &str) -> String {
+    setting.replace('\n', "\\n").replace('\r', "\\r")
 }
 
 /// What initialising will do to a folder holding `entries` entries.
@@ -128,6 +163,12 @@ fn init_note(entries: usize) -> String {
             "The folder is not empty: it holds {n} item(s). Loom adds a .git folder and one file per collection next to them, and never changes files it didn't write."
         ),
     }
+}
+
+fn remove_note(name: &str, collections: usize) -> String {
+    format!(
+        "Its folder and history stay on disk. {collections} collection(s) from {name} are in your workspace: keep them outside git, or remove them too?"
+    )
 }
 
 fn switch_note(branch: &str, count: usize, names: &[String]) -> String {
@@ -250,6 +291,29 @@ mod tests {
     }
 
     #[test]
+    fn a_setting_cannot_look_like_two() {
+        assert_eq!(on_one_line("a = 1\nb = 2"), "a = 1\\nb = 2");
+    }
+
+    #[test]
+    fn the_trust_question_names_the_settings() {
+        if std::env::var_os("LOOM_BENCH_SHOTS").is_none() {
+            return;
+        }
+        let dir = crate::test_support::TempDir::new("git-trust-shot");
+        let mut state = crate::app::scratch_state(dir.path().to_path_buf());
+        state.sidebar.panel = crate::message::SidebarPanel::Git;
+        state.git.prompt = Some(GitPrompt::TrustSettings {
+            settings: vec![
+                "core.sshcommand = ssh -o ProxyCommand=run".into(),
+                "remote.origin.uploadpack = touch ran; git-upload-pack".into(),
+            ],
+            job: crate::state::git::GitJob::Fetch { repo: "r".into() },
+        });
+        crate::test_window::TestWindow::new().save(&state, "git-trust");
+    }
+
+    #[test]
     fn prompts_render() {
         let dir = crate::test_support::TempDir::new("git-prompts");
         let mut state = crate::app::scratch_state(dir.path().to_path_buf());
@@ -263,6 +327,11 @@ mod tests {
         state.git.prompt = Some(GitPrompt::Switch {
             branch: "feature".into(),
             changes: vec!["col-1.json".into()],
+        });
+        let _ = prompt(&state, t);
+        state.git.prompt = Some(GitPrompt::TrustSettings {
+            settings: vec!["core.sshcommand = calc".into()],
+            job: crate::state::git::GitJob::Fetch { repo: "r".into() },
         });
         let _ = prompt(&state, t);
         state.git.prompt = Some(GitPrompt::RemoveRepo {

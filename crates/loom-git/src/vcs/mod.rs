@@ -9,6 +9,7 @@
 
 mod error;
 mod files;
+mod guard;
 mod history;
 mod identity;
 mod remote;
@@ -84,7 +85,7 @@ pub fn init(path: &Path) -> Result<(), GitError> {
 
 /// The repository whose root is exactly `path`; parents are not searched.
 fn open(path: &Path) -> Result<Repository, GitError> {
-    Repository::open(path).map_err(|e| {
+    let repo = Repository::open(path).map_err(|e| {
         if !path.is_dir() {
             GitError::Missing(path.to_owned())
         } else if e.code() == ErrorCode::NotFound {
@@ -92,5 +93,7 @@ fn open(path: &Path) -> Result<Repository, GitError> {
         } else {
             e.into()
         }
-    })
+    })?;
+    guard::refuse_foreign_worktree(&repo, path)?;
+    Ok(repo)
 }

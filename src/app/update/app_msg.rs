@@ -162,7 +162,7 @@ fn start_viewer(
                         biased;
                         () = cancel.cancelled() => AppMsg::Noop,
                         parsed = tokio::task::spawn_blocking(move || {
-                            crate::services::spreadsheet::parse_first_sheet(&bytes)
+                            crate::services::spreadsheet::preview(&bytes)
                         }) => match parsed {
                             Ok(result) => AppMsg::SpreadsheetPreviewReady { generation, tab_id, result },
                             Err(_) => AppMsg::Noop,
@@ -551,6 +551,7 @@ fn formatted(
 
 fn close_window(state: &mut AppState, id: iced::window::Id) -> Task<Message> {
     save_before_exit(state);
+    crate::services::previews::clear(&state.data_dir);
     // Everything is on disk. Shutting the runtime down would wait on
     // any blocking task still running (pretty-printing a big body,
     // say) while this process keeps the database locked.

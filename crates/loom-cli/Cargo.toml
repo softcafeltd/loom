@@ -16,6 +16,7 @@ loom-formats.workspace = true
 loom-http.workspace = true
 loom-js = { workspace = true, optional = true }
 loom-load.workspace = true
+loom-sandbox.workspace = true
 loom-serve.workspace = true
 loom-store.workspace = true
 
