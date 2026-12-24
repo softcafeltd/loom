@@ -8,6 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use git2::Repository;
+use loom_core::policy::Policy;
 
 use super::error::GitError;
 use super::{guard, open};
@@ -40,30 +41,32 @@ pub fn set_remote(data_dir: &Path, url: &str) -> Result<(), GitError> {
 }
 
 /// Clones `url` into `dest`, which must not exist yet or be empty.
-pub fn clone_repo(url: &str, dest: &Path) -> Result<(), GitError> {
+pub fn clone_repo(url: &str, dest: &Path, policy: &Policy) -> Result<(), GitError> {
+    check_addresses(policy, || Ok(vec![address_of(None, url)?]))?;
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let mut command = git_without_hooks();
+    let mut command = git_without_hooks(policy);
     command.arg("clone").arg("--").arg(url).arg(dest);
     run(command).map(drop)
 }
 
 /// `git fetch --all`. Like [`push`] and [`pull`], it fails with
 /// [`GitError::ActingSettings`] while the repository makes settings that
-/// can run programs and that are not in `trusted`.
-pub fn fetch(data_dir: &Path, trusted: &[String]) -> Result<(), GitError> {
-    run_in(data_dir, trusted, &["fetch", "--all"]).map(drop)
+/// can run programs and that are not in `trusted`, or an address that
+/// `policy` does not allow.
+pub fn fetch(data_dir: &Path, trusted: &[String], policy: &Policy) -> Result<(), GitError> {
+    run_in(data_dir, trusted, policy, &["fetch", "--all"]).map(drop)
 }
 
 /// `git push -u origin HEAD`.
-pub fn push(data_dir: &Path, trusted: &[String]) -> Result<(), GitError> {
-    run_in(data_dir, trusted, &["push", "-u", "origin", "HEAD"]).map(drop)
+pub fn push(data_dir: &Path, trusted: &[String], policy: &Policy) -> Result<(), GitError> {
+    run_in(data_dir, trusted, policy, &["push", "-u", "origin", "HEAD"]).map(drop)
 }
 
 /// `git pull --ff-only`, returning git's summary or "Up to date".
-pub fn pull(data_dir: &Path, trusted: &[String]) -> Result<String, GitError> {
-    let output = run_in(data_dir, trusted, &["pull", "--ff-only"])?;
+pub fn pull(data_dir: &Path, trusted: &[String], policy: &Policy) -> Result<String, GitError> {
+    let output = run_in(data_dir, trusted, policy, &["pull", "--ff-only"])?;
     let summary = output.trim();
     Ok(if summary.is_empty() {
         "Up to date".to_owned()
@@ -73,15 +76,115 @@ pub fn pull(data_dir: &Path, trusted: &[String]) -> Result<String, GitError> {
 }
 
 /// `git <args>` in the existing repository at `repo`, returning its stdout.
-fn run_in(repo: &Path, trusted: &[String], args: &[&str]) -> Result<String, GitError> {
+fn run_in(
+    repo: &Path,
+    trusted: &[String],
+    policy: &Policy,
+    args: &[&str],
+) -> Result<String, GitError> {
     let mut acting = guard::acting_settings(&open(repo)?)?;
     acting.retain(|setting| !trusted.contains(setting));
     if !acting.is_empty() {
         return Err(GitError::ActingSettings(acting));
     }
-    let mut command = git_without_hooks();
+    check_addresses(policy, || addresses_in(repo))?;
+    let mut command = git_without_hooks(policy);
     command.arg("-C").arg(repo).args(args);
     run(command)
+}
+
+/// Fails unless `policy` allows every address in `found`.
+fn check_addresses(
+    policy: &Policy,
+    found: impl FnOnce() -> Result<Vec<String>, GitError>,
+) -> Result<(), GitError> {
+    policy.check_readable()?;
+    if policy.allowed_hosts.is_none() {
+        return Ok(());
+    }
+    for address in found()? {
+        if let Some(host) = host_of(&address) {
+            policy.check_host(&host)?;
+        }
+    }
+    Ok(())
+}
+
+/// Every address git may contact for `repo`, after the user's own rewrites:
+/// those of its remotes, and those a branch names itself.
+fn addresses_in(repo: &Path) -> Result<Vec<String>, GitError> {
+    let ask = |args: &[&str]| {
+        let mut command = git();
+        command.arg("-C").arg(repo).args(args);
+        run(command)
+    };
+    let mut addresses = Vec::new();
+    for remote in ask(&["remote"])?.lines() {
+        for direction in [&["--all"][..], &["--push", "--all"]] {
+            let args = [&["remote", "get-url"], direction, &["--", remote]].concat();
+            addresses.extend(ask(&args)?.lines().map(str::to_owned));
+        }
+    }
+    let config = open(repo)?.config()?.snapshot()?;
+    let mut named = Vec::new();
+    config
+        .entries(Some(r"^branch\..*\.(remote|pushremote)$"))?
+        .for_each(|entry| named.push(String::from_utf8_lossy(entry.value_bytes()).into_owned()))?;
+    for remote in named {
+        addresses.push(address_of(Some(repo), &remote)?);
+    }
+    Ok(addresses)
+}
+
+/// The address git uses for `named`, a remote or an address of its own.
+/// Nothing is contacted.
+fn address_of(repo: Option<&Path>, named: &str) -> Result<String, GitError> {
+    let mut command = git();
+    if let Some(repo) = repo {
+        command.arg("-C").arg(repo);
+    }
+    command.args(["ls-remote", "--get-url", "--", named]);
+    Ok(run(command)?.trim_end().to_owned())
+}
+
+/// The host of a git address with its port, or `None` for a folder of this
+/// computer.
+fn host_of(address: &str) -> Option<String> {
+    let with_port = |authority: &str, port: u16| {
+        let host = authority.rsplit('@').next().unwrap_or(authority);
+        let has_port = host
+            .rsplit_once(':')
+            .is_some_and(|(_, port)| port.bytes().all(|b| b.is_ascii_digit()));
+        if has_port {
+            host.to_owned()
+        } else {
+            format!("{host}:{port}")
+        }
+    };
+    if let Some((scheme, rest)) = address.split_once("://") {
+        let authority = rest.split(['/', '\\', '?', '#']).next().unwrap_or(rest);
+        return match scheme.to_ascii_lowercase().as_str() {
+            "file" if authority.is_empty() => None,
+            "file" => Some(with_port(authority, 445)),
+            "http" => Some(with_port(authority, 80)),
+            "https" => Some(with_port(authority, 443)),
+            "git" => Some(with_port(authority, 9418)),
+            _ => Some(with_port(authority, 22)),
+        };
+    }
+    if let Some(share) = address
+        .strip_prefix(r"\\")
+        .or_else(|| address.strip_prefix("//"))
+    {
+        return share
+            .split(['/', '\\'])
+            .next()
+            .map(|host| with_port(host, 445));
+    }
+    let (host, _) = address.split_once(':')?;
+    let is_drive = host.len() == 1;
+    let is_folder = host.contains(['/', '\\']);
+    (!is_drive && !is_folder).then(|| with_port(host, 22))
 }
 
 /// A `git` command that can't stop to ask for anything.
@@ -111,8 +214,9 @@ fn git() -> Command {
 }
 
 /// [`git`] that runs nothing a repository brings along: no hooks, no file
-/// monitor, no submodules, and no address that names a program.
-fn git_without_hooks() -> Command {
+/// monitor, no submodules, and no address that names a program. With a list
+/// of allowed hosts, a server can't lead it elsewhere either.
+fn git_without_hooks(policy: &Policy) -> Command {
     let mut command = git();
     for setting in [
         "core.hooksPath=/dev/null",
@@ -122,6 +226,9 @@ fn git_without_hooks() -> Command {
         "protocol.ext.allow=never",
     ] {
         command.args(["-c", setting]);
+    }
+    if policy.allowed_hosts.is_some() {
+        command.args(["-c", "http.followRedirects=false"]);
     }
     command
 }
@@ -301,11 +408,80 @@ mod tests {
     }
 
     #[test]
+    fn the_host_of_every_kind_of_git_address_is_known() {
+        for (address, host) in [
+            ("https://ada:t@git.test/a.git", Some("git.test:443")),
+            ("http://git.test:8080/a", Some("git.test:8080")),
+            ("ssh://git@git.test/a", Some("git.test:22")),
+            ("git://git.test/a", Some("git.test:9418")),
+            ("git@git.test:team/a.git", Some("git.test:22")),
+            ("git.test:a", Some("git.test:22")),
+            ("other::address", Some("other:22")),
+            ("file://server/share/a", Some("server:445")),
+            (r"\\server\share\a", Some("server:445")),
+            ("//server/share/a", Some("server:445")),
+            ("file:///srv/a.git", None),
+            (r"D:\work\a", None),
+            ("D:/work/a", None),
+            ("/srv/a:b", None),
+            ("../a", None),
+        ] {
+            assert_eq!(host_of(address).as_deref(), host, "{address}");
+        }
+    }
+
+    #[test]
+    fn git_contacts_only_hosts_the_policy_allows() {
+        let dir = loom_testkit::TempDir::new("git-policy");
+        let origin = dir.path().join("origin");
+        let work = dir.path().join("work");
+        git2::Repository::init_bare(&origin).unwrap();
+        let policy = Policy::parse(r#"{"allowed_hosts": ["git.bank.test"]}"#);
+        let refused = |result: Result<(), GitError>, host: &str| match result {
+            Err(GitError::Policy(e)) => assert!(e.to_string().contains(host), "{e}"),
+            other => panic!("{other:?}"),
+        };
+        let address = origin.to_string_lossy().into_owned();
+        clone_repo(&address, &work, &policy).unwrap();
+        fetch(&work, &[], &policy).unwrap();
+        refused(
+            fetch(&work, &[], &Policy::parse("{")),
+            "policy of this computer can't be read",
+        );
+        refused(
+            clone_repo("https://evil.test/a", &dir.path().join("x"), &policy),
+            "evil.test:443",
+        );
+
+        let repo = open(&work).unwrap();
+        let mut config = repo.config().unwrap();
+        repo.remote("extra", "git@evil.test:a").unwrap();
+        refused(fetch(&work, &[], &policy), "evil.test:22");
+        fetch(
+            &work,
+            &[],
+            &Policy::parse(r#"{"allowed_hosts": ["evil.test"]}"#),
+        )
+        .unwrap_err();
+        repo.remote_delete("extra").unwrap();
+
+        repo.remote_set_pushurl("origin", Some("https://push.test/a"))
+            .unwrap();
+        refused(push(&work, &[], &policy), "push.test:443");
+        repo.remote_set_pushurl("origin", None).unwrap();
+
+        config
+            .set_str("branch.main.remote", "https://branch.test/a")
+            .unwrap();
+        refused(pull(&work, &[], &policy).map(drop), "branch.test:443");
+    }
+
+    #[test]
     fn an_option_shaped_url_is_not_an_option() {
         let dir = loom_testkit::TempDir::new("clone-option");
         let marker = dir.path().join("pwned");
         let url = format!("--upload-pack=touch {}", marker.display());
-        let result = clone_repo(&url, &dir.path().join("dest"));
+        let result = clone_repo(&url, &dir.path().join("dest"), &Policy::default());
         assert!(result.is_err());
         assert!(!marker.exists(), "the URL was passed as an option");
     }

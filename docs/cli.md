@@ -19,6 +19,8 @@ An environment with allowed hosts sends to those hosts only. A request, a redire
 
 A saved collection whose new scripts or hosts came from an import or a repository, and that nobody has looked at in the app yet, is not run. Send from it once in the app and answer the question, or pass `--trust-changes`. A collection file named on the command line is always run, because you chose it.
 
+A policy set by the administrator of the computer applies to `loom-cli` too, and no option turns it off. A run that it forbids fails and says why. A policy that cannot be read stops `loom-cli` with status 2. See [managed-computers.md](managed-computers.md).
+
 ## Secrets
 
 Do not put secrets in `--var`: other users of the computer can see the arguments of a running program, and the shell keeps them in its history. Use `--secret`, which reads the value from an environment variable:

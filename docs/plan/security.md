@@ -2,7 +2,7 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-24 · **5 / 6 phases done** · Review finished at commit `f35053f`; S1 to S5 are done, S6 is next
+Last updated: 2026-12-24 · **5 / 6 phases done** · Review finished at commit `f35053f`; S1 to S5 are done; S6 waits for signing certificates and a run of the release workflow
 
 **This file describes flaws that are not fixed yet. Do not publish it before phases S1 to S3 are released.**
 
@@ -15,14 +15,14 @@ Last updated: 2026-12-24 · **5 / 6 phases done** · Review finished at commit `
 | S3 | Untrusted repositories and files | DONE | S6 | S1 |
 | S4 | Network settings and local servers | DONE | S6 | S2 |
 | S5 | Data at rest | DONE | S6 | plan approval, D3 |
-| S6 | Build chain, managed policy and retest | NOT STARTED | bank rollout | S1 to S5 |
+| S6 | Build chain, managed policy and retest | IN REVIEW | bank rollout | S1 to S5 |
 
 | Gate | Condition | Status |
 |---|---|---|
 | SG1 | The owner approves this plan | met: approved by the owner on 2026-12-24 |
-| SG2 | `cargo deny check` passes and no shipped library has a known, reachable vulnerability | met on 2026-12-24; checked again in S6 |
-| SG3 | Every proven finding has a test that fails without its fix | not met |
-| SG4 | Release programs are built by CI and signed | not met |
+| SG2 | `cargo deny check` passes and no shipped library has a known, reachable vulnerability | met for Windows and macOS on 2026-12-24. Linux: not met, F20 is open |
+| SG3 | Every proven finding has a test that fails without its fix | met on 2026-12-24 |
+| SG4 | Release programs are built by CI and signed | not met: needs the owner's certificates and a push |
 | SG5 | An independent penetration test has no open high finding | not met (the owner or the bank arranges it) |
 
 ## Context
@@ -42,7 +42,7 @@ The lock file was matched against 3,364 crates.io advisories from OSV; bundled C
 | quick-xml | 0.39.4 | RUSTSEC-2026-0194 and -0195. Linux build tool only, not shipped. A compatible update removes it |
 | lru | 0.16.4 | RUSTSEC-2026-0253, needs unwinding after a panic; release builds abort instead. Not reachable |
 | git2 | 0.21.0 | RUSTSEC-2026-0706, in a function that Loom does not call |
-| SQLite | 3.54.1 | An unverified list names open FTS5 issues. Loom does not use FTS5 and accepts no SQL from outside |
+| SQLite | 3.54.1 | CVE-2026-154740 in FTS5, no released fix. Loom does not use FTS5; S6 compiles it out |
 | AWS-LC | aws-lc-sys 0.47.0 | Not affected by the bulletins found |
 | yaml-rust, bincode, unsafe-libyaml, paste, ttf-parser, rustybuzz and others | | Unmaintained, no known vulnerability |
 
@@ -71,6 +71,7 @@ The lock file was matched against 3,364 crates.io advisories from OSV; bundled C
 | F17 | Low | Sealed values are not tied to their field, so someone who can write the database can swap them | `crates/loom-store/src/vault.rs:101` | Read |
 | F18 | Low | A custom data folder gets no access restriction on Windows. The default folder inherits a private one | `crates/loom-store/src/data_dir.rs:132` | Read; default folder checked |
 | F19 | Low | Secrets given to `loom-cli` as arguments show in the process list | `crates/loom-cli/src/args.rs` | Read |
+| F20 | Medium | Found in the retest. Linux programs contain libdbus 1.14.4, and CVE-2026-143951 (fixed in 1.16.6) lets another program on the same bus forge a reply. Loom uses the session bus only. The newest `libdbus-sys` still has 1.14.4; the Rust D-Bus library would replace it, but needs the new package `async-fs` (gate G4) | `Cargo.toml`, `keyring` features | Read |
 
 ### Checked and found sound
 
@@ -89,6 +90,7 @@ The lock file was matched against 3,364 crates.io advisories from OSV; bundled C
 | D2 | A request blocked by "Allowed hosts" fails in the runner, flows, load tests, scripts and `loom-cli`; tabs keep the question | Nobody is there to answer in a run | AGREED |
 | D3 | Seal history, saved responses and the proxy password with the existing vault instead of adding SQLCipher | No new dependency. Request names and URLs in collections stay readable | AGREED |
 | D4 | No new dependency in any phase | Gate G4 | AGREED |
+| D5 | Build SQLite without full-text search | CVE-2026-154740 has no released fix, and Loom does not use the module | Taken in S6; the owner has not confirmed it yet |
 
 # Phase S1: Vulnerable dependencies
 
@@ -209,14 +211,14 @@ History settings under **Settings > Security**, with a plain statement of what i
 
 # Phase S6: Build chain, managed policy and retest
 
-`Status: NOT STARTED` · Blocks bank rollout · Depends on S1 to S5 · Est: medium
+`Status: IN REVIEW` · Blocks bank rollout · Depends on S1 to S5 · Est: medium
 
-- [ ] S6.1 (F13) Pin actions by commit, build with `--locked`, and use no shared cache in release jobs.
-- [ ] S6.2 (F13) Publish a component list, checksums and build provenance; remove builder paths; turn on Control Flow Guard.
+- [x] S6.1 (F13) Pin actions by commit, build with `--locked`, and use no shared cache in release jobs.
+- [x] S6.2 (F13) Publish a component list, checksums and build provenance; remove builder paths; turn on Control Flow Guard.
 - [ ] S6.3 (F13) Sign the Windows and macOS programs. This needs the owner's certificates.
-- [ ] S6.4 Read a policy file that only an administrator can change: require encryption and certificate checks, set allowed hosts, turn off scripts, capture or history.
-- [ ] S6.5 Update `docs/SECURITY_AUDIT.md`, and add a way to report vulnerabilities and an installation guide for banks.
-- [ ] S6.6 Repeat this review on the finished version, and add a daily advisory check to CI.
+- [x] S6.4 Read a policy file that only an administrator can change: require encryption and certificate checks, set allowed hosts, turn off scripts, capture or history.
+- [x] S6.5 Update `docs/SECURITY_AUDIT.md`, and add a way to report vulnerabilities and an installation guide for banks.
+- [x] S6.6 Repeat this review on the finished version, and add a daily advisory check to CI. The attack programs of the first review no longer work. New: F20.
 
 ## 1. Backend Architecture
 The policy loads before settings and wins over them, in the app and in `loom-cli`. An unreadable policy stops sending instead of being ignored.
@@ -235,11 +237,13 @@ Settings fixed by the policy show as locked, with the reason.
 
 | Claim | How | Status |
 |---|---|---|
-| A foreign host gets no Digest answer | redirect test in `crates/loom-http/tests/wire.rs` | NOT STARTED |
-| No path sends a secret to a host that is not allowed | one test per sender | NOT STARTED |
-| Hostile files stay within limits | tests with generated files | NOT STARTED |
+| A foreign host gets no Digest answer | redirect test in `crates/loom-http/tests/wire.rs`, and the program of the review | DONE |
+| No path sends a secret to a host that is not allowed | one test per sender: tab, runner, load test, script, live connections, gRPC, `loom-cli`, Git | DONE |
+| Hostile files stay within limits | tests with generated files; hostile scripts run through `loom-cli` | DONE |
 | Stored data is unreadable without the key | byte search in `crates/loom-store/tests/sealing.rs` | DONE |
-| No connection while idle | network capture of an idle app | NOT STARTED |
+| The policy holds for every protocol | each of its 8 checks switched off makes a test fail | DONE |
+| The release workflow works | a run on GitHub | NOT STARTED |
+| No connection while idle | sockets of an idle release build watched for 45 s on Windows: none opened. A packet capture needs administrator rights and is still to be done | IN REVIEW |
 
 Manual checks:
 

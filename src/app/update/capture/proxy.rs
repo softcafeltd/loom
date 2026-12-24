@@ -26,6 +26,10 @@ pub(super) fn start(state: &mut AppState) -> Task<Message> {
     }
     panel.problem = None;
     panel.refused.clear();
+    if !state.policy.allow_capture {
+        panel.problem = Some("The policy of this computer does not allow capture.".to_owned());
+        return Task::none();
+    }
     if panel.settings.decrypts() && panel.authority.is_none() {
         return load_authority(state, true);
     }
@@ -81,7 +85,9 @@ fn run(state: &mut AppState) -> Task<Message> {
 /// Sends captured calls out with the app's own network settings, but not in
 /// the user's name unless they said so.
 fn server(state: &AppState, port: u16) -> Result<ProxyServer, String> {
-    let mut options = state.network.client_options(state.tls_options)?;
+    let mut options = state
+        .network
+        .client_options(state.tls_options, &state.policy)?;
     let panel = &state.capture;
     if !panel.settings.lends_client_cert {
         options.client_cert = None;

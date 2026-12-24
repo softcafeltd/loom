@@ -299,18 +299,21 @@ impl HostRule {
         if is_allowed_host(&self.allowed, "") {
             return Ok(());
         }
-        let host = host_of(url);
-        let is_allowed = host.as_deref().is_some_and(|host| {
-            is_allowed_host(&self.allowed, &with_default_port(url, host.to_owned()))
-        });
+        let is_allowed =
+            host_and_port(url).is_some_and(|host| is_allowed_host(&self.allowed, &host));
         if is_allowed {
             return Ok(());
         }
         Err(HostRefused {
             environment: self.environment.clone(),
-            host: host.unwrap_or_else(|| "this address".to_owned()),
+            host: host_of(url).unwrap_or_else(|| "this address".to_owned()),
         })
     }
+}
+
+/// [`host_of`] with the port the scheme stands for when it names none.
+pub(crate) fn host_and_port(url: &str) -> Option<String> {
+    host_of(url).map(|host| with_default_port(url, host))
 }
 
 fn with_default_port(url: &str, host: String) -> String {

@@ -256,7 +256,7 @@ fn failure_icon(kind: FailureKind, t: &Tokens) -> Element<'_, Message> {
         FailureKind::Dns => icons::wifi_off(),
         FailureKind::Tls => icons::shield_alert(),
         FailureKind::Timeout => icons::hourglass(),
-        FailureKind::Script | FailureKind::Other => icons::alert_triangle(),
+        FailureKind::Script | FailureKind::HeldBack | FailureKind::Other => icons::alert_triangle(),
     };
     container(glyph.color(t.status.error))
         .center(Length::Fixed(CONTROL_LG))

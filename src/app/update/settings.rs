@@ -156,6 +156,9 @@ pub(super) fn handle(state: &mut AppState, msg: SettingsMsg) -> Task<Message> {
 }
 
 fn toggle_required_encryption(state: &mut AppState) {
+    if state.policy.require_encryption {
+        return;
+    }
     state.vault.require = !state.vault.require;
     if let Some(store) = &state.store {
         store.require_encryption(state.vault.require);

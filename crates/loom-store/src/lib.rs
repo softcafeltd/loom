@@ -23,6 +23,7 @@ mod groups;
 mod history;
 mod load_runs;
 mod mocks;
+mod policy;
 mod proxy_ca;
 mod proxy_rules;
 mod requests;
@@ -49,6 +50,7 @@ use serde::de::DeserializeOwned;
 
 pub use data_dir::{APP_ID, AppData, DataDirLock, ReadOnly, open_app_data};
 pub use error::DbError;
+pub use policy::{policy_file, policy_of_this_computer};
 pub use proxy_ca::{load_proxy_ca, proxy_ca_name, save_proxy_ca};
 pub use rusqlite::Connection;
 pub use schema::open;

@@ -41,7 +41,9 @@ pub(super) fn handle(state: &mut AppState, msg: LiveMsg) -> Task<Message> {
 
 pub(super) fn connect(state: &mut AppState) -> Task<Message> {
     let env = state.effective_env();
-    let client = state.network.client_options(state.tls_options);
+    let client = state
+        .network
+        .client_options(state.tls_options, &state.policy);
     let tab = state.tabs.active_tab_mut();
     if tab.live.is_open() {
         return Task::none();

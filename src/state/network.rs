@@ -1,5 +1,7 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use loom_core::policy::Policy;
 use serde::{Deserialize, Serialize};
 
 use crate::services::http::{ClientCert, ClientOptions, ProxyOptions, TlsOptions};
@@ -74,7 +76,11 @@ impl NetworkSettings {
 
     /// The client options these settings describe with `tls`, or why they
     /// are incomplete: a certificate without its key, or the other way round.
-    pub(crate) fn client_options(&self, tls: TlsOptions) -> Result<ClientOptions, String> {
+    pub(crate) fn client_options(
+        &self,
+        tls: TlsOptions,
+        policy: &Arc<Policy>,
+    ) -> Result<ClientOptions, String> {
         let client_cert = match (path(&self.client_cert_pem), path(&self.client_key_pem)) {
             (Some(cert_pem), Some(key_pem)) => Some(ClientCert { cert_pem, key_pem }),
             (None, None) => None,
@@ -96,6 +102,7 @@ impl NetworkSettings {
             cookies: None,
             pool_max_idle_per_host: None,
             connect_timeout: None,
+            policy: policy.clone(),
         })
     }
 }
@@ -109,7 +116,9 @@ mod tests {
         let settings = NetworkSettings::default();
         assert!(settings.is_empty());
         assert_eq!(serde_json::to_string(&settings).unwrap(), "{}");
-        let options = settings.client_options(TlsOptions::default()).unwrap();
+        let options = settings
+            .client_options(TlsOptions::default(), &Arc::default())
+            .unwrap();
         assert_eq!(options, ClientOptions::default());
     }
 
@@ -121,13 +130,15 @@ mod tests {
         };
         assert!(
             settings
-                .client_options(TlsOptions::default())
+                .client_options(TlsOptions::default(), &Arc::default())
                 .unwrap_err()
                 .contains("private key")
         );
         settings.client_key_pem = "/k.pem".into();
         settings.proxy_url = "  ".into();
-        let options = settings.client_options(TlsOptions::default()).unwrap();
+        let options = settings
+            .client_options(TlsOptions::default(), &Arc::default())
+            .unwrap();
         assert!(options.client_cert.is_some());
         assert!(options.proxy.is_none(), "a blank proxy is no proxy");
     }

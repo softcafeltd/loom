@@ -24,7 +24,7 @@ jobs:
       tag: ${{ steps.ver.outputs.tag }}
       prerelease: ${{ steps.ver.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Determine version and tag
         id: ver
@@ -64,7 +64,9 @@ jobs:
     name: Test on Linux x86_64
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Install system dependencies
         run: |
@@ -74,10 +76,7 @@ jobs:
             libxcb1-dev libxcb-xkb-dev libdbus-1-dev pkg-config cmake build-essential
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache build artefacts
-        uses: Swatinem/rust-cache@v2
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Test
         run: cargo test --locked --workspace --all-targets
@@ -87,12 +86,14 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - name: Patch version in Cargo.toml
+      - name: Set the version
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: sed -i "s/^version = \".*\"/version = \"$VERSION\"/" Cargo.toml
+        run: python3 scripts/release.py version "$VERSION"
 
       - name: Install system dependencies
         run: |
@@ -102,13 +103,10 @@ jobs:
             libxcb1-dev libxcb-xkb-dev libdbus-1-dev pkg-config cmake build-essential
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache build artefacts
-        uses: Swatinem/rust-cache@v2
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Build (release)
-        run: cargo build --release -p loom -p loom-cli
+        run: python3 scripts/release.py build
 
       - name: Package loom-cli
         run: |
@@ -126,7 +124,7 @@ jobs:
           chmod +x dist/loom/install-desktop-entry.sh dist/loom/loom
           tar czf loom-linux-x86_64.tar.gz -C dist loom
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: loom-linux-x86_64
           path: |
@@ -144,26 +142,25 @@ jobs:
     env:
       SIGN: ${{ vars.APPLE_TEAM_ID != '' && github.ref == 'refs/heads/main' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - name: Patch version in Cargo.toml
+      - name: Set the version
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: sed -i '' "s/^version = \".*\"/version = \"$VERSION\"/" Cargo.toml
+        run: python3 scripts/release.py version "$VERSION"
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
-      - name: Cache build artefacts
-        uses: Swatinem/rust-cache@v2
-
       - name: Build arm64
-        run: cargo build --release -p loom -p loom-cli --target aarch64-apple-darwin
+        run: python3 scripts/release.py build --target aarch64-apple-darwin
 
       - name: Build x86_64
-        run: cargo build --release -p loom -p loom-cli --target x86_64-apple-darwin
+        run: python3 scripts/release.py build --target x86_64-apple-darwin
 
       - name: Build .app bundle
         env:
@@ -267,10 +264,16 @@ jobs:
       - name: Package loom-cli
         run: ditto -c -k --keepParent dist/loom-cli loom-cli-macos-universal.zip
 
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: create-dmg/create-dmg
+          ref: a2b71d0fda6d0df2a86dc7f67082d4d73e84c59f # v1.3.0
+          path: create-dmg
+          persist-credentials: false
+
       - name: Create DMG
         run: |
-          brew install create-dmg
-          create-dmg \
+          ./create-dmg/create-dmg \
             --volname "Loom" \
             --volicon "Loom.app/Contents/Resources/AppIcon.icns" \
             --window-size 800 400 \
@@ -322,7 +325,7 @@ jobs:
           rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/notary.p8"
           if [[ -n "${KEYCHAIN:-}" ]]; then security delete-keychain "$KEYCHAIN" || true; fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: loom-macos-universal
           path: |
@@ -343,26 +346,25 @@ jobs:
     env:
       SIGN: ${{ vars.AZURE_SIGNING_ACCOUNT != '' && github.ref == 'refs/heads/main' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - name: Patch version in Cargo.toml
+      - name: Set the version
         shell: pwsh
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: (Get-Content Cargo.toml) -replace '^version = ".*"', "version = `"$env:VERSION`"" | Set-Content Cargo.toml
+        run: python scripts/release.py version "$env:VERSION"
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache build artefacts
-        uses: Swatinem/rust-cache@v2
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Build (release)
-        run: cargo build --release -p loom -p loom-cli
+        run: python scripts/release.py build
 
       - name: Azure login
         if: env.SIGN == 'true'
-        uses: azure/login@v2
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2.3.2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -370,7 +372,7 @@ jobs:
 
       - name: Sign both programs
         if: env.SIGN == 'true'
-        uses: azure/artifact-signing-action@v2
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
           endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
@@ -403,7 +405,7 @@ jobs:
           Compress-Archive -Path (@('target\release\loom.exe') + $notices) -DestinationPath loom-windows-x86_64.zip
           Compress-Archive -Path (@('target\release\loom-cli.exe', 'docs\cli.md') + $notices) -DestinationPath loom-cli-windows-x86_64.zip
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: loom-windows-x86_64
           path: |
@@ -436,10 +438,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: source
-      - uses: actions/download-artifact@v4
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ${{ matrix.artifact }}
       - name: Unpack
@@ -454,17 +457,58 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: bash source/scripts/try-cli.sh unpacked "$VERSION"
 
+  components:
+    name: List the components
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: List the components
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          python3 scripts/release.py version "$VERSION"
+          python3 scripts/release.py components loom-components.cdx.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: loom-components
+          path: loom-components.cdx.json
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish release
-    needs: [version, test, build-linux, build-macos, build-windows, try-cli]
+    needs: [version, test, build-linux, build-macos, build-windows, try-cli, components]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           merge-multiple: true
+
+      - name: Write the checksums
+        run: |
+          cd dist
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          cat SHA256SUMS
+
+      - name: Attest where the files were built
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: dist/*
 
       - name: Write release notes
         env:
@@ -496,11 +540,13 @@ jobs:
             echo "| \`loom-cli-linux-x86_64.tar.gz\` | Not applicable | \`$(hash_of loom-cli-linux-x86_64.tar.gz)\` |"
             echo "| \`Loom-macos-universal.dmg\` | $(signed_label "$MACOS_SIGNED") | \`$(hash_of Loom-macos-universal.dmg)\` |"
             echo "| \`loom-linux-x86_64.tar.gz\` | Not applicable | \`$(hash_of loom-linux-x86_64.tar.gz)\` |"
+            echo
+            echo "\`loom-components.cdx.json\` lists every library in Loom (CycloneDX). To check that a file was built here: \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`."
           } > notes.md
           cat notes.md
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ needs.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
@@ -517,3 +563,5 @@ jobs:
             dist/loom-cli-windows-x86_64.zip
             dist/loom-cli-macos-universal.zip
             dist/loom-cli-linux-x86_64.tar.gz
+            dist/loom-components.cdx.json
+            dist/SHA256SUMS

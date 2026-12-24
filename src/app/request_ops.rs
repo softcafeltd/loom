@@ -83,6 +83,7 @@ pub(crate) fn send_request(state: &mut AppState) -> Task<Message> {
         )
     };
     let env = state.active_env().cloned();
+    let engine = scripting::engine(&state.policy);
     let tab = state.tabs.active_tab_mut();
     tab.is_loading = true;
     tab.forget_stream();
@@ -94,7 +95,7 @@ pub(crate) fn send_request(state: &mut AppState) -> Task<Message> {
     let tab_id = tab.id.clone();
 
     Task::perform(
-        run_pre_request_scripts(cancel, model, chain, env),
+        run_pre_request_scripts(cancel, engine, model, chain, env),
         move |ran| {
             Message::App(match ran {
                 Some((model, env, scripts)) => AppMsg::PreRequestDone {
@@ -114,12 +115,13 @@ pub(crate) fn send_request(state: &mut AppState) -> Task<Message> {
 /// Runs `chain` off the UI thread; `None` once cancelled.
 pub(crate) async fn run_pre_request_scripts(
     cancel: CancellationToken,
+    engine: Engine,
     mut model: Request,
     chain: ScriptChain,
     mut env: Option<AppEnvironment>,
 ) -> Option<(Request, Option<AppEnvironment>, ScriptsOutcome)> {
     let running = tokio::task::spawn_blocking(move || {
-        let scripts = prepare(&Engine, &chain, &mut model, env.as_mut());
+        let scripts = prepare(&engine, &chain, &mut model, env.as_mut());
         (model, env, scripts)
     });
     tokio::select! {
@@ -1126,5 +1128,104 @@ mod tests {
                 .len(),
             listed
         );
+    }
+
+    #[test]
+    fn the_policy_of_the_computer_wins_over_every_setting() {
+        use crate::message::{RequestMsg, SettingsMsg};
+        use crate::ui::settings::Page;
+        let dir = TempDir::new("policy");
+        let mut state = crate::app::boot::load(dir.path().to_path_buf());
+        state.tls_options.accept_invalid_certs = true;
+        state.policy = std::sync::Arc::new(loom_core::policy::Policy::parse(
+            r#"{"require_encryption": true, "require_valid_certificates": true,
+                "allow_scripts": false, "allow_capture": false, "allow_history": false,
+                "allowed_hosts": ["127.0.0.1", "*.bank.test"]}"#,
+        ));
+        assert_eq!(state.policy.problem, None);
+
+        let (url, server) = serve_once();
+        state.tabs.active_tab_mut().url = url;
+        act(&mut state, RequestMsg::Send);
+        server.join().unwrap();
+        assert!(state.history.is_empty(), "history is off");
+
+        state.tabs.active_tab_mut().url = "http://localhost:9/".into();
+        act(&mut state, RequestMsg::Send);
+        let error = |state: &AppState| {
+            let response = state.tabs.active_tab().response.clone();
+            response.and_then(|r| r.error).unwrap_or_default()
+        };
+        assert!(
+            error(&state).contains("does not allow localhost:9"),
+            "{}",
+            error(&state)
+        );
+
+        state.tabs.active_tab_mut().pre_request_editor =
+            crate::state::tabs::make_code_editor("1;", "js");
+        act(&mut state, RequestMsg::Send);
+        let refused = state
+            .tabs
+            .active_tab()
+            .script_error
+            .clone()
+            .unwrap_or_default();
+        assert!(refused.contains("does not allow scripts"), "{refused}");
+
+        let require = state.vault.require;
+        for message in [
+            Message::Settings(SettingsMsg::VaultRequireToggled),
+            Message::Capture(crate::message::CaptureMsg::Started),
+        ] {
+            let _ = crate::app::update::update(&mut state, message);
+        }
+        assert_eq!(state.vault.require, require);
+        assert!(state.capture.running.is_none());
+        assert!(state.capture.problem.is_some());
+
+        let mut window = crate::test_window::TestWindow::new();
+        for (page, name) in [
+            (Page::Security, "policy_security"),
+            (Page::Network, "policy_network"),
+        ] {
+            state.settings_page = Some(page);
+            window.save(&state, name);
+        }
+    }
+
+    #[test]
+    fn nothing_is_sent_or_saved_openly_under_a_policy_that_cant_be_read() {
+        use crate::message::RequestMsg;
+        let dir = TempDir::new("policy-broken");
+        drop(crate::app::boot::load(dir.path().to_path_buf()));
+        let mut state = crate::app::boot::load_with(
+            dir.path().to_path_buf(),
+            std::sync::Arc::new(loom_store::vault::MemoryKeyStore::unavailable("no keyring")),
+            std::sync::Arc::new(loom_core::policy::Policy::parse("{")),
+        );
+        assert!(state.store.as_ref().is_some_and(|store| !store.writable()));
+        let why = state.storage_error.clone().unwrap_or_default();
+        assert!(
+            why.contains("policy of this computer requires encryption"),
+            "{why}"
+        );
+
+        assert_eq!(
+            state.vault.warning, None,
+            "nothing is saved, so nothing is unencrypted"
+        );
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        state.tabs.active_tab_mut().url = format!("http://{}", listener.local_addr().unwrap());
+        act(&mut state, RequestMsg::Send);
+        let response = state.tabs.active_tab().response.clone().unwrap();
+        let error = response.error.unwrap_or_default();
+        assert!(error.contains("can't be read"), "{error}");
+        assert!(listener.accept().is_err(), "a connection was opened");
+        crate::test_window::TestWindow::new().save(&state, "policy_unreadable");
+        state.settings_page = Some(crate::ui::settings::Page::Security);
+        crate::test_window::TestWindow::new().save(&state, "policy_nothing_saved");
     }
 }

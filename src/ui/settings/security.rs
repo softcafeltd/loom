@@ -11,7 +11,7 @@ use crate::ui::theme::{
     ICON_MD, LINE_SM, SPACE_MD, SPACE_XS, TEXT_MD, TEXT_SM, Tokens, UI_FONT_MEDIUM, line,
 };
 
-use super::{hint, rows, setting_row, switch};
+use super::{hint, locked_row, rows, setting_row, switch};
 
 const KEY_FIELD_WIDTH: f32 = 380.0;
 const DAYS_FIELD_WIDTH: f32 = 120.0;
@@ -23,26 +23,34 @@ pub(super) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, M
         items.push(recovery_export(state, t));
     }
     items.push(recovery_import(state, t));
-    items.push(setting_row(
-        t,
-        "Require encryption",
-        "Save nothing when the data can't be encrypted, instead of saving it unencrypted. Takes effect at the next start.",
-        switch(
+    items.push(if state.policy.require_encryption {
+        locked_row(t, "Require encryption", true)
+    } else {
+        setting_row(
             t,
-            vault.require,
-            Message::Settings(SettingsMsg::VaultRequireToggled),
-        ),
-    ));
-    items.push(setting_row(
-        t,
-        "Keep history",
-        "Record the requests you send. Entries already recorded stay until you clear them.",
-        switch(
+            "Require encryption",
+            "Save nothing when the data can't be encrypted, instead of saving it unencrypted. Takes effect at the next start.",
+            switch(
+                t,
+                vault.require,
+                Message::Settings(SettingsMsg::VaultRequireToggled),
+            ),
+        )
+    });
+    items.push(if state.policy.allow_history {
+        setting_row(
             t,
-            !state.history_off,
-            Message::Settings(SettingsMsg::HistoryToggled),
-        ),
-    ));
+            "Keep history",
+            "Record the requests you send. Entries already recorded stay until you clear them.",
+            switch(
+                t,
+                !state.history_off,
+                Message::Settings(SettingsMsg::HistoryToggled),
+            ),
+        )
+    } else {
+        locked_row(t, "Keep history", false)
+    });
     items.push(setting_row(
         t,
         "Delete history after (days)",
@@ -97,6 +105,14 @@ fn status<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Message> {
             "Your data is encrypted on this computer",
             format!(
                 "Credentials, secret variables, bodies, saved responses, history, runs and open tabs are encrypted, and the key is kept in {keyring}. Names, addresses, scripts and other headers of saved requests are not."
+            ),
+        ),
+        Some(VaultStatus::Plaintext { reason }) if vault.holds_back => (
+            icons::shield_alert(),
+            t.status.error,
+            "Nothing is saved",
+            format!(
+                "Encryption is required, but {reason} Data saved earlier without encryption stays as it is."
             ),
         ),
         Some(VaultStatus::Plaintext { reason }) => (

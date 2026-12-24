@@ -108,6 +108,10 @@ pub(crate) async fn tunnel(
         is_encrypted,
         env_proxies: EnvProxies::Ignored,
     };
+    options
+        .policy
+        .check_host(&gate.to_string())
+        .map_err(ClientError::ProxyRefused)?;
     let mut stream = reach(&gate)
         .await
         .map_err(|reason| ConnectError::Unreachable {

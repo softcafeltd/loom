@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use loom_core::leaks::HostRefused;
+use loom_core::policy::PolicyError;
 
 use crate::client::ClientError;
 
@@ -102,6 +103,8 @@ pub enum ConnectError {
     },
     #[error(transparent)]
     Client(#[from] ClientError),
+    #[error(transparent)]
+    Policy(#[from] PolicyError),
 }
 
 /// Why a gRPC call couldn't be prepared or its messages understood.

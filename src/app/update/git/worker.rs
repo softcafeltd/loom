@@ -5,6 +5,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use loom_core::policy::Policy;
+
 use crate::domain::group::ImportedCollection;
 use crate::message::{GitMsg, GitView, RepoAddPayload, RepoHealth, RepoSummary, SyncPayload};
 use crate::services::repos::{self, GitRepo};
@@ -198,8 +200,8 @@ pub(super) fn create_branch(path: &Path, name: &str) -> GitMsg {
     done(vcs::create_branch(path, name).map(|()| format!("Created branch {name}")))
 }
 
-pub(super) fn fetch(repo: String, path: &Path, trusted: &[String]) -> GitMsg {
-    match vcs::fetch(path, trusted) {
+pub(super) fn fetch(repo: String, path: &Path, trusted: &[String], policy: &Policy) -> GitMsg {
+    match vcs::fetch(path, trusted, policy) {
         Err(GitError::ActingSettings(settings)) => GitMsg::AsksTrust {
             settings,
             job: GitJob::Fetch { repo },
@@ -208,8 +210,8 @@ pub(super) fn fetch(repo: String, path: &Path, trusted: &[String]) -> GitMsg {
     }
 }
 
-pub(super) fn push(repo: String, path: &Path, trusted: &[String]) -> GitMsg {
-    match vcs::push(path, trusted) {
+pub(super) fn push(repo: String, path: &Path, trusted: &[String], policy: &Policy) -> GitMsg {
+    match vcs::push(path, trusted, policy) {
         Err(GitError::ActingSettings(settings)) => GitMsg::AsksTrust {
             settings,
             job: GitJob::Push { repo },
@@ -220,8 +222,10 @@ pub(super) fn push(repo: String, path: &Path, trusted: &[String]) -> GitMsg {
 
 /// Saved edits go to disk before pulling, so git refuses to overwrite them
 /// instead of the pull silently replacing them in the workspace.
-pub(super) fn pull(repo: String, tree: &Tree, trusted: &[String]) -> GitMsg {
-    let pulled = tree.write().and_then(|_| vcs::pull(&tree.path, trusted));
+pub(super) fn pull(repo: String, tree: &Tree, trusted: &[String], policy: &Policy) -> GitMsg {
+    let pulled = tree
+        .write()
+        .and_then(|_| vcs::pull(&tree.path, trusted, policy));
     match pulled {
         Ok(summary) => synced(repo, &tree.path, format!("Pull: {summary}")),
         Err(GitError::ActingSettings(settings)) => GitMsg::AsksTrust {
@@ -293,10 +297,10 @@ pub(super) fn add_folder(path: PathBuf, init: bool) -> GitMsg {
 
 /// Clones into a directory of its own under `parent`: two remotes may well
 /// share a name.
-pub(super) fn clone(url: String, parent: &Path, taken: &[PathBuf]) -> GitMsg {
+pub(super) fn clone(url: String, parent: &Path, taken: &[PathBuf], policy: &Policy) -> GitMsg {
     let name = repos::name_from_url(&url);
     let dest = repos::unique_dir(parent, &name, taken);
-    match vcs::clone_repo(&url, &dest) {
+    match vcs::clone_repo(&url, &dest, policy) {
         Ok(()) => added(name, dest, Some(url)),
         Err(e) => error(&e),
     }

@@ -534,7 +534,8 @@ mod vault_tests {
     fn an_open_tab_s_token_is_sealed_in_the_session_and_restored() {
         let dir = TempDir::new("vault-session");
         let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeyStore::default());
-        let mut state = crate::app::boot::load_with(dir.path().to_path_buf(), keys.clone());
+        let mut state =
+            crate::app::boot::load_with(dir.path().to_path_buf(), keys.clone(), Arc::default());
         assert!(matches!(
             state.vault.status,
             Some(VaultStatus::Sealed {
@@ -560,7 +561,7 @@ mod vault_tests {
         );
         drop(state);
 
-        let restored = crate::app::boot::load_with(dir.path().to_path_buf(), keys);
+        let restored = crate::app::boot::load_with(dir.path().to_path_buf(), keys, Arc::default());
         assert_eq!(restored.tabs.tabs[0].bearer_token, TAB_TOKEN);
         assert!(!restored.session_dirty);
     }
@@ -571,6 +572,7 @@ mod vault_tests {
         let mut state = crate::app::boot::load_with(
             dir.path().to_path_buf(),
             Arc::new(MemoryKeyStore::default()),
+            Arc::default(),
         );
         persist_session(&mut state);
         drop(state);
@@ -578,6 +580,7 @@ mod vault_tests {
         let state = crate::app::boot::load_with(
             dir.path().to_path_buf(),
             Arc::new(MemoryKeyStore::default()),
+            Arc::default(),
         );
 
         assert!(state.store.as_ref().is_some_and(|s| !s.writable()));

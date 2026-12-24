@@ -10,6 +10,7 @@ use std::time::Duration;
 use loom_core::domain::collection::SavedRequest;
 use loom_core::domain::mqtt::MqttOptions;
 use loom_core::domain::protocol::Protocol;
+use loom_core::policy::Policy;
 use loom_core::run::{HttpTransport as _, SendOptions};
 use loom_http::grpc::GrpcClient;
 use loom_http::{
@@ -437,5 +438,84 @@ async fn a_proxy_that_cant_be_used_is_an_error_and_bypassed_hosts_go_direct() {
             };
             assert!(error.contains(problem), "{protocol:?}, {url}: {error}");
         }
+    }
+}
+
+fn policy(text: &str) -> Arc<Policy> {
+    Arc::new(Policy::parse(text))
+}
+
+#[tokio::test]
+async fn no_protocol_reaches_a_host_the_policy_does_not_allow() {
+    let authority = Authority::new();
+    let server = Server::start(authority.server("localhost", 2090)).await;
+    let plain = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let plain_host = format!("localhost:{}", plain.local_addr().unwrap().port());
+    let host = format!("localhost:{}", server.port);
+    let with = |policy: Arc<Policy>| ClientOptions {
+        policy,
+        ..authority.options()
+    };
+    let elsewhere = with(policy(r#"{"allowed_hosts": ["api.test", "localhost:1"]}"#));
+    let here = with(policy(r#"{"allowed_hosts": ["localhost"]}"#));
+    let broken = with(policy("{"));
+    for protocol in EVERY_PROTOCOL {
+        attempt(protocol, true, &host, &here).await;
+        assert!(server.heard() > 0, "{protocol:?} reaches an allowed host");
+        for (options, problem) in [(&elsewhere, "does not allow"), (&broken, "can't be read")] {
+            let error = attempt(protocol, true, &host, options).await;
+            assert_eq!(server.heard(), 0, "{protocol:?}");
+            assert!(error.contains(problem), "{protocol:?}: {error}");
+            attempt(protocol, false, &plain_host, options).await;
+        }
+    }
+    let reached = timeout(Duration::from_millis(50), plain.accept()).await;
+    assert!(reached.is_err(), "a connection was opened all the same");
+}
+
+#[tokio::test]
+async fn a_proxy_the_policy_does_not_allow_is_never_asked() {
+    let proxy = Proxy::start(OPEN, 0).await;
+    let options = proxy.options(
+        ClientOptions {
+            policy: policy(r#"{"allowed_hosts": ["service.test"]}"#),
+            ..ClientOptions::default()
+        },
+        "ada:secret@",
+        "",
+    );
+    let error = try_build_client_with(&options).unwrap_err().to_string();
+    assert!(
+        error.contains("127.0.0.1") && !error.contains("secret"),
+        "{error}"
+    );
+    for protocol in [Protocol::WebSocket, Protocol::SocketIo, Protocol::Mqtt] {
+        let error = attempt(protocol, true, "service.test:9443", &options).await;
+        assert!(error.contains("The proxy can't be used"), "{error}");
+    }
+    assert!(proxy.asked.lock().await.is_empty());
+}
+
+#[tokio::test]
+async fn certificates_stay_checked_when_the_policy_says_so() {
+    let (ours, other) = (Authority::new(), Authority::new());
+    let untrusted = Server::start(other.server("localhost", 2090)).await;
+    let host = format!("localhost:{}", untrusted.port);
+    let careless = ClientOptions {
+        tls: TlsOptions {
+            accept_invalid_certs: true,
+            ..TlsOptions::default()
+        },
+        ..ours.options()
+    };
+    let held = ClientOptions {
+        policy: policy(r#"{"require_valid_certificates": true}"#),
+        ..careless.clone()
+    };
+    for protocol in EVERY_PROTOCOL {
+        attempt(protocol, true, &host, &careless).await;
+        assert!(untrusted.heard() > 0, "{protocol:?}");
+        attempt(protocol, true, &host, &held).await;
+        assert_eq!(untrusted.heard(), 0, "{protocol:?}");
     }
 }

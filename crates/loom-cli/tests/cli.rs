@@ -2174,3 +2174,98 @@ fn a_secret_comes_from_the_environment_of_the_process() {
             .contains("x-token: from-process")
     );
 }
+
+fn cli_under(policy: &str, args: &[&str]) -> Output {
+    let dir = TempDir::new("cli-policy-file");
+    let path = dir.path().join("policy.json");
+    std::fs::write(&path, policy).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_loom-cli"))
+        .env("LOOM_TEST_POLICY", &path)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn the_policy_of_the_computer_decides_where_a_run_sends() {
+    let dir = TempDir::new("cli-policy");
+    let (base, server) = serve();
+    let file = healthy_only(&dir, &base);
+
+    let elsewhere = cli_under(r#"{"allowed_hosts": ["api.bank.test"]}"#, &["run", &file]);
+    assert_eq!(elsewhere.status.code(), Some(1), "{}", stderr(&elsewhere));
+    assert!(
+        stdout(&elsewhere).contains("policy of this computer does not allow 127.0.0.1"),
+        "{}",
+        stdout(&elsewhere)
+    );
+    let broken = cli_under(r#"{"alowed_hosts": []}"#, &["run", &file]);
+    assert_eq!(broken.status.code(), Some(2));
+    assert!(
+        stderr(&broken).contains("can't be read"),
+        "{}",
+        stderr(&broken)
+    );
+    let careless = cli_under(
+        r#"{"require_valid_certificates": true}"#,
+        &["run", &file, "--insecure"],
+    );
+    assert_eq!(careless.status.code(), Some(2));
+    assert!(stderr(&careless).contains("does not allow --insecure"));
+    assert!(heads(&server).is_empty(), "nothing was sent");
+
+    let here = cli_under(r#"{"allowed_hosts": ["127.0.0.1"]}"#, &["run", &file]);
+    assert_eq!(here.status.code(), Some(0), "{}", stdout(&here));
+    assert_eq!(heads(&server).len(), 1);
+}
+
+#[test]
+fn a_request_with_scripts_fails_where_the_policy_does_not_allow_them() {
+    let dir = TempDir::new("cli-policy-scripts");
+    let file = scripted_file(&dir);
+    let (base, _server) = serve();
+    let base = format!("base={base}");
+    let args = ["run", &file, "--var", &base, "--var", "token=t"];
+
+    let refused = cli_under(r#"{"allow_scripts": false}"#, &args);
+    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    assert!(
+        stdout(&refused).contains("2 requests, 2 failed"),
+        "{}",
+        stdout(&refused)
+    );
+
+    let without = [&args[..], &["--no-scripts"]].concat();
+    let sent = cli_under(r#"{"allow_scripts": false}"#, &without);
+    assert_eq!(sent.status.code(), Some(0), "{}", stdout(&sent));
+}
+
+#[test]
+fn a_baseline_is_not_saved_unencrypted_where_encryption_is_required() {
+    let dir = TempDir::new("cli-policy-baseline");
+    let (base, _server) = serve();
+    saved_workspace(dir.path(), &base);
+    let data_dir = data_dir_arg(&dir);
+    let output = cli_under(
+        r#"{"require_encryption": true}"#,
+        &[
+            "run",
+            "Shop",
+            "--data-dir",
+            &data_dir,
+            "--env",
+            "Staging",
+            "--request",
+            "Healthy",
+            "--baseline",
+            "record",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("encryption is required"));
+    let saved = SqliteStore::open(dir.path())
+        .unwrap()
+        .load_workspace()
+        .unwrap();
+    assert!(saved.baselines.is_empty());
+}

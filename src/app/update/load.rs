@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::runner::{collection_of_group, find_group, requests_in};
 use crate::app::AppState;
+use crate::app::scripting::{self, Engine};
 use crate::message::{LoadMsg, Message, ReportFormat};
 use crate::services::http::ReqwestTransport;
 use crate::state::load::{LoadForm, LoadPhase, LoadState};
@@ -297,6 +298,7 @@ fn start(state: &mut AppState) -> Task<Message> {
             ..SendOptions::default()
         },
     );
+    let engine = scripting::engine(&state.policy);
     let Some(load) = state.load.as_mut() else {
         return Task::none();
     };
@@ -315,8 +317,9 @@ fn start(state: &mut AppState) -> Task<Message> {
         64,
         async move |mut out: iced::futures::channel::mpsc::Sender<LoadMsg>| {
             let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
-            let worker =
-                tokio::task::spawn_blocking(move || work(plan, batch, runner, cancel, sender));
+            let worker = tokio::task::spawn_blocking(move || {
+                work(plan, batch, engine, runner, cancel, sender);
+            });
             while let Some(event) = receiver.recv().await {
                 if out
                     .send(LoadMsg::Event { generation, event })
@@ -335,6 +338,7 @@ fn start(state: &mut AppState) -> Task<Message> {
 fn work(
     plan: LoadPlan,
     batch: Batch,
+    engine: Engine,
     runner: Runner<ReqwestTransport>,
     cancel: CancellationToken,
     events: tokio::sync::mpsc::UnboundedSender<LoadEvent>,
@@ -345,14 +349,7 @@ fn work(
         .build();
     match runtime {
         Ok(runtime) => {
-            let _ = runtime.block_on(loom_load::run(
-                plan,
-                batch,
-                runner,
-                crate::app::scripting::Engine,
-                cancel,
-                events,
-            ));
+            let _ = runtime.block_on(loom_load::run(plan, batch, runner, engine, cancel, events));
         }
         Err(e) => {
             let _ = events.send(LoadEvent::Failed(format!(

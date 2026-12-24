@@ -13,6 +13,8 @@ pub enum GitError {
     Missing(PathBuf),
     #[error("{} is not a git repository", .0.display())]
     NotARepository(PathBuf),
+    #[error(transparent)]
+    Policy(#[from] loom_core::policy::PolicyError),
     #[error("repository has no working directory")]
     Bare,
     /// A checkout was refused: these uncommitted paths would be overwritten.

@@ -86,7 +86,7 @@ Use Ctrl on Windows and Linux, Cmd on macOS. Settings, Shortcuts has the full li
 - [Command line](docs/cli.md) and [scripting](docs/scripting.md)
 - [Development guide](docs/DEVELOPMENT.md): architecture, storage and testing
 - [Contributing](CONTRIBUTING.md) and [Roadmap](ROADMAP.md)
-- [Security policy](SECURITY.md)
+- [Security policy](SECURITY.md) and [Loom on managed computers](docs/managed-computers.md)
 - [Changelog](CHANGELOG.md)
 
 ## Licence

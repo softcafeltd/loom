@@ -1,4 +1,5 @@
 use crate::app::AppState;
+use crate::app::scripting::{self, Engine};
 use crate::message::{Message, RunChanges, RunnerMsg};
 use crate::services::http::ReqwestTransport;
 use crate::state::runner::{BODY_KEPT, RunPhase, RunResult, RunnerState};
@@ -33,6 +34,7 @@ pub(super) struct Job {
     pub(super) requests: Vec<Listed>,
     pub(super) rows: Vec<loom_core::iteration::Row>,
     pub(super) batch: Batch,
+    pub(super) engine: Engine,
     pub(super) runner: Runner<ReqwestTransport>,
     pub(super) delay: Duration,
     pub(super) stop_on_failure: bool,
@@ -81,6 +83,7 @@ pub(super) fn start(state: &mut AppState, indices: &[usize]) -> Task<Message> {
     let Some(runner) = state.runner.as_mut() else {
         return Task::none();
     };
+    let engine = scripting::engine(&state.policy);
     let cancel = begin(runner, &requests);
     stream_results(Job {
         generation: runner.generation,
@@ -95,6 +98,7 @@ pub(super) fn start(state: &mut AppState, indices: &[usize]) -> Task<Message> {
             .map(|data| data.rows.clone())
             .unwrap_or_default(),
         batch,
+        engine,
         runner: Runner::new(transport, options),
         delay: Duration::from_millis(runner.options.delay_ms()),
         stop_on_failure: runner.options.stop_on_failure,
@@ -299,6 +303,7 @@ fn run_step(
     let Job {
         cancel,
         batch,
+        engine,
         runner,
         collection,
         groups,
@@ -308,7 +313,7 @@ fn run_step(
         tokio::select! {
             biased;
             () = cancel.cancelled() => None,
-            step = batch.run_step(runner, &crate::app::scripting::Engine, collection, groups, request) => Some(step),
+            step = batch.run_step(runner, engine, collection, groups, request) => Some(step),
         }
     })
 }

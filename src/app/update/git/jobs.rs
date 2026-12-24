@@ -80,17 +80,26 @@ fn prepare(state: &AppState, job: GitJob) -> Option<Work> {
         GitJob::Fetch { repo } => {
             let path = repo_path(state, &repo)?;
             let trusted = trusted_settings(state, &repo);
-            Some(blocking(move || worker::fetch(repo, &path, &trusted)))
+            let policy = state.policy.clone();
+            Some(blocking(move || {
+                worker::fetch(repo, &path, &trusted, &policy)
+            }))
         }
         GitJob::Push { repo } => {
             let path = repo_path(state, &repo)?;
             let trusted = trusted_settings(state, &repo);
-            Some(blocking(move || worker::push(repo, &path, &trusted)))
+            let policy = state.policy.clone();
+            Some(blocking(move || {
+                worker::push(repo, &path, &trusted, &policy)
+            }))
         }
         GitJob::Pull { repo } => {
             let id = repo.clone();
             let trusted = trusted_settings(state, &repo);
-            with_tree(state, &id, move |tree| worker::pull(repo, &tree, &trusted))
+            let policy = state.policy.clone();
+            with_tree(state, &id, move |tree| {
+                worker::pull(repo, &tree, &trusted, &policy)
+            })
         }
         GitJob::Switch {
             repo,
@@ -109,8 +118,11 @@ fn prepare(state: &AppState, job: GitJob) -> Option<Work> {
         GitJob::AddFolder { path, init } => Some(blocking(move || worker::add_folder(path, init))),
         GitJob::Clone { url } => {
             let parent = state.data_dir.join("repos");
+            let policy = state.policy.clone();
             let taken: Vec<PathBuf> = state.git_repos.iter().map(|r| r.path.clone()).collect();
-            Some(blocking(move || worker::clone(url, &parent, &taken)))
+            Some(blocking(move || {
+                worker::clone(url, &parent, &taken, &policy)
+            }))
         }
     }
 }

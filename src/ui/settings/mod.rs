@@ -220,6 +220,9 @@ fn body<'a>(state: &'a AppState, t: &'static Tokens, page: Page) -> Element<'a, 
     .into()
 }
 
+const SET_BY_POLICY: &str =
+    "Set by the policy of this computer. Only an administrator can change it.";
+
 /// A titled section: a 13 px title, a muted description and its content.
 fn section<'a>(
     t: &'static Tokens,
@@ -296,6 +299,24 @@ pub(crate) fn switch<'a>(t: &'static Tokens, on: bool, message: Message) -> Elem
             }
         });
     key_target(t, toggle, Some(message), RADIUS_PILL)
+}
+
+/// A setting that the policy of the computer decides.
+fn locked_row<'a>(t: &'static Tokens, label: &'static str, on: bool) -> Element<'a, Message> {
+    let toggle = toggler(on)
+        .size(TOGGLE_SIZE)
+        .style(move |_, _| toggler::Style {
+            background: Background::Color(t.on_raised.border),
+            background_border_width: 0.0,
+            background_border_color: t.border,
+            foreground: Background::Color(t.on_raised.text_muted),
+            foreground_border_width: 0.0,
+            foreground_border_color: t.border,
+            text_color: None,
+            border_radius: None,
+            padding_ratio: 0.1,
+        });
+    setting_row(t, label, SET_BY_POLICY, toggle)
 }
 
 /// Rows of settings separated by hairlines, as on a settings page.

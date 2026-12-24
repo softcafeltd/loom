@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use reqwest::redirect::Policy;
+use loom_core::policy::{Policy, PolicyError};
+use reqwest::redirect;
 use reqwest::tls::Version;
 use reqwest::{Certificate, Client, ClientBuilder, Identity, NoProxy, Proxy};
 
@@ -46,9 +47,15 @@ pub struct ClientOptions {
     pub pool_max_idle_per_host: Option<usize>,
     /// How long a connection may take; `None` for the usual 15 seconds.
     pub connect_timeout: Option<Duration>,
+    /// What the administrator of this computer allows.
+    pub policy: Arc<Policy>,
 }
 
 impl ClientOptions {
+    pub(crate) fn accepts_invalid_certs(&self) -> bool {
+        self.tls.accept_invalid_certs && !self.policy.require_valid_certificates
+    }
+
     pub(crate) fn connect_timeout(&self) -> Duration {
         self.connect_timeout.unwrap_or(CONNECT_TIMEOUT)
     }
@@ -107,6 +114,8 @@ pub enum ClientError {
     UnusableIdentity { cert: ClientCert, reason: Reason },
     #[error("The proxy URL {url:?} is not valid: {reason}")]
     InvalidProxy { url: String, reason: Reason },
+    #[error("The proxy can't be used. {0}")]
+    ProxyRefused(#[from] PolicyError),
     #[error("{0}")]
     Rejected(Reason),
 }
@@ -154,7 +163,11 @@ pub fn try_build_client_with(options: &ClientOptions) -> Result<Client, ClientEr
         Some(jar) => Client::builder().cookie_provider(Arc::new(jar.clone())),
         None => Client::builder().cookie_store(true),
     };
-    build(builder.user_agent(USER_AGENT), options, env_proxies())
+    build(
+        builder.user_agent(USER_AGENT),
+        options,
+        env_proxies(&options.policy)?,
+    )
 }
 
 /// A client that passes other programs' requests on: it adds no cookies and
@@ -174,10 +187,11 @@ fn build(
     // Redirects are followed in `transport`, which strips what they mustn't
     // carry to another host.
     let mut builder = builder
-        .redirect(Policy::none())
+        .redirect(redirect::Policy::none())
         .connect_timeout(options.connect_timeout())
         .dns_resolver(Arc::new(crate::timing::TimedResolver))
         .connector_layer(crate::timing::TimedConnect)
+        .connector_layer(crate::guard::PolicyGuard(options.policy.clone()))
         .no_gzip()
         .no_brotli()
         .no_deflate()
@@ -185,7 +199,7 @@ fn build(
     if let Some(idle) = options.pool_max_idle_per_host {
         builder = builder.pool_max_idle_per_host(idle);
     }
-    if tls.accept_invalid_certs {
+    if options.accepts_invalid_certs() {
         builder = builder
             .danger_accept_invalid_certs(true)
             .danger_accept_invalid_hostnames(true);
@@ -218,7 +232,10 @@ fn build(
         builder = builder.identity(identity);
     }
     match &options.proxy {
-        Some(proxy) => builder = builder.proxy(explicit_proxy(proxy)?),
+        Some(proxy) => {
+            options.policy.check_address(&proxy.url)?;
+            builder = builder.proxy(explicit_proxy(proxy)?);
+        }
         None => {
             for proxy in other_proxies {
                 builder = builder.proxy(proxy);
@@ -272,21 +289,30 @@ pub(crate) fn bypassed(listed: &str) -> String {
 /// lower-case forms) name, read as reqwest reads them, but never used for
 /// [`LOOPBACK`] hosts or those `NO_PROXY` lists. The first that applies to
 /// a URL wins, so a scheme's own proxy goes before `ALL_PROXY`.
-fn env_proxies() -> Vec<Proxy> {
+fn env_proxies(policy: &Policy) -> Result<Vec<Proxy>, PolicyError> {
     let bypass = match first_env(&["NO_PROXY", "no_proxy"]) {
         Some(listed) => bypassed(&listed),
         None => LOOPBACK.to_owned(),
     };
+    let [http, https, all] = [
+        ["HTTP_PROXY", "http_proxy"],
+        ["HTTPS_PROXY", "https_proxy"],
+        ["ALL_PROXY", "all_proxy"],
+    ]
+    .map(|names| first_env(&names).filter(|url| !url.trim().is_empty()));
+    for url in [&http, &https, &all].into_iter().flatten() {
+        policy.check_address(url)?;
+    }
     let proxies = [
-        first_env(&["HTTP_PROXY", "http_proxy"]).and_then(|url| Proxy::http(url).ok()),
-        first_env(&["HTTPS_PROXY", "https_proxy"]).and_then(|url| Proxy::https(url).ok()),
-        first_env(&["ALL_PROXY", "all_proxy"]).and_then(|url| Proxy::all(url).ok()),
+        http.and_then(|url| Proxy::http(url).ok()),
+        https.and_then(|url| Proxy::https(url).ok()),
+        all.and_then(|url| Proxy::all(url).ok()),
     ];
-    proxies
+    Ok(proxies
         .into_iter()
         .flatten()
         .map(|proxy| proxy.no_proxy(NoProxy::from_string(&bypass)))
-        .collect()
+        .collect())
 }
 
 pub(crate) fn first_env(names: &[&str]) -> Option<String> {

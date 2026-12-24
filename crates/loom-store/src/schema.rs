@@ -101,6 +101,16 @@ mod tests {
     }
 
     #[test]
+    fn full_text_search_is_not_compiled_in() {
+        let conn = Connection::open_in_memory().unwrap();
+        for module in ["fts3", "fts4", "fts5"] {
+            let created =
+                conn.execute_batch(&format!("CREATE VIRTUAL TABLE t USING {module}(body)"));
+            assert!(created.is_err(), "{module} is available");
+        }
+    }
+
+    #[test]
     fn a_fresh_database_gets_every_migration() {
         let mut conn = Connection::open_in_memory().unwrap();
         migrate(&mut conn).unwrap();

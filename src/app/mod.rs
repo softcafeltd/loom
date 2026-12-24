@@ -110,6 +110,8 @@ pub(crate) struct AppState {
     /// runs.
     pub _data_lock: Option<crate::services::storage::DataDirLock>,
     pub data_dir: PathBuf,
+    /// What the administrator of this computer allows.
+    pub policy: std::sync::Arc<loom_core::policy::Policy>,
     pub status_message: Option<String>,
     /// Why the database couldn't be opened. The app then runs on memory
     /// alone, and the status bar says so for as long as it runs.
@@ -439,7 +441,7 @@ impl AppState {
         network: &crate::state::network::NetworkSettings,
     ) -> Result<reqwest::Client, String> {
         use crate::services::http::try_build_client_with;
-        let mut options = network.client_options(self.tls_options)?;
+        let mut options = network.client_options(self.tls_options, &self.policy)?;
         options.cookies = Some(self.cookie_jar.clone());
         try_build_client_with(&options).map_err(|e| e.to_string())
     }
@@ -458,7 +460,10 @@ impl AppState {
         if let Some(client) = self.grpc_client.get() {
             return Ok(client.clone());
         }
-        let client = GrpcClient::new(self.network.client_options(self.tls_options)?);
+        let client = GrpcClient::new(
+            self.network
+                .client_options(self.tls_options, &self.policy)?,
+        );
         Ok(self.grpc_client.get_or_init(|| client).clone())
     }
 

@@ -37,6 +37,10 @@ Notable changes to Loom. The format follows [Keep a Changelog](https://keepachan
 - New data folders require encryption. Without a system keyring, nothing is saved until **Require encryption** is turned off.
 - History can be turned off or deleted after a number of days.
 - On Windows, a data folder outside the user's profile is limited to the user.
+- An administrator can set a policy for a computer: allowed hosts, encryption, certificate checks, scripts, capture and history. It applies to the app, `loom-cli` and Git.
+- `loom-cli` refuses to record a baseline unencrypted where encryption is required.
+- SQLite is built without full-text search, which Loom does not use and which has an unfixed flaw.
+- Releases come with checksums, a list of components and build provenance, and contain no paths of the build computer.
 - The capture proxy needs a login, and shows the client certificate only when asked to.
 - New mocks no longer let web pages of other origins read their answers, and no mock answers calls that name another host. `loom-cli mock` has `--cors` to allow web pages.
 

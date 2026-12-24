@@ -14,7 +14,7 @@ use crate::ui::theme::{
     Tokens,
 };
 
-use super::{Page, rows, section, setting_row, switch};
+use super::{Page, SET_BY_POLICY, locked_row, rows, section, setting_row, switch};
 
 const PATH_FIELD_WIDTH: f32 = 340.0;
 
@@ -42,12 +42,16 @@ pub(crate) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, M
                     tls.http1_only,
                     TlsOption::Http1Only,
                 ),
-                toggle(
+                if state.policy.require_valid_certificates {
+                    locked_row(t, "Ignore certificate errors", false)
+                } else {
+                    toggle(
                     "Ignore certificate errors",
                     "Accept self-signed, internal-CA and mismatched certificates on every request, like curl -k, until you turn this off. The status bar warns while it's on.",
                     tls.accept_invalid_certs,
                     TlsOption::AcceptInvalidCerts,
-                ),
+                )
+                },
                 toggle("Force TLS 1.2", "Pin the handshake to TLS 1.2, for servers that fail on 1.3.", tls.pin == TlsPin::Tls12, TlsOption::ForceTls12),
                 toggle("Force TLS 1.3", "Pin the handshake to TLS 1.3.", tls.pin == TlsPin::Tls13, TlsOption::ForceTls13),
             ],
@@ -79,6 +83,7 @@ pub(crate) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, M
             ),
         ),
         apply_bar(state, t),
+        allowed_hosts(state, t),
         setting_row(
             t,
             "Cookies",
@@ -89,6 +94,22 @@ pub(crate) fn view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, M
     ]
     .spacing(SPACE_XL)
     .into()
+}
+
+/// The hosts the policy of the computer allows, when it names any.
+fn allowed_hosts<'a>(state: &'a AppState, t: &'static Tokens) -> Option<Element<'a, Message>> {
+    let hosts = state.policy.allowed_hosts.as_ref()?;
+    let listed = if hosts.is_empty() {
+        "None".to_owned()
+    } else {
+        hosts.join(", ")
+    };
+    Some(section(
+        t,
+        "Allowed hosts",
+        SET_BY_POLICY,
+        text(listed).size(TEXT_SM).font(MONO).color(t.text),
+    ))
 }
 
 fn network_row<'a>(
@@ -200,7 +221,7 @@ pub(crate) fn network_chip<'a>(state: &AppState, t: &'a Tokens) -> Option<Elemen
 /// every request and survives restarts, so it stays in sight until turned
 /// off; a click opens this page.
 pub(crate) fn tls_chip<'a>(state: &AppState, t: &'a Tokens) -> Option<Element<'a, Message>> {
-    if !state.tls_options.accept_invalid_certs {
+    if !state.tls_options.accept_invalid_certs || state.policy.require_valid_certificates {
         return None;
     }
     let content = row![

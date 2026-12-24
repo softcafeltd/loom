@@ -27,6 +27,7 @@ pub mod matrix;
 pub mod mime;
 pub mod mock;
 pub mod past_run;
+pub mod policy;
 pub mod retry;
 pub mod review;
 pub mod run;

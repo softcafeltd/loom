@@ -2,9 +2,11 @@
 //! change.
 
 #[cfg(not(feature = "js-scripts"))]
-pub(crate) use loom_core::script::DisabledHost as Engine;
+use loom_core::script::DisabledHost as JsHost;
 #[cfg(feature = "js-scripts")]
-pub(crate) use loom_js::JsHost as Engine;
+use loom_js::JsHost;
+
+use loom_core::policy::{PolicedScripts, Policy};
 
 use loom_core::script::ScriptsOutcome;
 use loom_core::store::Change;
@@ -12,6 +14,12 @@ use loom_core::store::Change;
 use crate::domain::environment::AppEnvironment;
 
 use super::AppState;
+
+pub(crate) type Engine = PolicedScripts<JsHost>;
+
+pub(crate) fn engine(policy: &Policy) -> Engine {
+    PolicedScripts::new(JsHost, policy)
+}
 
 /// Takes the variables a script run left in `ran_in`, the copy it ran on,
 /// into the environment of that id and saves it, as a manual edit would.

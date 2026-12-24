@@ -131,6 +131,13 @@ pub(super) fn status_bar<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, 
             .align_y(Alignment::Center),
         );
     }
+    if state.policy.problem.is_some() {
+        left = left.push(status_line(
+            "The policy of this computer can't be read, so nothing is sent.",
+            Tone::Error,
+            t,
+        ));
+    }
     if let Some(error) = &state.storage_error {
         left = left.push(status_line(error, Tone::Error, t));
     }

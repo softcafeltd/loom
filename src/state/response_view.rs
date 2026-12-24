@@ -180,6 +180,8 @@ pub(crate) enum FailureKind {
     Connect,
     /// A pre-request script threw before anything was sent.
     Script,
+    /// Loom itself held it back: the host is not allowed.
+    HeldBack,
     Other,
 }
 
@@ -193,6 +195,7 @@ impl FailureKind {
             FailureKind::Timeout => "Timed out",
             FailureKind::Connect => "Connection failed",
             FailureKind::Script => "Script error",
+            FailureKind::HeldBack => "Not sent",
             FailureKind::Other => "Request failed",
         }
     }
@@ -215,7 +218,13 @@ impl Failure {
     pub(crate) fn new(raw: &str, sent: Option<&Sent>, elapsed: Duration, timeout_ms: u64) -> Self {
         let kind = classify(raw);
         let host = sent.map_or("the server", |s| s.host.as_str());
-        let (title, hint) = describe(kind, host, timeout_ms);
+        let (title, mut hint) = describe(kind, host, timeout_ms);
+        if kind == FailureKind::HeldBack {
+            let why = raw.rsplit("Not sent: ").next().unwrap_or(raw);
+            hint = why
+                .strip_prefix("the ")
+                .map_or_else(|| why.to_owned(), |rest| format!("The {rest}"));
+        }
         Failure {
             kind,
             title,
@@ -258,6 +267,7 @@ fn describe(kind: FailureKind, host: &str, timeout_ms: u64) -> (String, String) 
             "The pre-request script failed".to_owned(),
             "Nothing was sent. Fix the script and send again.".to_owned(),
         ),
+        FailureKind::HeldBack => ("Nothing was sent".to_owned(), String::new()),
         FailureKind::Other => (
             "The request failed".to_owned(),
             "No response arrived. The details below have the underlying error.".to_owned(),
@@ -270,7 +280,9 @@ fn describe(kind: FailureKind, host: &str, timeout_ms: u64) -> (String, String) 
 pub(crate) fn classify(raw: &str) -> FailureKind {
     let lower = raw.to_ascii_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|n| lower.contains(n));
-    if lower.contains("script error") {
+    if has(&["not sent: ", "the policy of this computer"]) {
+        FailureKind::HeldBack
+    } else if lower.contains("script error") {
         FailureKind::Script
     } else if has(&["timed out", "timeout"]) {
         FailureKind::Timeout
@@ -396,6 +408,10 @@ mod tests {
             ),
             ("Global pre-request script error: boom", FailureKind::Script),
             ("Request failed: builder error", FailureKind::Other),
+            (
+                "Connection failed: Not sent: the policy of this computer does not allow a.test:443.",
+                FailureKind::HeldBack,
+            ),
         ] {
             assert_eq!(classify(raw), kind, "{raw}");
         }
@@ -418,6 +434,30 @@ mod tests {
             Some("GET http://127.0.0.1:18999/closed-port")
         );
         assert_eq!(f.elapsed, "3 ms");
+    }
+
+    #[test]
+    fn a_request_held_back_says_why() {
+        for (raw, hint) in [
+            (
+                "Connection failed: Not sent: the policy of this computer does not allow a.test:443.",
+                "The policy of this computer does not allow a.test:443.",
+            ),
+            (
+                "Not sent: a.test is not in the allowed hosts of Live.",
+                "a.test is not in the allowed hosts of Live.",
+            ),
+            (
+                "Pre-request script error: the policy of this computer does not allow scripts",
+                "Pre-request script error: the policy of this computer does not allow scripts",
+            ),
+        ] {
+            let failure = Failure::new(raw, None, Duration::ZERO, 1);
+            assert_eq!(
+                (failure.title.as_str(), failure.hint.as_str()),
+                ("Nothing was sent", hint)
+            );
+        }
     }
 
     #[test]

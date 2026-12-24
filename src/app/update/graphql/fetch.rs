@@ -53,11 +53,12 @@ pub(in crate::app::update) fn ask_or_fetch(state: &mut AppState) -> Task<Message
     let request = introspection(state.with_inherited_auth(tab, tab.to_request()));
     let chain = state.script_chain(tab, Listen::PreRequest);
     let env = state.active_env().cloned();
+    let engine = scripting::engine(&state.policy);
     let tab = state.tabs.active_tab_mut();
     tab.graphql.status = SchemaStatus::Loading;
     let (generation, cancel) = tab.jobs.start(JobKind::Schema);
     Task::perform(
-        run_pre_request_scripts(cancel, request, chain, env),
+        run_pre_request_scripts(cancel, engine, request, chain, env),
         move |ran| match ran {
             Some((request, env, scripts)) => Message::Graphql(GraphqlMsg::Prepared {
                 tab_id: tab_id.clone(),

@@ -667,7 +667,10 @@ fn settings_that_run_programs_are_asked_about_once() {
     std::fs::write(&config, text).unwrap();
     state.git_repos.push(repo_at(&folder, "shared"));
 
-    settle(&mut state, worker::fetch("shared".into(), &folder, &[]));
+    settle(
+        &mut state,
+        worker::fetch("shared".into(), &folder, &[], &Default::default()),
+    );
     let Some(GitPrompt::TrustSettings { settings, .. }) = &state.git.prompt else {
         panic!("nothing was asked");
     };
@@ -685,11 +688,19 @@ fn settings_that_run_programs_are_asked_about_once() {
         "there is no question to agree to"
     );
 
-    settle(&mut state, worker::fetch("shared".into(), &folder, &[]));
+    settle(
+        &mut state,
+        worker::fetch("shared".into(), &folder, &[], &Default::default()),
+    );
     settle(&mut state, GitMsg::ConfirmTrust);
     assert!(state.git.jobs.is_busy(), "the fetch goes on");
     let saved = repos::load(&state.data_dir);
     let shared = saved.iter().find(|r| r.id == "shared").unwrap();
-    let again = worker::fetch("shared".into(), &folder, &shared.trusted_settings);
+    let again = worker::fetch(
+        "shared".into(),
+        &folder,
+        &shared.trusted_settings,
+        &Default::default(),
+    );
     assert!(!matches!(again, GitMsg::AsksTrust { .. }), "{again:?}");
 }

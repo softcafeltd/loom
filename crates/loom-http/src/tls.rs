@@ -26,7 +26,7 @@ pub(crate) fn client_config(options: &ClientOptions) -> Result<ClientConfig, Cli
     let builder = ClientConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(versions)
         .map_err(|e| ClientError::Rejected(e.into()))?;
-    let builder = if options.tls.accept_invalid_certs {
+    let builder = if options.accepts_invalid_certs() {
         builder
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(AcceptAny(provider)))

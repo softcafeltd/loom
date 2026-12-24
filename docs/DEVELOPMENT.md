@@ -91,7 +91,8 @@ The Git store is a version layer on top. Secrets are blanked when files are writ
 - **Two deadlines.** Connecting may take 15 seconds (`CONNECT_TIMEOUT`). The whole request has its own timeout, set in the request or in Settings.
 - **Errors must not leak URLs.** reqwest's messages can contain secrets in the URL. Use `SendError`, which gives a category and the deepest cause.
 - **Add the scheme after resolving variables.** A variable can hold a host or a full URL, so `resolve_url` decides about `https://` only after substitution.
-- **Scripts have limits.** Each runs on its own thread with a 15 second deadline, plus loop and recursion limits. boa has no memory limit.
+- **Scripts have limits.** They run in a second process (`loom-sandbox`) with a 15 second deadline and 256 MB of memory, plus loop and recursion limits.
+- **The policy is checked where connections open.** `ClientOptions` carries the policy of the computer, and `loom-http` applies it in `guard.rs` and `connect::open`. A new protocol must connect through one of them. Debug builds read the policy from `LOOM_TEST_POLICY` when it is set; release builds do not.
 - **The editor is vendored.** `vendor/iced-code-editor` contains our changes to [iced-code-editor](https://github.com/LuDog71FR/iced-code-editor) and is outside the workspace.
 - **No git dependencies or submodules.**
 - **Licence texts.** `RUST_LICENCES.md` holds the licence of every Rust library in the programs, and of the C libraries they bundle. After a dependency change, run `python scripts/licences.py`. CI fails when the file is out of date. The app shows it under About, next to `THIRD_PARTY_NOTICES.md`.
@@ -123,7 +124,11 @@ The folder may hold a copy of a `loom.db`, or be empty. On Windows, `scripts/mea
 
 ## Releases
 
-`.github/workflows/release.yml` is started by hand. It tests, builds the app and `loom-cli` for Windows, macOS and Linux, and tries each `loom-cli` download with `scripts/try-cli.sh`. It publishes a GitHub release only when everything passed. The version comes from `Cargo.toml`, or from the version you enter.
+`.github/workflows/release.yml` is started by hand. It tests, builds the app and `loom-cli` for Windows, macOS and Linux, and tries each `loom-cli` download with `scripts/try-cli.sh`. It publishes a GitHub release only from `main`, and only when everything passed. The version comes from `Cargo.toml`, or from the version you enter.
+
+`scripts/release.py build` makes the programs, in CI as on your computer: with locked dependencies, Control Flow Guard on Windows, and no paths of the build computer. It fails when it finds such a path. `scripts/release.py components <file>` writes the list of components.
+
+Actions are fixed by commit. To update one, look up the commit of the new version with `git ls-remote --tags` and change the comment behind it too.
 
 Publish only what this workflow built. A program contains the paths its libraries were compiled from, so a build from your own computer would show your user name.
 

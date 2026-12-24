@@ -11,11 +11,13 @@ mod source;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
+use std::sync::{Arc, LazyLock};
 
 use loom_core::batch::{BaselineMode, Batch, Plan};
 use loom_core::domain::collection::SavedRequest;
 use loom_core::domain::group::{Group, ImportedCollection};
 use loom_core::iteration::{self, Iteration, Row};
+use loom_core::policy::{PolicedScripts, Policy};
 use loom_core::run::{Runner, SendOptions};
 #[cfg(not(feature = "js-scripts"))]
 use loom_core::script::DisabledHost as Engine;
@@ -88,6 +90,10 @@ fn main() -> ExitCode {
     }
 }
 
+/// What the administrator of this computer allows.
+static POLICY: LazyLock<Arc<Policy>> =
+    LazyLock::new(|| Arc::new(loom_store::policy_of_this_computer()));
+
 /// The scripting engine, or nothing with `--no-scripts`.
 struct Scripting {
     enabled: bool,
@@ -96,7 +102,7 @@ struct Scripting {
 impl ScriptHost for Scripting {
     fn run(&self, source: &str, input: ScriptInput) -> Result<Vec<Effect>, ScriptError> {
         if self.enabled {
-            Engine.run(source, input)
+            PolicedScripts::new(Engine, &POLICY).run(source, input)
         } else {
             Ok(Vec::new())
         }
@@ -106,6 +112,10 @@ impl ScriptHost for Scripting {
 /// The client `--insecure`, `--cacert`, `--cert`, `--key`, `--proxy` and
 /// `--no-proxy` ask for.
 fn client_options(options: &RunOptions) -> Result<ClientOptions, String> {
+    POLICY.check_readable().map_err(|e| e.to_string())?;
+    if options.insecure && POLICY.require_valid_certificates {
+        return Err("the policy of this computer does not allow --insecure".to_owned());
+    }
     let client_cert = match (&options.cert, &options.key) {
         (Some(cert_pem), Some(key_pem)) => Some(ClientCert {
             cert_pem: cert_pem.clone(),
@@ -128,6 +138,7 @@ fn client_options(options: &RunOptions) -> Result<ClientOptions, String> {
         cookies: None,
         pool_max_idle_per_host: None,
         connect_timeout: None,
+        policy: POLICY.clone(),
     })
 }
 

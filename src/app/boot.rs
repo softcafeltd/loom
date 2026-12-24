@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::state::capture::CaInfo;
 use iced::Task;
+use loom_core::policy::Policy;
 use loom_core::store::{Workspace, WorkspaceStore};
 use loom_store::SqliteStore;
 use loom_store::vault::{KeyStore, MemoryKeyStore, OsKeyring, VaultStatus};
@@ -45,7 +46,8 @@ pub(crate) fn init() -> (AppState, Task<Message>) {
         Err(e) => Arc::new(MemoryKeyStore::unavailable(&e.0)),
     };
     preload_highlighting();
-    let mut state = load_with(data_dir, keys);
+    let policy = Arc::new(loom_store::policy_of_this_computer());
+    let mut state = load_with(data_dir, keys, policy);
     if !state.reduce_motion {
         state.splash = crate::ui::splash::Splash::Waiting;
     }
@@ -93,6 +95,7 @@ pub(crate) fn load(data_dir: PathBuf) -> AppState {
     load_with(
         data_dir,
         Arc::new(MemoryKeyStore::unavailable("tests use no OS keyring")),
+        Arc::default(),
     )
 }
 
@@ -100,7 +103,11 @@ pub(crate) fn load(data_dir: PathBuf) -> AppState {
     clippy::too_many_lines,
     reason = "the state starts with one line for each of its fields"
 )]
-pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState {
+pub(crate) fn load_with(
+    data_dir: PathBuf,
+    keys: Arc<dyn KeyStore>,
+    policy: Arc<Policy>,
+) -> AppState {
     crate::services::previews::clear(&data_dir);
     // Another running Loom, or data from a newer one, opens read-only:
     // two writers would each overwrite the other's session.
@@ -172,15 +179,18 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
             format!("Other users of this computer may be able to read Loom's data folder: {why}.")
         })
     });
-    let require_vault = db
-        .as_ref()
-        .and_then(|db| storage::vault::is_required(db.connection()).ok().flatten())
-        .unwrap_or_else(|| session.as_ref().is_some_and(|s| s.require_vault));
+    let require_vault = policy.require_encryption
+        || db
+            .as_ref()
+            .and_then(|db| storage::vault::is_required(db.connection()).ok().flatten())
+            .unwrap_or_else(|| session.as_ref().is_some_and(|s| s.require_vault));
     if require_vault && writable && matches!(vault_status, Some(VaultStatus::Plaintext { .. })) {
-        storage_error = Some(
+        let reason = if policy.require_encryption {
+            "The policy of this computer requires encryption, but there is no place for the key, so nothing is saved."
+        } else {
             "Require encryption is on, but this computer has no place for the key, so nothing is saved. To save without encryption, turn it off under Settings > Security and restart."
-                .to_owned(),
-        );
+        };
+        storage_error = Some(reason.to_owned());
         writable = false;
     }
     let newly_sealed = matches!(
@@ -249,6 +259,7 @@ pub(crate) fn load_with(data_dir: PathBuf, keys: Arc<dyn KeyStore>) -> AppState 
         store,
         _data_lock: data_lock,
         data_dir,
+        policy,
         status_message,
         storage_error,
         close_confirm_tabs: Vec::new(),

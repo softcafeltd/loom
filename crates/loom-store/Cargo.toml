@@ -24,6 +24,10 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 zeroize.workspace = true
 
+[target."cfg(windows)".dependencies]
+dirs-sys.workspace = true
+windows-sys.workspace = true
+
 [dev-dependencies]
 rusqlite = { workspace = true, features = ["hooks"] }
 loom-testkit.workspace = true

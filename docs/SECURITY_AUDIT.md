@@ -2,7 +2,7 @@
 
 How Loom handles network access, secrets, scripts and HTTPS capture, and which risks remain. To report a vulnerability, follow [SECURITY.md](../SECURITY.md).
 
-This is a review of the source code by the maintainers. No outside party has audited Loom, and a network capture of the running app is still to be done.
+This is a review of the source code by the maintainers. No outside party has audited Loom, and a network capture of the running app is still to be done. An idle Loom opened no network connection in 45 seconds of watching its sockets on Windows.
 
 ## Network access
 
@@ -18,7 +18,11 @@ This is a review of the source code by the maintainers. No outside party has aud
 | Company proxy | Every protocol goes through the proxy set in Settings, and so do connections of the capture proxy. Only this computer and the listed hosts are reached directly. Without that setting, the proxies named by the environment apply, except to the capture proxy; MQTT follows only `ALL_PROXY`. |
 | Local servers | Mock servers and the capture proxy listen on `127.0.0.1` only. Mocks answer only calls addressed to this computer by name, and other web pages can read the answers only when that is turned on. The capture proxy needs a login with a password that is new at every start. |
 
-`tests/offline_guard.rs` fails when the code names an unapproved outside host, or when the dependencies include a git source, an updater or a telemetry library. `cargo deny check` covers advisories, licences and sources.
+`tests/offline_guard.rs` fails when the code names an unapproved outside host, or when the dependencies include a git source, an updater or a telemetry library. `cargo deny check` covers advisories, licences and sources, and CI looks for new advisories every day.
+
+**Allowed hosts.** An environment can list the hosts its secrets may reach. A request from a tab asks before it goes elsewhere; runs, flows, load tests, scripts and `loom-cli` refuse.
+
+**Policy.** An administrator can limit the hosts, and decide about encryption, certificate checks, scripts, capture and history, in a file that users cannot change. It is checked where connections are opened, so no protocol goes around it. A policy that cannot be read stops everything. [managed-computers.md](managed-computers.md) describes it.
 
 ## Stored secrets
 
@@ -94,3 +98,9 @@ The capture proxy can decrypt HTTPS for hosts the user chooses. That needs a cer
 - Servers see the user's client certificate for captured calls only when that is turned on under **Hosts**.
 
 **Remaining risk.** Someone who trusts the certificate system-wide, and then loses both the data directory and the keyring contents to an attacker, can be deceived by forged sites until they remove the certificate.
+
+## Libraries and builds
+
+- **Known vulnerabilities.** Every Rust library, and the C code compiled into Loom, was compared with published advisories on 24 December 2026. One known flaw remains. The Linux programs contain libdbus 1.14.4 to reach the keyring, and CVE-2026-143951 lets another program on the same bus forge an answer to it. Loom uses only the session bus, which accepts only programs of the same user, and those can ask the keyring themselves. Windows and macOS builds do not contain it. SQLite is built without its full-text search, which has an open flaw (CVE-2026-154740) and which Loom does not use.
+- **Memory safety.** Loom's own code is Rust and forbids `unsafe`, except in the allocator that limits memory. The C libraries are AWS-LC, SQLite, libgit2, zlib and Zstandard.
+- **Releases.** CI builds them from locked versions, with actions fixed by commit and without a shared cache. Each release has checksums, a list of components and a proof of where it was built. The Windows programs use Control Flow Guard. The release notes say whether a program is signed.

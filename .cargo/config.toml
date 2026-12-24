@@ -1,0 +1,3 @@
+# Loom has no full-text search, and SQLite's module for it has had memory errors.
+[env]
+LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_FTS3 -USQLITE_ENABLE_FTS3_PARENTHESIS -USQLITE_ENABLE_FTS5"

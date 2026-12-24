@@ -16,6 +16,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
 use crate::app::AppState;
+use crate::app::scripting::{self, Engine};
 use crate::app::update::runner::keep_changes;
 use crate::message::{FlowMsg, FlowRunMsg, Message, RunChanges};
 use crate::services::http::ReqwestTransport;
@@ -71,6 +72,7 @@ struct Job {
     groups: Vec<Group>,
     requests: Vec<SavedRequest>,
     batch: Batch,
+    engine: Engine,
     runner: Runner<ReqwestTransport>,
     cancel: CancellationToken,
 }
@@ -148,6 +150,7 @@ fn start(state: &mut AppState) -> Task<Message> {
         flow,
         collection,
         batch,
+        engine: scripting::engine(&state.policy),
         runner: Runner::new(transport, options),
         cancel: cancel.clone(),
     };
@@ -198,7 +201,7 @@ fn work(mut job: Job, out: &UnboundedSender<Report>) {
         .build()
     {
         Ok(runtime) => runtime.block_on(async {
-            let host = crate::app::scripting::Engine;
+            let host = job.engine;
             tokio::select! {
                 biased;
                 () = job.cancel.cancelled() => {}

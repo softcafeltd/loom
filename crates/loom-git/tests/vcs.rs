@@ -4,6 +4,7 @@
 use git2::Repository;
 use loom_core::domain::collection::SavedRequest;
 use loom_core::domain::group::ImportedCollection;
+use loom_core::policy::Policy;
 use loom_git::vcs::*;
 use loom_testkit::{
     COLLECTION_ID, GLOBAL_PRE_REQUEST_SCRIPT, GLOBAL_TEST_SCRIPT, TempDir, as_written,
@@ -112,7 +113,7 @@ fn operations_never_turn_a_plain_folder_into_a_repository() {
     assert!(commit(dir.path(), &me(), "x").is_err());
     assert!(branches(dir.path()).is_err());
     assert!(set_remote(dir.path(), "https://example.invalid/x.git").is_err());
-    assert!(fetch(dir.path(), &[]).is_err());
+    assert!(fetch(dir.path(), &[], &Policy::default()).is_err());
     assert_eq!(remote_url(dir.path()), None);
 
     assert!(!dir.path().join(".git").exists());
@@ -1110,9 +1111,9 @@ fn a_setting_that_runs_a_program_is_refused_until_the_user_trusts_it() {
     std::fs::remove_file(&marker).unwrap();
 
     for refused in [
-        fetch(dir.path(), &[]),
-        push(dir.path(), &[]),
-        pull(dir.path(), &[]).map(drop),
+        fetch(dir.path(), &[], &Policy::default()),
+        push(dir.path(), &[], &Policy::default()),
+        pull(dir.path(), &[], &Policy::default()).map(drop),
     ] {
         let Err(GitError::ActingSettings(settings)) = refused else {
             panic!("{refused:?}");
@@ -1122,7 +1123,7 @@ fn a_setting_that_runs_a_program_is_refused_until_the_user_trusts_it() {
     }
 
     let agreed = [format!("remote.origin.uploadpack = {command}")];
-    fetch(dir.path(), &agreed).unwrap();
+    fetch(dir.path(), &agreed, &Policy::default()).unwrap();
     assert!(marker.exists());
     let other = "touch ran; git-upload-pack ";
     git(
@@ -1130,7 +1131,10 @@ fn a_setting_that_runs_a_program_is_refused_until_the_user_trusts_it() {
         &["config", "remote.origin.uploadpack", &format!("{other}#")],
     );
     assert!(
-        matches!(fetch(dir.path(), &agreed), Err(GitError::ActingSettings(_))),
+        matches!(
+            fetch(dir.path(), &agreed, &Policy::default()),
+            Err(GitError::ActingSettings(_))
+        ),
         "a changed setting is a new one"
     );
 }
@@ -1162,11 +1166,11 @@ fn hooks_and_the_file_monitor_of_a_repository_never_run() {
     assert!(git(dir.path(), &["update-ref", "-d", &fetched]));
     std::fs::remove_file(&marker).unwrap();
 
-    fetch(dir.path(), &[]).unwrap();
+    fetch(dir.path(), &[], &Policy::default()).unwrap();
     let raw = Repository::open(dir.path()).unwrap();
     assert!(raw.find_reference(&fetched).is_ok(), "it did fetch");
-    let _ = pull(dir.path(), &[]);
-    let _ = push(dir.path(), &[]);
+    let _ = pull(dir.path(), &[], &Policy::default());
+    let _ = push(dir.path(), &[], &Policy::default());
     assert!(!marker.exists());
 }
 

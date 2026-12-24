@@ -103,7 +103,7 @@ fn run_tests_task(
     generation: u64,
     tab_id: String,
     collection_id: Option<String>,
-    chain: loom_core::script::ScriptChain,
+    (engine, chain): (Engine, loom_core::script::ScriptChain),
     request: crate::domain::model::Request,
     response: HttpResponse,
     env: Option<AppEnvironment>,
@@ -112,7 +112,7 @@ fn run_tests_task(
         async move {
             let ran = tokio::task::spawn_blocking(move || {
                 let mut env = env;
-                let scripts = run_tests(&Engine, &chain, &request, &response, env.as_mut());
+                let scripts = run_tests(&engine, &chain, &request, &response, env.as_mut());
                 (env, scripts)
             })
             .await;
@@ -412,7 +412,7 @@ fn answered(state: &mut AppState, generation: u64, result: HttpResult) -> Task<M
             generation,
             tab_id.clone(),
             collection_id,
-            chain,
+            (crate::app::scripting::engine(&state.policy), chain),
             request.clone(),
             response,
             env,
@@ -434,7 +434,7 @@ fn remember_sent(
     status: u16,
     duration_ms: u64,
 ) {
-    if state.history_off {
+    if state.history_off || !state.policy.allow_history {
         return;
     }
     // What was sent, under an id of its own: the tab's id would make
@@ -749,7 +749,7 @@ mod response_tests {
             let start = std::time::Instant::now();
             for _ in 0..runs {
                 std::hint::black_box(run_tests(
-                    &Engine,
+                    &crate::app::scripting::engine(&Default::default()),
                     &loom_core::script::ScriptChain::single("Global test script", script),
                     &request,
                     &response,

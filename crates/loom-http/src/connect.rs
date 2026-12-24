@@ -150,6 +150,7 @@ pub(crate) async fn open(
     client: &ClientOptions,
     protocols: &[&[u8]],
 ) -> Result<Box<dyn Stream>, ConnectError> {
+    client.policy.check_host(&address.to_string())?;
     let after = client.connect_timeout();
     timeout(after, establish(address, client, protocols))
         .await

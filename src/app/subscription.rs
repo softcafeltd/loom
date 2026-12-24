@@ -42,7 +42,9 @@ pub(crate) fn subscription(state: &AppState) -> Subscription<Message> {
                 WsConn {
                     tab_id: t.id.clone(),
                     url: t.ws.url.clone(),
-                    client: state.network.client_options(state.tls_options),
+                    client: state
+                        .network
+                        .client_options(state.tls_options, &state.policy),
                 },
                 ws_stream,
             )

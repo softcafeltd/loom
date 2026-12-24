@@ -13,6 +13,7 @@ mod error;
 mod events;
 mod fetch;
 pub mod grpc;
+mod guard;
 pub mod mqtt;
 mod proxy;
 mod redirect;

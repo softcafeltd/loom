@@ -179,6 +179,16 @@ pub(crate) fn record_baselines(
     if let Some(why) = data.read_only {
         return Err(format!("the baselines were not saved: {why}"));
     }
+    let must_encrypt = crate::POLICY.require_encryption
+        || vault::is_required(&data.conn)
+            .map_err(|e| e.to_string())?
+            .unwrap_or(false);
+    if must_encrypt && !vault::is_vault_sealed(&data.conn).map_err(|e| e.to_string())? {
+        return Err(
+            "the baselines were not saved: encryption is required, and the saved data is not encrypted yet; open it once in the app"
+                .to_owned(),
+        );
+    }
     let recorded_at = loom_core::time::now_millis();
     let count = snapshots.len();
     let stored: Vec<StoredBaseline> = snapshots
