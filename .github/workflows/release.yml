@@ -33,7 +33,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          BASE=$(grep -m1 '^version' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          BASE=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           BASE="$(printf '%s' "$BASE" | sed 's/^v*//')"
 
           if [[ -n "${INPUT_VERSION:-}" ]]; then
