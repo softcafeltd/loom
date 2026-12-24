@@ -2,16 +2,16 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-24 · **6 / 7 phases done** · L0 to L5 are done; L6 is in review. Everything is committed on `loom-foundation`, not pushed
+Last updated: 2026-12-24 · **6 / 7 phases done** · L0 to L5 are done; L6 is in review. Everything is on `main`
 
 ## Resume here
 
-All seven phases are built and committed on branch `loom-foundation`. Nothing is pushed; any push waits until the owner asks.
+All seven phases are built. The owner asked for the merge on 2026-12-24, and `main` holds them together with the security work in [security.md](security.md).
 
 L6 stays in review because three things need the owner or a build server:
 
-1. Push the branch, so that CI builds and tests on Windows, macOS and Linux.
-2. Start the release workflow by hand once. It builds, signs and packages both programs for the three systems and tries each `loom-cli` download (L6.2, L6.4).
+1. Get CI green on Windows, macOS and Linux. The second run passed 12 of 14 jobs; two macOS jobs got no runner and must be repeated. See S6.8 in [security.md](security.md).
+2. Start the release workflow by hand once, from `loom-foundation` as a rehearsal, because a run from `main` publishes. It builds, signs and packages both programs for the three systems and tries each `loom-cli` download (L6.2, L6.4).
 3. Check the name "Loom" as a trademark before a public launch (G5).
 
 ## Progress dashboard
@@ -84,7 +84,7 @@ Measured on Windows 11 with Rust 1.100.1 and debug builds. macOS and Linux have 
 | 8 | Publisher is SoftCafe IT Solution Ltd; repository `softcafeltd/loom`; version `0.1.0`. App ID `com.softcafesolution.loom` is used for the macOS bundle, Linux desktop entry, Windows installer, keyring entry and data folder | Your choice of ID. The data folder uses the full ID so it cannot clash with another application named Loom | AGREED |
 | 9 | Cargo package and binary are `loom`, library crates `loom-core`, `loom-http` and so on; display name "Loom"; none published to crates.io | Cargo package names cannot contain dots, so the app ID cannot be the package name; `loom` is taken on crates.io | AGREED |
 | 10 | New code has no comments. Existing doc comments stay unless stale or branded | Your code rules; bulk stripping would lose useful knowledge | AGREED |
-| 11 | Work on branch `loom-foundation`, with one commit for each finished phase. Nothing is pushed until you ask | You review before anything is public | AGREED |
+| 11 | Work on branch `loom-foundation`, with one commit for each finished phase. Nothing is pushed until you ask. You asked for the merge into `main` on 2026-12-24 | You review before anything is public | AGREED |
 | 12 | About page shows company name, logo, copyright, website and support email | Your answer. Address and phone are left out because changing them would need an app release | AGREED |
 | 13 | Keep Git (Source Control): it gives collections version history and team sharing through any Git host, without a Loom account | You asked to keep it if useful | AGREED |
 | 14 | No tool or request type is removed | No section was named for removal | AGREED |

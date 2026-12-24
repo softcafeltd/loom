@@ -2,9 +2,20 @@
 
 *Living document. Status values: `NOT STARTED` / `IN PROGRESS` / `BLOCKED` / `IN REVIEW` / `DONE`. A phase cannot be marked `DONE` until every exit-criteria box in it is ticked. Task IDs are stable once published. To resume, read the dashboard and take the next unblocked phase.*
 
-Last updated: 2026-12-24 · **5 / 6 phases done** · Review finished at commit `f35053f`; S1 to S5 are done; S6 waits for signing certificates and a run of the release workflow
+Last updated: 2026-12-24 · **5 / 6 phases done** · Review finished at commit `f35053f`; S1 to S5 are done; S6 waits for a green CI run, a run of the release workflow and signing certificates
 
-**This file describes flaws that are not fixed yet. Do not publish it before phases S1 to S3 are released.**
+**This file describes flaws of versions before S1 to S6. It has been public since the push of 2026-12-24, together with the fixes. No version with these flaws was ever released.**
+
+## Resume here
+
+All of S1 to S6 is on `main`. What is left, in order:
+
+1. Get CI green on Windows, macOS and Linux (S6.8).
+2. Run the release workflow from `loom-foundation`. That is a rehearsal and publishes nothing (S6.9).
+3. Add the signing certificates (S6.3, owner).
+4. Do the manual checks at the end of this file.
+5. Release from `main`. This publishes at once, without a draft.
+6. Have an independent penetration test done before use in a bank (SG5, owner).
 
 ## Progress dashboard
 
@@ -22,7 +33,7 @@ Last updated: 2026-12-24 · **5 / 6 phases done** · Review finished at commit `
 | SG1 | The owner approves this plan | met: approved by the owner on 2026-12-24 |
 | SG2 | `cargo deny check` passes and no shipped library has a known, reachable vulnerability | met on 2026-12-24 |
 | SG3 | Every proven finding has a test that fails without its fix | met on 2026-12-24 |
-| SG4 | Release programs are built by CI and signed | not met: needs the owner's certificates and a push |
+| SG4 | Release programs are built by CI and signed | not met: needs a rehearsal of the release workflow and the owner's certificates |
 | SG5 | An independent penetration test has no open high finding | not met (the owner or the bank arranges it) |
 
 ## Context
@@ -221,6 +232,8 @@ History settings under **Settings > Security**, with a plain statement of what i
 - [x] S6.5 Update `docs/SECURITY_AUDIT.md`, and add a way to report vulnerabilities and an installation guide for banks.
 - [x] S6.6 Repeat this review on the finished version, and add a daily advisory check to CI. The attack programs of the first review no longer work. New: F20.
 - [x] S6.7 (F20) Reach the Linux keyring through zbus instead of libdbus, ban the C library in `deny.toml`, and test against a real Secret Service in CI.
+- [ ] S6.8 Build, lint and test on Windows, macOS and Linux in CI, and fix what fails. Fixed so far: `actions/checkout` 4.4.0 cannot read a repository with SHA-256 object names (now 7.0.1), and unused title bar code on macOS failed clippy.
+- [ ] S6.9 Rehearse the release workflow from a branch other than `main`: programs, checksums, component list and the `loom-cli` downloads. The provenance and publishing steps run only on `main`, so the first release is their first test.
 
 ## 1. Backend Architecture
 The policy loads before settings and wins over them, in the app and in `loom-cli`. An unreadable policy stops sending instead of being ignored.
@@ -232,6 +245,7 @@ None.
 Settings fixed by the policy show as locked, with the reason.
 
 **Exit criteria**
+- [ ] CI is green on all three systems
 - [ ] CI produces signed programs with a component list
 - [ ] Gates SG2 to SG4 are met
 
@@ -241,10 +255,11 @@ Settings fixed by the policy show as locked, with the reason.
 |---|---|---|
 | A foreign host gets no Digest answer | redirect test in `crates/loom-http/tests/wire.rs`, and the program of the review | DONE |
 | No path sends a secret to a host that is not allowed | one test per sender: tab, runner, load test, script, live connections, gRPC, `loom-cli`, Git | DONE |
-| The Linux keyring works without libdbus | builds for Linux on Windows; `the_secret_service_keeps_the_key` runs in CI | IN REVIEW: CI has not run yet |
+| The Linux keyring works without libdbus | builds for Linux on Windows; `the_secret_service_keeps_the_key` runs in CI | DONE |
 | Hostile files stay within limits | tests with generated files; hostile scripts run through `loom-cli` | DONE |
 | Stored data is unreadable without the key | byte search in `crates/loom-store/tests/sealing.rs` | DONE |
 | The policy holds for every protocol | each of its 8 checks switched off makes a test fail | DONE |
+| CI passes on Windows, macOS and Linux | [first run](https://github.com/softcafeltd/loom/actions/runs/51520562399) failed at the checkout; [second run](https://github.com/softcafeltd/loom/actions/runs/51524176749) passed 12 of 14 jobs. GitHub had no runner for macOS lint and the macOS test with all features, so those two must be repeated | IN PROGRESS |
 | The release workflow works | a run on GitHub | NOT STARTED |
 | No connection while idle | sockets of an idle release build watched for 45 s on Windows: none opened. A packet capture needs administrator rights and is still to be done | IN REVIEW |
 
@@ -264,4 +279,5 @@ Manual checks:
 - `crates/loom-js/src/lib.rs`
 - `crates/loom-store/src/vault.rs`, `history.rs`, `data_dir.rs`, and its migrations
 - `src/app/request_ops.rs`, `src/app/update/response.rs`, `src/services/spreadsheet.rs`
-- `.github/workflows/release.yml`
+- `crates/loom-core/src/policy.rs`, `crates/loom-store/src/policy.rs`, `crates/loom-http/src/guard.rs`
+- `.github/workflows/ci.yml`, `release.yml`, `advisories.yml`, and `scripts/release.py`
