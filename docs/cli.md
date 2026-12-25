@@ -11,7 +11,7 @@
 
 `SOURCE` is a collection file, the folder of a Bruno collection, or the name or id of a collection saved in the app. Files can come from Loom, Postman, Insomnia, Bruno and every other format the app imports. `--env` takes an environment from the file or folder first, and looks in the saved ones only when there is none of that name. `loom-cli --help` lists every option.
 
-Build it with `cargo build --release -p loom-cli`.
+Download it from the [latest release](https://github.com/softcafeltd/loom/releases/latest), or build it with `cargo build --release -p loom-cli`.
 
 An environment marked as protected in the app needs `--allow-protected`.
 
@@ -86,7 +86,7 @@ jobs:
           report_paths: results.xml
 ```
 
-Adjust the first step to however your job obtains `loom-cli` (`cargo build --release -p loom-cli`; there are no packaged releases yet). Values the collection needs are passed as `--var NAME=VALUE`, secrets as `--secret NAME` from the environment, or with `--env` for an environment saved in the app:
+Adjust the first step to however your job obtains `loom-cli` (download it from a release, or `cargo build --release -p loom-cli`). Values the collection needs are passed as `--var NAME=VALUE`, secrets as `--secret NAME` from the environment, or with `--env` for an environment saved in the app:
 
 ```yaml
           ./loom-cli run api/collection.json \
