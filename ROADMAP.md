@@ -16,7 +16,6 @@ What we plan to build next. Priorities can change; [open an issue](https://githu
 - Separate workspaces
 - OAuth 2.0 login in the browser, with token refresh
 - One file per request in Git, and conflict handling in the app
-- Variables that refer to other variables
 
 ## Not planned
 

@@ -2,6 +2,7 @@ use iced::widget::{Space, column, pick_list, row, text, text_input};
 use iced::{Alignment, Element, Length};
 
 use crate::app::AppState;
+use crate::app::update::runner::collection_of_group;
 use crate::domain::model::{AuthField, AuthKind, AuthSettings};
 use crate::domain::oauth2::{OAuth2Field, OAuth2Grant};
 use crate::message::{AuthDialogMsg, Message, SidebarMsg};
@@ -11,6 +12,7 @@ use crate::ui::components::Surface;
 use crate::ui::components::button::{Size, Variant, button_on};
 use crate::ui::components::field;
 use crate::ui::theme::{CONTROL_XL, LINE_MD, SPACE_LG, SPACE_MD, TEXT_MD, TEXT_SM, Tokens, line};
+use crate::ui::widgets::var_suggest::{ListStyle, Suggest};
 
 use super::{Dialog, WIDE, cancel, confirm, paragraph, title};
 
@@ -116,6 +118,7 @@ fn label_cell<'a>(t: &'a Tokens, label: &'static str) -> Element<'a, Message> {
 
 fn input_row<'a>(
     t: &'a Tokens,
+    suggest: &Suggest,
     label: &'static str,
     placeholder: &'static str,
     value: &'a str,
@@ -123,13 +126,16 @@ fn input_row<'a>(
 ) -> Element<'a, Message> {
     row![
         label_cell(t, label),
-        text_input(placeholder, value)
-            .on_input(move |text| send(AuthDialogMsg::Edited(field_id, text)))
-            .size(TEXT_MD)
-            .line_height(line(LINE_MD))
-            .padding([(CONTROL_XL - LINE_MD) / 2.0, SPACE_LG])
-            .width(Length::Fill)
-            .style(move |_, s| field::field_on(t, s, Surface::Raised)),
+        suggest.input(
+            value,
+            text_input(placeholder, value)
+                .on_input(move |text| send(AuthDialogMsg::Edited(field_id, text)))
+                .size(TEXT_MD)
+                .line_height(line(LINE_MD))
+                .padding([(CONTROL_XL - LINE_MD) / 2.0, SPACE_LG])
+                .width(Length::Fill)
+                .style(move |_, s| field::field_on(t, s, Surface::Raised))
+        ),
     ]
     .spacing(SPACE_MD)
     .align_y(Alignment::Center)
@@ -158,12 +164,13 @@ fn picker_row<'a>(
 
 fn oauth2_rows<'a>(
     t: &'a Tokens,
+    suggest: &Suggest,
     auth: &'a AuthSettings,
     fetch: &'a TokenFetch,
 ) -> Vec<Element<'a, Message>> {
     let oauth2 = &auth.oauth2;
     let field = |label, placeholder, value, f| {
-        input_row(t, label, placeholder, value, AuthField::OAuth2(f))
+        input_row(t, suggest, label, placeholder, value, AuthField::OAuth2(f))
     };
     let mut rows = vec![picker_row(
         t,
@@ -261,11 +268,12 @@ fn oauth2_rows<'a>(
 
 fn fields<'a>(
     t: &'a Tokens,
+    suggest: &Suggest,
     auth: &'a AuthSettings,
     fetch: &'a TokenFetch,
 ) -> Vec<Element<'a, Message>> {
     let input = |label: &'static str, placeholder: &'static str, value: &'a str, id: AuthField| {
-        input_row(t, label, placeholder, value, id)
+        input_row(t, suggest, label, placeholder, value, id)
     };
     match auth.active {
         AuthKind::Bearer => vec![input(
@@ -323,7 +331,7 @@ fn fields<'a>(
                 AuthField::JwtSecret,
             ),
         ],
-        AuthKind::OAuth2 => oauth2_rows(t, auth, fetch),
+        AuthKind::OAuth2 => oauth2_rows(t, suggest, auth, fetch),
         AuthKind::Digest => vec![
             input(
                 "Username",
@@ -338,18 +346,20 @@ fn fields<'a>(
                 AuthField::DigestPass,
             ),
         ],
-        AuthKind::AwsSigV4 => aws_rows(t, &auth.aws_sigv4),
+        AuthKind::AwsSigV4 => aws_rows(t, suggest, &auth.aws_sigv4),
         AuthKind::None | AuthKind::Cookie | AuthKind::Inherit => Vec::new(),
     }
 }
 
 fn aws_rows<'a>(
     t: &'a Tokens,
+    suggest: &Suggest,
     aws: &'a loom_core::domain::model::AwsSigV4Auth,
 ) -> Vec<Element<'a, Message>> {
     vec![
         input_row(
             t,
+            suggest,
             "Access key",
             "AKIA…",
             &aws.access_key,
@@ -357,6 +367,7 @@ fn aws_rows<'a>(
         ),
         input_row(
             t,
+            suggest,
             "Secret key",
             "Secret access key",
             &aws.secret_key,
@@ -364,6 +375,7 @@ fn aws_rows<'a>(
         ),
         input_row(
             t,
+            suggest,
             "Session token",
             "Only for temporary credentials",
             &aws.session_token,
@@ -371,6 +383,7 @@ fn aws_rows<'a>(
         ),
         input_row(
             t,
+            suggest,
             "Region",
             "e.g. us-east-1",
             &aws.region,
@@ -378,6 +391,7 @@ fn aws_rows<'a>(
         ),
         input_row(
             t,
+            suggest,
             "Service",
             "e.g. execute-api, s3",
             &aws.service,
@@ -423,6 +437,14 @@ pub(in crate::ui::layout) fn auth_dialog(state: &AppState) -> Element<'_, Messag
             FOLDER_TYPES,
         ),
     };
+    let collection_id = match &dialog.target {
+        AuthTarget::Collection(id) => Some(id.clone()),
+        AuthTarget::Group(id) => collection_of_group(&state.groups, id),
+    };
+    let suggest = Suggest {
+        items: state.variable_items_in(collection_id.as_deref()).into(),
+        style: ListStyle::of(t),
+    };
     let mut body = column![
         paragraph(t, summary(&dialog.target, dialog.draft.active)),
         Space::new().height(SPACE_LG),
@@ -432,7 +454,7 @@ pub(in crate::ui::layout) fn auth_dialog(state: &AppState) -> Element<'_, Messag
     ]
     .spacing(SPACE_MD)
     .width(Length::Fill);
-    for element in fields(t, &dialog.draft, &dialog.token_fetch) {
+    for element in fields(t, &suggest, &dialog.draft, &dialog.token_fetch) {
         body = body.push(element);
     }
     Dialog {

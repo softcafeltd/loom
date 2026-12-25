@@ -5,31 +5,55 @@ use std::ops::Range;
 
 use crate::domain::environment::AppEnvironment;
 
-/// `text` with every `{{name}}` that `env` defines replaced by its value, and
-/// every built-in `{{$name}}` generated.
-/// Whitespace inside the braces is ignored; unknown names and unclosed
-/// braces stay literal. As in Postman, a name holds no braces, so a stray
-/// `{{` can't swallow the placeholder after it, and `{{{a}}}` is `{`, `a`'s
-/// value, then `}`.
+const MAX_DEPTH: usize = 10;
+const MAX_NESTED_EXPANSIONS: usize = 10_000;
+
+/// Replaces each `{{name}}`, following names that a value refers to. One that
+/// refers back to itself, or lies too deep, is left as written.
 pub fn substitute(text: &str, env: Option<&AppEnvironment>) -> String {
     let mut out = String::with_capacity(text.len());
+    let mut budget = MAX_NESTED_EXPANSIONS;
+    expand(text, env, &mut Vec::new(), &mut budget, &mut out);
+    out
+}
+
+fn expand<'a>(
+    text: &'a str,
+    env: Option<&'a AppEnvironment>,
+    open: &mut Vec<&'a str>,
+    budget: &mut usize,
+    out: &mut String,
+) {
     let mut rest = text;
     while let Some((span, name)) = next_placeholder(rest) {
         out.push_str(&rest[..span.start]);
-        let defined = env.and_then(|env| env.variables.get(name).cloned());
-        match defined.or_else(|| crate::dynamic::resolve(name)) {
-            Some(value) => out.push_str(&value),
-            None => out.push_str(&rest[span.clone()]),
+        let placeholder = &rest[span.clone()];
+        match env.and_then(|env| env.variables.get(name)) {
+            Some(value) => {
+                let nested = !open.is_empty();
+                if open.contains(&name) || open.len() == MAX_DEPTH || (nested && *budget == 0) {
+                    out.push_str(placeholder);
+                } else {
+                    if nested {
+                        *budget -= 1;
+                    }
+                    open.push(name);
+                    expand(value, env, open, budget, out);
+                    open.pop();
+                }
+            }
+            None => match crate::dynamic::resolve(name) {
+                Some(value) => out.push_str(&value),
+                None => out.push_str(placeholder),
+            },
         }
         rest = &rest[span.end..];
     }
     out.push_str(rest);
-    out
 }
 
-/// The names of `{{name}}` placeholders in `text` that `env` does not
-/// define and that are not built-in `{{$name}}` variables, in order of
-/// first appearance, each once.
+/// The names `text` would be sent with as written, those that its variables
+/// refer to included.
 pub fn unresolved_names(text: &str, env: Option<&AppEnvironment>) -> Vec<String> {
     let mut names = Vec::new();
     collect_unresolved(text, env, &mut names);
@@ -41,14 +65,10 @@ pub(crate) fn collect_unresolved(
     env: Option<&AppEnvironment>,
     names: &mut Vec<String>,
 ) {
-    let mut rest = text;
+    let expanded = substitute(text, env);
+    let mut rest = expanded.as_str();
     while let Some((span, name)) = next_placeholder(rest) {
-        let defined = env.is_some_and(|env| env.variables.contains_key(name));
-        if !name.is_empty()
-            && !defined
-            && !crate::dynamic::is_dynamic(name)
-            && !names.iter().any(|known| known == name)
-        {
+        if !name.is_empty() && !names.iter().any(|known| known == name) {
             names.push(name.to_owned());
         }
         rest = &rest[span.end..];
@@ -188,6 +208,53 @@ fn is_local(host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn env_of(pairs: &[(&str, &str)]) -> AppEnvironment {
+        AppEnvironment {
+            variables: pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_value_can_refer_to_other_variables() {
+        let env = env_of(&[
+            ("host", "a.test"),
+            ("base", "https://{{host}}"),
+            ("api", "{{base}}/v1"),
+            ("broken", "{{gone}}/x"),
+        ]);
+        assert_eq!(substitute("{{api}}/u", Some(&env)), "https://a.test/v1/u");
+        assert_eq!(unresolved_names("{{broken}}", Some(&env)), ["gone"]);
+        assert!(unresolved_names("{{api}}", Some(&env)).is_empty());
+    }
+
+    #[test]
+    fn a_cycle_is_left_as_written_and_reported() {
+        let env = env_of(&[("a", "1{{b}}"), ("b", "2{{a}}")]);
+        assert_eq!(substitute("{{a}}", Some(&env)), "12{{a}}");
+        assert_eq!(unresolved_names("{{a}}", Some(&env)), ["a"]);
+    }
+
+    #[test]
+    fn depth_and_fan_out_are_bounded() {
+        let chain: Vec<(String, String)> = (0..20)
+            .map(|i| (format!("v{i}"), format!("{{{{v{}}}}}", i + 1)))
+            .collect();
+        let pairs: Vec<(&str, &str)> = chain
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        assert_eq!(substitute("{{v0}}", Some(&env_of(&pairs))), "{{v10}}");
+
+        let wide = "{{b}}".repeat(200);
+        let wider = "{{c}}".repeat(200);
+        let env = env_of(&[("a", &wide), ("b", &wider), ("c", "")]);
+        assert!(substitute("{{a}}", Some(&env)).len() < 200 * 200 * 5 + 1);
+    }
 
     #[test]
     fn an_open_placeholder_is_found_only_before_its_closing_braces() {

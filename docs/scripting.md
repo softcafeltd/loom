@@ -35,6 +35,8 @@ The older `postman.*` functions, `tests["name"]`, `responseBody`, `responseCode`
 
 `{{name}}` inside a script's strings is not expanded. Use `pm.variables.replaceIn("{{base_url}}/x")`.
 
+A variable's value can refer to other variables, up to 10 levels. Requests and `replaceIn` follow the references, and leave one that refers back to itself as written.
+
 ## Sending a request from a script
 
 `pm.sendRequest(request, callback)` takes a URL, or `{ url, method, header, body }` in Postman's shape. The callback receives `(error, response)`. It uses the same proxy, TLS settings and cookies as a normal send. A script can make 20 such calls. When the environment has allowed hosts, a call to any other host fails.

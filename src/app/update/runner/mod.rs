@@ -23,7 +23,8 @@ use past::{load_past_runs, read_past_run, show_past_run};
 use report::export;
 
 pub(super) use finish::keep_changes;
-pub(super) use open::{collection_of_group, find_group, requests_in};
+pub(crate) use open::collection_of_group;
+pub(super) use open::{find_group, requests_in};
 
 #[expect(
     clippy::too_many_lines,

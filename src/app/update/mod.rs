@@ -31,7 +31,7 @@ mod request;
 mod response;
 mod retry;
 mod review;
-mod runner;
+pub(crate) mod runner;
 mod save_dialog;
 mod settings;
 pub(crate) mod sidebar;

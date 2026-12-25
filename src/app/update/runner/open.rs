@@ -31,7 +31,7 @@ pub(in crate::app::update) fn find_group<'a>(
 }
 
 /// The collection a folder sits in, walking up its parents.
-pub(in crate::app::update) fn collection_of_group(groups: &[Group], id: &str) -> Option<String> {
+pub(crate) fn collection_of_group(groups: &[Group], id: &str) -> Option<String> {
     let mut current = groups.iter().find(|g| g.id == id)?;
     for _ in 0..=groups.len() {
         if current.parent_is_collection {

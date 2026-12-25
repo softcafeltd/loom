@@ -6,12 +6,13 @@ use crate::message::{LiveMsg, Message, SocketIoEdit};
 use crate::state::tabs::RequestTabState;
 use crate::ui::components::button::{Size, Variant, button};
 use crate::ui::theme::{SPACE_MD, Tokens};
+use crate::ui::widgets::var_suggest::Suggest;
 
 fn send(edit: SocketIoEdit) -> Message {
     Message::Live(LiveMsg::SocketIo(edit))
 }
 
-pub(super) fn form<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Form<'a> {
+pub(super) fn form<'a>(tab: &'a RequestTabState, suggest: &Suggest, t: &'a Tokens) -> Form<'a> {
     let options = &tab.protocol_options.socket_io;
     let can_emit = tab
         .live
@@ -24,21 +25,27 @@ pub(super) fn form<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Form<'a> {
         heading("Connection", t),
         labelled(
             "Namespace",
-            input(
-                "/",
+            suggest.input(
                 &options.namespace,
-                |typed| send(SocketIoEdit::Namespace(typed)),
-                t
+                input(
+                    "/",
+                    &options.namespace,
+                    |typed| send(SocketIoEdit::Namespace(typed)),
+                    t
+                )
             ),
             t,
         ),
         labelled(
             "Listen to",
-            input(
-                "Every event",
+            suggest.input(
                 &options.listen,
-                |typed| send(SocketIoEdit::Listen(typed)),
-                t,
+                input(
+                    "Every event",
+                    &options.listen,
+                    |typed| send(SocketIoEdit::Listen(typed)),
+                    t,
+                )
             ),
             t,
         ),
@@ -51,6 +58,7 @@ pub(super) fn form<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Form<'a> {
             "{\"token\": \"{{token}}\"}",
             &tab.live.auth,
             |action| send(SocketIoEdit::Auth(action)),
+            suggest,
             t,
         ),
     ]
@@ -59,13 +67,16 @@ pub(super) fn form<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Form<'a> {
         heading("Emit", t),
         labelled(
             "Event",
-            input(
-                "message",
+            suggest.input(
                 &options.emit_event,
-                |typed| send(SocketIoEdit::EventName(typed)),
-                t
-            )
-            .on_submit(send(SocketIoEdit::Emitted)),
+                input(
+                    "message",
+                    &options.emit_event,
+                    |typed| send(SocketIoEdit::EventName(typed)),
+                    t
+                )
+                .on_submit(send(SocketIoEdit::Emitted))
+            ),
             t,
         ),
         editor(
@@ -73,6 +84,7 @@ pub(super) fn form<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Form<'a> {
             "{\"text\": \"hello\"}",
             &tab.live.args,
             |action| send(SocketIoEdit::Args(action)),
+            suggest,
             t,
         ),
         hint(

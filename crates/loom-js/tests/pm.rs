@@ -116,6 +116,20 @@ fn variables_resolve_local_then_environment_then_collection_and_replace_in_text(
 }
 
 #[test]
+fn replace_in_follows_references_and_leaves_a_cycle() {
+    let effects = pre_request(
+        r#"
+        pm.variables.set("a", "1{{b}}");
+        pm.variables.set("b", "2{{a}}");
+        pm.variables.set("base", "https://{{host}}");
+        console.log(pm.variables.replaceIn("{{base}} {{a}}"));
+        "#,
+    )
+    .unwrap();
+    assert_eq!(logs(&effects), ["https://api.test 12{{a}}"]);
+}
+
+#[test]
 fn a_pre_request_script_edits_the_request() {
     let effects = pre_request(
         r#"

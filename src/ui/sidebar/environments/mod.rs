@@ -5,7 +5,9 @@ use iced::widget::{Space, checkbox, column, container, hover, row, stack, text, 
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use crate::app::AppState;
+use crate::app::items_of;
 use crate::domain::environment::AppEnvironment;
+use crate::domain::variable::Variable;
 use crate::message::{ImportMsg, Message, SidebarMsg};
 use crate::state::sidebar::{RenameTarget, rename_input_id, shadowed};
 use crate::ui::components::button::{self, Size, Variant, button_with_icon};
@@ -23,6 +25,7 @@ use crate::ui::theme::{
     UI_FONT, UI_FONT_MEDIUM, line,
 };
 use crate::ui::widgets::key_target::key_target;
+use crate::ui::widgets::var_suggest::{ListStyle, Suggest};
 
 /// The chevron box in front of each name, as in the collections tree.
 const DISCLOSURE: f32 = ICON_LG;
@@ -56,6 +59,7 @@ pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
                     env,
                     &state.sidebar.env_edit_rows,
                     &state.sidebar.env_revealed,
+                    &state.globals,
                 ));
             }
         }
@@ -305,6 +309,7 @@ fn variables<'a>(
     env: &'a AppEnvironment,
     rows: &'a [(String, String)],
     revealed: &std::collections::HashSet<String>,
+    globals: &[Variable],
 ) -> Element<'a, Message> {
     let env_id = env.id.as_str();
     let columns = row![
@@ -334,6 +339,10 @@ fn variables<'a>(
                 ..Padding::ZERO
             })
     ];
+    let suggest = Suggest {
+        items: items_of(globals, &[], Some(env)).into(),
+        style: ListStyle::of(t),
+    };
     for (index, (key, value)) in rows.iter().enumerate() {
         let name = key.trim();
         let flags = Flags {
@@ -341,7 +350,17 @@ fn variables<'a>(
             secret: env.secret.contains(name),
             revealed: revealed.contains(name),
         };
-        let row = variable_row(t, env_id, index, key, value, shadowed(rows, index), flags);
+        let others = suggest.without(name);
+        let row = variable_row(
+            t,
+            &others,
+            env_id,
+            index,
+            key,
+            value,
+            shadowed(rows, index),
+            flags,
+        );
         table = table.push(row);
     }
     let add = iced::widget::button(
@@ -495,8 +514,13 @@ struct Flags {
 /// One variable. A key repeating an earlier row's is shown in the error
 /// color, since only the first row's value is used; a switched-off one is
 /// muted; a secret value shows as dots until revealed.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one row's cells, each from the environment being edited"
+)]
 fn variable_row<'a>(
     t: &'static Tokens,
+    suggest: &Suggest,
     env_id: &'a str,
     index: usize,
     key: &'a str,
@@ -539,6 +563,7 @@ fn variable_row<'a>(
             ))
         })
         .width(Length::FillPortion(VALUE_PORTION));
+    let value_cell = suggest.input(value, value_cell);
     let enabled = checkbox(flags.enabled)
         .on_toggle(move |_| {
             Message::Sidebar(SidebarMsg::EnvironmentVarEnabledToggled(
@@ -688,6 +713,13 @@ mod tests {
     /// iced rebuilds a widget's state, focus included, when its place in
     /// the tree changes kind. Typing a name that repeats an earlier one
     /// flags the row, and the field being typed in must keep the keyboard.
+    fn none() -> Suggest {
+        Suggest {
+            items: Vec::new().into(),
+            style: ListStyle::of(crate::ui::theme::Palette::tokens()),
+        }
+    }
+
     #[test]
     fn the_name_field_keeps_focus_when_it_becomes_a_duplicate() {
         let t = crate::ui::theme::Tokens::for_theme(0);
@@ -695,10 +727,10 @@ mod tests {
             enabled: true,
             ..Flags::default()
         };
-        let mut tree = Tree::new(variable_row(t, "env", 1, "bas", "x", false, flags));
+        let mut tree = Tree::new(variable_row(t, &none(), "env", 1, "bas", "x", false, flags));
         first_input(&mut tree).expect("the name field").focus();
 
-        tree.diff(variable_row(t, "env", 1, "base", "x", true, flags));
+        tree.diff(variable_row(t, &none(), "env", 1, "base", "x", true, flags));
         assert!(first_input(&mut tree).is_some_and(|input| input.is_focused()));
     }
 }

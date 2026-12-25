@@ -2,13 +2,15 @@ use iced::widget::{Space, column};
 use iced::{Element, Length};
 
 use crate::app::AppState;
+use crate::app::items_of;
 use crate::domain::variable::VariableKind;
 use crate::message::{Message, SidebarMsg, VariablesDialogMsg};
 use crate::ui::components::icon_button::{IconSize, icon_button_toggled};
-use crate::ui::components::kv_table::{Actions, Row, kv_table};
+use crate::ui::components::kv_table::{Actions, Row, Wrap, kv_table};
 use crate::ui::components::{scroll, tooltip};
 use crate::ui::icons;
 use crate::ui::theme::{SPACE_LG, TEXT_SM};
+use crate::ui::widgets::var_suggest::{ListStyle, Suggest};
 
 use super::{Dialog, WIDE, cancel, confirm, panel, paragraph, title};
 
@@ -51,6 +53,14 @@ pub(in crate::ui::layout) fn variables_dialog(state: &AppState) -> Element<'_, M
         ),
         None => ("Global variables", "Every collection", GLOBALS_EXPLAINER),
     };
+    let items = match &dialog.collection_id {
+        Some(_) => items_of(&state.globals, &dialog.rows, state.active_env()),
+        None => items_of(&dialog.rows, &[], None),
+    };
+    let suggest = Suggest {
+        items: items.into(),
+        style: ListStyle::of(t),
+    };
     let rows = dialog
         .rows
         .iter()
@@ -76,7 +86,7 @@ pub(in crate::ui::layout) fn variables_dialog(state: &AppState) -> Element<'_, M
                 key_overdraw: None,
                 value_overdraw: None,
                 wrap_key: None,
-                wrap_value: None,
+                wrap_value: Some(wrap_value(&suggest.without(&row.key), &row.value)),
             }
         })
         .collect();
@@ -106,4 +116,9 @@ pub(in crate::ui::layout) fn variables_dialog(state: &AppState) -> Element<'_, M
         dismiss: send(VariablesDialogMsg::Closed),
     }
     .view(t)
+}
+
+fn wrap_value<'a>(suggest: &Suggest, value: &'a str) -> Wrap<'a, Message> {
+    let suggest = suggest.without("");
+    Box::new(move |cell| suggest.input(value, cell))
 }

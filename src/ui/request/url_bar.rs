@@ -26,6 +26,7 @@ use crate::ui::widgets::key_target::key_target;
 use crate::ui::widgets::var_hover::{
     FieldText, VariableColors, VariableHighlighter, variable_format,
 };
+use crate::ui::widgets::var_suggest::Source;
 use loom_core::domain::protocol::Protocol;
 
 /// Widget id of the URL editor, for Ctrl+L focus.
@@ -88,9 +89,6 @@ pub(crate) fn view<'a>(
     if let Some(warning) = unresolved_line(tab, preview_env, t) {
         outer = outer.push(warning);
     }
-    if let Some(suggestions) = completion_strip(tab, preview_env, t) {
-        outer = outer.push(suggestions);
-    }
     outer.push(thread(tab, t)).into()
 }
 
@@ -143,8 +141,9 @@ fn url_field<'a>(
             variable_format,
         )
         .style(move |_, _| editor_style(t));
-    let editor = vars.wrap(
+    let editor = vars.wrap_from(
         editor,
+        Source::Text(&tab.url_editor),
         crate::state::var_card::url_field(),
         FieldText {
             value: &tab.url,
@@ -584,64 +583,6 @@ pub(crate) fn unresolved_in_tab(
         }
     }
     names
-}
-
-/// Names offered for completion at most.
-const COMPLETIONS_SHOWN: usize = 8;
-
-/// Names in scope that finish the `{{` being typed, as buttons under the
-/// URL bar.
-fn completion_strip<'a>(
-    tab: &RequestTabState,
-    env: Option<&AppEnvironment>,
-    t: &'a Tokens,
-) -> Option<Element<'a, Message>> {
-    let completion = tab.completion.as_ref()?;
-    let in_scope = env
-        .map(|env| env.variables.keys().map(String::as_str))
-        .into_iter()
-        .flatten();
-    let names = loom_core::template::completions(
-        &completion.typed,
-        in_scope.chain(loom_core::dynamic::DYNAMIC_NAMES.iter().copied()),
-        COMPLETIONS_SHOWN,
-    );
-    if names.is_empty() {
-        return None;
-    }
-    let mut strip = row![text("Variables:").size(TEXT_CAPTION).color(t.text_muted)]
-        .spacing(SPACE_XS)
-        .align_y(Alignment::Center);
-    for name in names {
-        strip = strip.push(
-            crate::ui::components::button::button(
-                t,
-                name.to_owned(),
-                crate::ui::components::button::Variant::Ghost,
-                crate::ui::components::button::Size::Compact,
-            )
-            .on_press(Message::Request(RequestMsg::CompletionChosen(
-                name.to_owned(),
-            ))),
-        );
-    }
-    strip = strip.push(
-        crate::ui::components::icon_button::icon_button(
-            t,
-            icons::close(),
-            crate::ui::components::icon_button::IconSize::Small,
-        )
-        .on_press(Message::Request(RequestMsg::CompletionDismissed)),
-    );
-    Some(
-        container(strip)
-            .padding(Padding {
-                left: SPACE_LG + METHOD_WIDTH + SPACE_LG,
-                bottom: SPACE_XS,
-                ..Padding::ZERO
-            })
-            .into(),
-    )
 }
 
 fn unresolved_line<'a>(

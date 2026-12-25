@@ -68,6 +68,7 @@ impl KnownSecrets {
         for name in &environment.secret {
             if let Some(value) = environment.value_of(name) {
                 self.add(name, value);
+                self.add(name, &crate::template::substitute(value, Some(environment)));
             }
         }
     }

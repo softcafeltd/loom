@@ -554,6 +554,17 @@ impl<M: Clone> overlay::Overlay<M, iced::Theme, iced::Renderer> for CardOverlay<
             .draw(self.tree, renderer, theme, style, layout, cursor, &bounds);
     }
 
+    fn overlay<'c>(
+        &'c mut self,
+        layout: Layout<'c>,
+        renderer: &iced::Renderer,
+    ) -> Option<overlay::Element<'c, M, iced::Theme, iced::Renderer>> {
+        let bounds = layout.bounds();
+        self.panel
+            .as_widget_mut()
+            .overlay(self.tree, layout, renderer, &bounds, Vector::ZERO)
+    }
+
     fn operate(
         &mut self,
         layout: Layout<'_>,

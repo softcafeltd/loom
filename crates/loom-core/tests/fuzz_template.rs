@@ -170,16 +170,18 @@ fn template(rng: &mut Rng, vars: &AppEnvironment) -> (String, String) {
             let name = *rng.pick(&names);
             let pad = |rng: &mut Rng| " ".repeat(rng.below(3));
             text.push_str(&format!("{{{{{}{name}{}}}}}", pad(rng), pad(rng)));
-            expanded.push_str(&vars.variables[name]);
+            expanded.push_str(match name.as_str() {
+                "other" => &vars.variables["a"],
+                _ => &vars.variables[name],
+            });
         }
     }
     (text, expanded)
 }
 
 #[test]
-fn defined_variables_expand_once() {
+fn defined_variables_expand_through_references() {
     let mut rng = Rng::new(0x7_0002);
-    // A value that itself looks like a variable is not expanded again.
     let vars = env(&[
         ("a", "1"),
         ("base_url", "https://api.example.com"),

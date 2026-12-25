@@ -16,6 +16,7 @@ use crate::ui::theme::{MONO, SPACE_MD, SPACE_XS, TEXT_CAPTION, TEXT_SM, Tokens};
 use crate::ui::widgets::var_hover::{
     Card, FieldText, Locator, Overdraw, VariableColors, var_hover, var_hover_at,
 };
+use crate::ui::widgets::var_suggest::{ListStyle, Source, Suggest, VarItem, var_suggest};
 
 const CARD_WIDTH: f32 = 300.0;
 const SPAN_LINE_SHIFT: usize = 24;
@@ -50,6 +51,7 @@ pub(crate) struct Vars<'a> {
     pub tab_id: &'a str,
     pub t: &'a Tokens,
     pub colors: Rc<VariableColors>,
+    pub items: Rc<[VarItem]>,
 }
 
 impl<'a> Vars<'a> {
@@ -59,7 +61,15 @@ impl<'a> Vars<'a> {
             .filter(|card| card.is_for(self.tab_id, field))
             .map(|card| Card {
                 name: card.name.as_str(),
-                panel: view(card, t),
+                panel: view(
+                    card,
+                    t,
+                    &Suggest {
+                        items: Rc::clone(&self.items),
+                        style: ListStyle::of(t),
+                    }
+                    .without(&card.name),
+                ),
                 pinned: card.edited(),
             })
     }
@@ -93,6 +103,7 @@ impl<'a> Vars<'a> {
             }),
         };
         let card = self.card_for(&field);
+        let content = self.suggest(content, Source::Code(editor));
         var_hover_at(
             content,
             locator,
@@ -107,12 +118,32 @@ impl<'a> Vars<'a> {
         )
     }
 
+    fn suggest(
+        &self,
+        content: impl Into<Element<'a, Message>>,
+        source: Source<'a>,
+    ) -> Element<'a, Message> {
+        var_suggest(content, source, self.items.clone(), ListStyle::of(self.t))
+    }
+
     pub(crate) fn wrap(
         &self,
         content: impl Into<Element<'a, Message>>,
         field: String,
         text: FieldText<'a>,
     ) -> Element<'a, Message> {
+        let source = Source::Input(text.value.into());
+        self.wrap_from(content, source, field, text)
+    }
+
+    pub(crate) fn wrap_from(
+        &self,
+        content: impl Into<Element<'a, Message>>,
+        source: Source<'a>,
+        field: String,
+        text: FieldText<'a>,
+    ) -> Element<'a, Message> {
+        let content = self.suggest(content, source);
         let card = self.card_for(&field);
         var_hover(
             content,
@@ -175,7 +206,11 @@ fn source(scope: &Scope) -> String {
     }
 }
 
-pub(crate) fn view<'a>(card: &'a VarCard, t: &'a Tokens) -> Element<'a, Message> {
+pub(crate) fn view<'a>(
+    card: &'a VarCard,
+    t: &'a Tokens,
+    suggest: &Suggest,
+) -> Element<'a, Message> {
     let undefined = card.scope == Scope::Undefined;
     let source_color = if undefined {
         t.status.warning
@@ -221,7 +256,7 @@ pub(crate) fn view<'a>(card: &'a VarCard, t: &'a Tokens) -> Element<'a, Message>
             .on_input(|draft| Message::VarCard(VarCardMsg::DraftChanged(draft)))
             .on_submit(Message::VarCard(VarCardMsg::Saved));
     }
-    let mut value_row = row![input.width(Length::Fill)]
+    let mut value_row = row![suggest.input(&card.draft, input.width(Length::Fill))]
         .spacing(SPACE_XS)
         .align_y(Alignment::Center);
     if card.secret {

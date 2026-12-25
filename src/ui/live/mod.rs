@@ -17,6 +17,7 @@ use crate::ui::theme::{
     HAIRLINE, ICON_MD, LINE_SM, MONO, RADIUS_SM, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS, TEXT_MD,
     TEXT_SM, Tokens, UI_FONT_MEDIUM, line,
 };
+use crate::ui::widgets::var_suggest::{Source, Suggest};
 
 const WORDS: Words = Words {
     one: "message",
@@ -37,14 +38,15 @@ struct Form<'a> {
 pub(crate) fn view<'a>(
     tab: &'a RequestTabState,
     is_side_by_side: bool,
+    suggest: &Suggest,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
     let Form {
         connection,
         compose,
     } = match tab.effective_protocol() {
-        Protocol::SocketIo => socket_io::form(tab, t),
-        Protocol::Mqtt => mqtt::form(tab, t),
+        Protocol::SocketIo => socket_io::form(tab, suggest, t),
+        Protocol::Mqtt => mqtt::form(tab, suggest, t),
         Protocol::Http | Protocol::WebSocket | Protocol::Grpc => Form {
             connection: column![].into(),
             compose: column![].into(),
@@ -148,33 +150,35 @@ fn editor<'a>(
     placeholder: &'static str,
     content: &'a text_editor::Content,
     edited: impl Fn(text_editor::Action) -> Message + 'a,
+    suggest: &Suggest,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
+    let field = text_editor(content)
+        .placeholder(placeholder)
+        .on_action(edited)
+        .font(MONO)
+        .size(TEXT_SM)
+        .height(EDITOR_HEIGHT)
+        .style(move |_, status| {
+            let is_engaged = !matches!(
+                status,
+                text_editor::Status::Active | text_editor::Status::Disabled
+            );
+            text_editor::Style {
+                background: Background::Color(t.surface),
+                border: Border {
+                    color: field::field_border(t, Surface::Canvas, is_engaged),
+                    width: HAIRLINE,
+                    radius: RADIUS_SM.into(),
+                },
+                placeholder: t.text_subtle,
+                value: t.text,
+                selection: field::selection(t),
+            }
+        });
     column![
         text(label).size(TEXT_SM).color(t.text_muted),
-        text_editor(content)
-            .placeholder(placeholder)
-            .on_action(edited)
-            .font(MONO)
-            .size(TEXT_SM)
-            .height(EDITOR_HEIGHT)
-            .style(move |_, status| {
-                let is_engaged = !matches!(
-                    status,
-                    text_editor::Status::Active | text_editor::Status::Disabled
-                );
-                text_editor::Style {
-                    background: Background::Color(t.surface),
-                    border: Border {
-                        color: field::field_border(t, Surface::Canvas, is_engaged),
-                        width: HAIRLINE,
-                        radius: RADIUS_SM.into(),
-                    },
-                    placeholder: t.text_subtle,
-                    value: t.text,
-                    selection: field::selection(t),
-                }
-            }),
+        suggest.wrap(Source::Text(content), field),
     ]
     .spacing(SPACE_XS)
     .into()

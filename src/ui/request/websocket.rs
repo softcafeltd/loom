@@ -3,6 +3,7 @@ use iced::{
     widget::{Space, button, column, container, row, text, text_input},
 };
 
+use crate::ui::widgets::var_suggest::Suggest;
 use crate::{
     message::{Message, RequestMsg},
     state::tabs::{RequestTabState, WsFrame, WsMessage},
@@ -16,7 +17,7 @@ use crate::{
 /// the rest of the kept history waits off screen.
 const FEED_SHOWN: usize = 200;
 
-pub(crate) fn view(tab: &RequestTabState) -> Element<'_, Message> {
+pub(crate) fn view<'a>(tab: &'a RequestTabState, suggest: &Suggest) -> Element<'a, Message> {
     let ws = &tab.ws;
 
     let status_color = if ws.connected {
@@ -71,13 +72,16 @@ pub(crate) fn view(tab: &RequestTabState) -> Element<'_, Message> {
     }
 
     let send_row = row![
-        text_input("Message to send…", &ws.draft)
-            .on_input(|s| Message::Request(RequestMsg::WsMessageChanged(s)))
-            .on_submit(Message::Request(RequestMsg::WsSend))
-            .size(12)
-            .padding([8, 10])
-            .width(Length::Fill)
-            .style(crate::ui::styles::field_input),
+        suggest.input(
+            &ws.draft,
+            text_input("Message to send…", &ws.draft)
+                .on_input(|s| Message::Request(RequestMsg::WsMessageChanged(s)))
+                .on_submit(Message::Request(RequestMsg::WsSend))
+                .size(12)
+                .padding([8, 10])
+                .width(Length::Fill)
+                .style(crate::ui::styles::field_input)
+        ),
         button(
             row![
                 icons::send().size(12).color(Color::WHITE),

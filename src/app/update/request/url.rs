@@ -4,9 +4,9 @@ use crate::consts::URL_GUARD_LEN;
 use crate::domain::request::{sync_params_from_url, sync_url_from_params};
 use crate::message::{Message, RequestMsg};
 use crate::services::import::{PastedCommand, classify_pasted_command};
-use crate::state::tabs::{Completion, CompletionField, RequestTabState};
+use crate::state::tabs::RequestTabState;
 use iced::Task;
-use iced::widget::text_editor::{Action as UrlAction, Content, Edit as UrlEdit, Motion};
+use iced::widget::text_editor::{Action as UrlAction, Edit as UrlEdit};
 use std::sync::Arc;
 
 /// Rewrites the URL's query from the params table after a table edit.
@@ -14,73 +14,6 @@ pub(super) fn sync_url_to_params(tab: &mut RequestTabState) {
     let url = sync_url_from_params(&tab.url, &tab.params);
     tab.set_url(url);
     tab.modified = true;
-}
-
-/// The completion for the URL bar: the text before its cursor, when it ends
-/// in an open `{{`.
-fn url_completion(editor: &Content) -> Option<Completion> {
-    let cursor = editor.cursor().position;
-    let line = editor.line(cursor.line)?;
-    let text: &str = &line.text;
-    let before = match text.get(..cursor.column) {
-        Some(before) => before.to_owned(),
-        None => text.chars().take(cursor.column).collect(),
-    };
-    Completion::at(CompletionField::Url, &before)
-}
-
-/// Finishes the placeholder being typed as `{{name}}`, in the field it is
-/// typed in.
-pub(super) fn complete(state: &mut AppState, name: &str) -> Task<Message> {
-    let tab = state.tabs.active_tab_mut();
-    let Some(completion) = tab.completion.take() else {
-        return Task::none();
-    };
-    let finished = |value: &str| {
-        let kept = value
-            .strip_suffix(completion.typed.as_str())
-            .unwrap_or(value);
-        format!("{kept}{name}}}}}")
-    };
-    match completion.field {
-        CompletionField::Url => {
-            for _ in 0..completion.typed.chars().count() {
-                tab.url_editor.perform(UrlAction::Select(Motion::Left));
-            }
-            tab.url_editor
-                .perform(UrlAction::Edit(UrlEdit::Paste(Arc::new(format!(
-                    "{name}}}}}"
-                )))));
-            let url = tab.url_editor.text();
-            handle(state, RequestMsg::UrlChanged(url))
-        }
-        CompletionField::Param(id) => {
-            let Some(value) = tab
-                .params
-                .iter()
-                .find(|p| p.id == id)
-                .map(|p| finished(&p.value))
-            else {
-                return Task::none();
-            };
-            let task = handle(state, RequestMsg::ParamValueChanged(id, value));
-            state.tabs.active_tab_mut().completion = None;
-            task
-        }
-        CompletionField::Header(id) => {
-            let Some(value) = tab
-                .headers
-                .iter()
-                .find(|h| h.id == id)
-                .map(|h| finished(&h.value))
-            else {
-                return Task::none();
-            };
-            let task = handle(state, RequestMsg::HeaderValueChanged(id, value));
-            state.tabs.active_tab_mut().completion = None;
-            task
-        }
-    }
 }
 
 fn keep_url_focus(was_start: bool, changed: Task<Message>) -> Task<Message> {
@@ -129,7 +62,6 @@ pub(super) fn url_edited(state: &mut AppState, action: UrlAction) -> Task<Messag
     let was_start = edits && !tab.revealed;
     tab.revealed |= edits;
     tab.url_editor.perform(action);
-    tab.completion = url_completion(&tab.url_editor);
     if !edits {
         return Task::none();
     }
@@ -371,119 +303,4 @@ mod path_variable_tests {
 /// newlines intact, and anything huge is too big for a single-line input.
 pub(super) fn paste_bypasses_url_bar(text: &str) -> bool {
     text.len() > URL_GUARD_LEN || classify_pasted_command(text) != PastedCommand::Other
-}
-
-#[cfg(test)]
-mod completion_tests {
-    use iced::widget::text_editor::{Action, Edit};
-
-    use super::*;
-    use crate::domain::environment::AppEnvironment;
-    use crate::domain::request::KeyValue;
-    use crate::test_support::TempDir;
-
-    fn app() -> (TempDir, AppState) {
-        let dir = TempDir::new("request-completion");
-        let mut state = crate::app::scratch_state(dir.path().to_path_buf());
-        state.environments = vec![AppEnvironment {
-            id: "env".into(),
-            name: "env".into(),
-            variables: [
-                ("base_url", "https://a.test"),
-                ("token", "t"),
-                ("tenant", "acme"),
-            ]
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v.to_owned()))
-            .collect(),
-            is_active: true,
-            ..Default::default()
-        }];
-        (dir, state)
-    }
-
-    fn type_in_url(state: &mut AppState, text: &str) {
-        for c in text.chars() {
-            let _ = handle(state, RequestMsg::UrlEdited(Action::Edit(Edit::Insert(c))));
-        }
-    }
-
-    #[test]
-    fn typing_an_open_placeholder_in_the_url_offers_names_and_picking_one_closes_it() {
-        let (_dir, mut state) = app();
-        type_in_url(&mut state, "{{BA");
-        let completion = state
-            .tabs
-            .active_tab()
-            .completion
-            .clone()
-            .expect("an open placeholder");
-        assert_eq!(
-            (completion.field, completion.typed.as_str()),
-            (CompletionField::Url, "BA")
-        );
-        std::hint::black_box(crate::ui::layout::view(&state));
-
-        let _ = handle(&mut state, RequestMsg::CompletionChosen("base_url".into()));
-        let tab = state.tabs.active_tab();
-        assert_eq!(tab.url, "{{base_url}}");
-        assert!(tab.completion.is_none());
-
-        type_in_url(&mut state, "/x");
-        assert_eq!(
-            state.tabs.active_tab().url,
-            "{{base_url}}/x",
-            "the cursor sits after the closing braces"
-        );
-        assert!(state.tabs.active_tab().completion.is_none());
-    }
-
-    #[test]
-    fn param_and_header_values_complete_at_their_end() {
-        let (_dir, mut state) = app();
-        let tab = state.tabs.active_tab_mut();
-        tab.headers = vec![KeyValue {
-            id: "h".into(),
-            key: "Authorization".into(),
-            ..KeyValue::new_empty()
-        }];
-        tab.params = vec![KeyValue {
-            id: "p".into(),
-            key: "org".into(),
-            ..KeyValue::new_empty()
-        }];
-
-        let _ = handle(
-            &mut state,
-            RequestMsg::HeaderValueChanged("h".into(), "Bearer {{to".into()),
-        );
-        let _ = handle(&mut state, RequestMsg::CompletionChosen("token".into()));
-        assert_eq!(state.tabs.active_tab().headers[0].value, "Bearer {{token}}");
-        assert!(state.tabs.active_tab().completion.is_none());
-
-        let _ = handle(
-            &mut state,
-            RequestMsg::ParamValueChanged("p".into(), "{{ten".into()),
-        );
-        let _ = handle(&mut state, RequestMsg::CompletionChosen("tenant".into()));
-        assert_eq!(state.tabs.active_tab().params[0].value, "{{tenant}}");
-        assert!(
-            state.tabs.active_tab().url.contains("org={{tenant}}"),
-            "{}",
-            state.tabs.active_tab().url
-        );
-
-        let _ = handle(
-            &mut state,
-            RequestMsg::ParamValueChanged("p".into(), "{{x".into()),
-        );
-        let _ = handle(&mut state, RequestMsg::CompletionDismissed);
-        assert!(state.tabs.active_tab().completion.is_none());
-        let _ = handle(&mut state, RequestMsg::CompletionChosen("token".into()));
-        assert_eq!(
-            state.tabs.active_tab().params[0].value,
-            "{{x",
-            "nothing to complete once dismissed"
-        );
-    }
 }

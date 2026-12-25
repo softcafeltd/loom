@@ -3,6 +3,7 @@ use iced::{
     widget::{Space, column, container, mouse_area, row},
 };
 
+use crate::ui::widgets::var_suggest::{ListStyle, Suggest};
 use crate::{
     app::AppState,
     message::{LayoutMsg, Message, RequestMsg, RequestTab, SidebarMsg, SidebarPanel, WindowMsg},
@@ -366,9 +367,9 @@ fn panes<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> {
     let protocol = tab.effective_protocol();
     if !protocol.answers_once() {
         let editor = match protocol {
-            Protocol::WebSocket => request::websocket::view(tab),
+            Protocol::WebSocket => request::websocket::view(tab, &suggest(state, t)),
             Protocol::SocketIo | Protocol::Mqtt => {
-                crate::ui::live::view(tab, state.horizontal_layout, t)
+                crate::ui::live::view(tab, state.horizontal_layout, &suggest(state, t), t)
             }
             _ => crate::ui::widgets::kv_table::empty_state(&format!(
                 "This version of Loom can't open {} requests.",
@@ -441,6 +442,14 @@ fn vars<'a>(state: &'a AppState, t: &'a Tokens) -> request::var_card::Vars<'a> {
             known: t.accent_text,
             unknown: t.status.warning,
         }),
+        items: state.variable_items().into(),
+    }
+}
+
+fn suggest(state: &AppState, t: &Tokens) -> Suggest {
+    Suggest {
+        items: state.variable_items().into(),
+        style: ListStyle::of(t),
     }
 }
 
@@ -466,7 +475,7 @@ fn request_pane<'a>(state: &'a AppState, t: &'a Tokens) -> Element<'a, Message> 
         RequestTab::Scripts => request::scripts::view(tab, t),
         RequestTab::Checks => request::checks::view(tab),
         RequestTab::Examples => request::examples::view(tab, state),
-        RequestTab::WebSocket => request::websocket::view(tab),
+        RequestTab::WebSocket => request::websocket::view(tab, &suggest(state, t)),
         RequestTab::Grpc => request::grpc::view(tab, t),
     };
     let mut pane = column![];

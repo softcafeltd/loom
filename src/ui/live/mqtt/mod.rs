@@ -12,19 +12,24 @@ use crate::ui::components::tooltip;
 use crate::ui::icons;
 use crate::ui::styles;
 use crate::ui::theme::{ICON_MD, SPACE_MD, SPACE_XS, TEXT_SM, Tokens};
+use crate::ui::widgets::var_suggest::Suggest;
 
 fn send(edit: MqttEdit) -> Message {
     Message::Live(LiveMsg::Mqtt(edit))
 }
 
-pub(super) fn form<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Form<'a> {
+pub(super) fn form<'a>(tab: &'a RequestTabState, suggest: &Suggest, t: &'a Tokens) -> Form<'a> {
     Form {
-        connection: connection(tab, t),
-        compose: compose(tab, t),
+        connection: connection(tab, suggest, t),
+        compose: compose(tab, suggest, t),
     }
 }
 
-fn connection<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
+fn connection<'a>(
+    tab: &'a RequestTabState,
+    suggest: &Suggest,
+    t: &'a Tokens,
+) -> Element<'a, Message> {
     let options = &tab.protocol_options.mqtt;
     let version = choice(&MqttVersion::ALL, options.version, |version| {
         send(MqttEdit::VersionSelected(version))
@@ -41,26 +46,33 @@ fn connection<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Messag
         t,
     )
     .secure(!options.password.contains("{{"));
+    let password = suggest.input(&options.password, password);
     let mut form = column![
         heading("Connection", t),
         labelled("Version", version, t),
         labelled(
             "Client id",
-            input(
-                "Made up for each connection",
+            suggest.input(
                 &options.client_id,
-                |typed| send(MqttEdit::ClientId(typed)),
-                t,
+                input(
+                    "Made up for each connection",
+                    &options.client_id,
+                    |typed| send(MqttEdit::ClientId(typed)),
+                    t,
+                )
             ),
             t,
         ),
         labelled(
             "User name",
-            input(
-                "",
+            suggest.input(
                 &options.username,
-                |typed| send(MqttEdit::Username(typed)),
-                t
+                input(
+                    "",
+                    &options.username,
+                    |typed| send(MqttEdit::Username(typed)),
+                    t
+                )
             ),
             t,
         ),
@@ -95,18 +107,18 @@ fn connection<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Messag
                 "The broker publishes this when the connection breaks.",
                 t,
             ))
-            .push(message(will, &tab.live.will, MqttEdit::Will, t));
+            .push(message(will, &tab.live.will, MqttEdit::Will, suggest, t));
     }
     form.into()
 }
 
-fn compose<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> {
+fn compose<'a>(tab: &'a RequestTabState, suggest: &Suggest, t: &'a Tokens) -> Element<'a, Message> {
     let options = &tab.protocol_options.mqtt;
     let rows = options
         .subscriptions
         .iter()
         .enumerate()
-        .map(|(index, subscription)| subscription_row(index, subscription, t));
+        .map(|(index, subscription)| subscription_row(index, subscription, suggest, t));
     let is_connected = tab
         .live
         .session
@@ -131,7 +143,13 @@ fn compose<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> 
         .align_y(Alignment::Center),
         Space::new().height(SPACE_XS),
         heading("Publish", t),
-        message(&options.publish, &tab.live.payload, MqttEdit::Publish, t),
+        message(
+            &options.publish,
+            &tab.live.payload,
+            MqttEdit::Publish,
+            suggest,
+            t
+        ),
         row![Space::new().width(Length::Fill), publish],
     ]
     .push(problem(&tab.live, t))
@@ -142,6 +160,7 @@ fn compose<'a>(tab: &'a RequestTabState, t: &'a Tokens) -> Element<'a, Message> 
 fn subscription_row<'a>(
     index: usize,
     subscription: &'a MqttSubscription,
+    suggest: &Suggest,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
     let remove = icon_button(t, icons::close(), IconSize::Small)
@@ -151,13 +170,16 @@ fn subscription_row<'a>(
             .on_toggle(move |_| send(MqttEdit::SubscriptionToggled(index)))
             .size(ICON_MD)
             .style(move |_: &iced::Theme, status| checkbox_style(t, status)),
-        input(
-            "sensors/+/temperature",
+        suggest.input(
             &subscription.filter,
-            move |typed| send(MqttEdit::SubscriptionFilter(index, typed)),
-            t,
-        )
-        .on_submit(send(MqttEdit::SubscriptionSubmitted(index))),
+            input(
+                "sensors/+/temperature",
+                &subscription.filter,
+                move |typed| send(MqttEdit::SubscriptionFilter(index, typed)),
+                t,
+            )
+            .on_submit(send(MqttEdit::SubscriptionSubmitted(index)))
+        ),
         choice(&Qos::ALL, subscription.qos, move |qos| send(
             MqttEdit::SubscriptionQos(index, qos)
         )),
@@ -172,17 +194,21 @@ fn message<'a>(
     shown: &'a MqttMessage,
     payload: &'a iced::widget::text_editor::Content,
     wrap: fn(MessageEdit) -> MqttEdit,
+    suggest: &Suggest,
     t: &'a Tokens,
 ) -> Element<'a, Message> {
     let edited = move |edit| send(wrap(edit));
     column![
         labelled(
             "Topic",
-            input(
-                "sensors/kitchen/temperature",
+            suggest.input(
                 &shown.topic,
-                move |typed| edited(MessageEdit::Topic(typed)),
-                t,
+                input(
+                    "sensors/kitchen/temperature",
+                    &shown.topic,
+                    move |typed| edited(MessageEdit::Topic(typed)),
+                    t,
+                )
             ),
             t,
         ),
@@ -191,6 +217,7 @@ fn message<'a>(
             "",
             payload,
             move |action| edited(MessageEdit::Payload(action)),
+            suggest,
             t,
         ),
         row![

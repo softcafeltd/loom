@@ -26,7 +26,7 @@ const WIDE_VALUE_PORTION: u16 = 40;
 const EDGE_CELL: f32 = CONTROL_LG;
 const CHECKBOX: f32 = 14.0;
 
-type Wrap<'a, M> = Box<dyn FnOnce(Element<'a, M>) -> Element<'a, M> + 'a>;
+pub(crate) type Wrap<'a, M> = Box<dyn FnOnce(Element<'a, M>) -> Element<'a, M> + 'a>;
 
 pub(crate) struct Row<'a, M> {
     /// What the row's messages carry.

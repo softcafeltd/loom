@@ -427,10 +427,15 @@
   }
 
   function replaceIn(text, lookup) {
-    return String(text).replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, name) => {
-      const value = lookup(name);
-      return value === undefined ? match : value;
-    });
+    let budget = 10000;
+    const expand = (input, open) =>
+      String(input).replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, name) => {
+        const value = lookup(name);
+        if (value === undefined || open.includes(name) || open.length === 10) return match;
+        if (open.length > 0 && budget-- <= 0) return match;
+        return expand(value, [...open, name]);
+      });
+    return expand(text, []);
   }
 
   function scopeOf(initial, onSet, onUnset) {

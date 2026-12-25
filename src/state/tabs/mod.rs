@@ -55,34 +55,6 @@ pub(crate) struct TestResult {
     pub passed: bool,
 }
 
-/// The field a `{{name}}` completion would be typed into.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum CompletionField {
-    Url,
-    /// A param row's value, by row id.
-    Param(String),
-    /// A header row's value, by row id.
-    Header(String),
-}
-
-/// An unclosed `{{` being typed: where, and the name typed so far.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Completion {
-    pub field: CompletionField,
-    pub typed: String,
-}
-
-impl Completion {
-    /// The completion for `field` when `before_cursor` ends in an open
-    /// placeholder.
-    pub(crate) fn at(field: CompletionField, before_cursor: &str) -> Option<Self> {
-        loom_core::template::open_placeholder(before_cursor).map(|typed| Self {
-            field,
-            typed: typed.to_owned(),
-        })
-    }
-}
-
 pub(crate) struct RequestTabState {
     pub id: String,
     pub title: String,
@@ -203,8 +175,6 @@ pub(crate) struct RequestTabState {
     /// Leaks answered with "Send anyway", not asked about again while the
     /// tab keeps causing the same ones.
     pub accepted_leaks: Vec<loom_core::leaks::Leak>,
-    /// The `{{name}}` being typed, offered completions under the URL bar.
-    pub completion: Option<Completion>,
     /// `print(...)` calls from the last pre-request + test script run,
     /// in order, for debugging a script without needing an assertion.
     pub script_logs: Vec<String>,
@@ -455,7 +425,6 @@ impl RequestTabState {
             sent_unresolved: Vec::new(),
             leak_warning: Vec::new(),
             accepted_leaks: Vec::new(),
-            completion: None,
             script_logs: Vec::new(),
             console_editor: text_editor::Content::new(),
             saved_as: None,

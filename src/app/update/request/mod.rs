@@ -15,7 +15,7 @@ use crate::message::{AppMsg, FormatTarget, Message, RequestMsg};
 use crate::services::import::httpie;
 use crate::services::{codegen, curl};
 use crate::state::message_log::LogPhase;
-use crate::state::tabs::{Completion, CompletionField, RequestTabState};
+use crate::state::tabs::RequestTabState;
 use body::{
     add_form_field, body_edited, body_type_changed, graphql_variables_edited,
     pre_request_script_edited, remove_form_field, test_script_edited, toggle_body_indent_style,
@@ -37,7 +37,7 @@ use rows::{
 };
 use tabs::{close_other_tabs, close_tabs_to_right, duplicate_tab, request_close, tab_ids};
 use uploads::{BINARY_BODY_FIELD, attach_upload, pick_upload};
-use url::{complete, sync_url_to_params, url_changed, url_edited};
+use url::{sync_url_to_params, url_changed, url_edited};
 
 pub(crate) use code::code_lang;
 pub(in crate::app::update) use rows::focus_cell;
@@ -150,7 +150,6 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
             tab.modified |= edit_row(&mut tab.headers, &id, |row| row.key = text);
         }
         RequestMsg::HeaderValueChanged(id, text) => {
-            tab.completion = Completion::at(CompletionField::Header(id.clone()), &text);
             tab.modified |= edit_row(&mut tab.headers, &id, |row| row.value = text);
         }
         RequestMsg::HeaderDescriptionChanged(id, text) => {
@@ -172,7 +171,6 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
         RequestMsg::ParamToggled(id) => edit_param(tab, &id, toggle_row),
         RequestMsg::ParamKeyChanged(id, text) => edit_param(tab, &id, |row| row.key = text),
         RequestMsg::ParamValueChanged(id, text) => {
-            tab.completion = Completion::at(CompletionField::Param(id.clone()), &text);
             edit_param(tab, &id, |row| row.value = text);
         }
         RequestMsg::ParamDescriptionChanged(id, text) => {
@@ -381,9 +379,6 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
         RequestMsg::ExtractEdit(id, edit) => {
             tab.modified |= super::checks::edit_extractor(&mut tab.checks, &id, edit);
         }
-
-        RequestMsg::CompletionDismissed => tab.completion = None,
-        RequestMsg::CompletionChosen(name) => return complete(state, &name),
 
         RequestMsg::ExampleRename { id, name } => {
             if let Some(example) = tab.examples.iter_mut().find(|e| e.id == id) {

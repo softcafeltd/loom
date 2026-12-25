@@ -160,9 +160,6 @@ pub(crate) enum RequestMsg {
     CheckEdit(String, CheckEdit),
     ExtractAdd,
     ExtractEdit(String, ExtractEdit),
-    /// A `{{name}}` completion was picked for the field being typed in.
-    CompletionChosen(String),
-    CompletionDismissed,
     Undo,
     Redo,
     SaveRequest,

@@ -23,6 +23,9 @@ mod session;
 pub(crate) mod specs;
 mod store;
 mod subscription;
+use crate::ui::widgets::var_suggest::VarItem;
+use loom_core::domain::environment::{Scope, layered_with_globals, lookup};
+use loom_core::domain::variable::Variable;
 pub(crate) mod tree;
 pub(crate) mod update;
 
@@ -397,6 +400,18 @@ impl AppState {
             .unwrap_or_default()
     }
 
+    pub(crate) fn variable_items(&self) -> Vec<VarItem> {
+        let saved_as = self.tabs.active_tab().saved_as.as_ref();
+        self.variable_items_in(saved_as.map(|(id, _)| id.as_str()))
+    }
+
+    pub(crate) fn variable_items_in(&self, collection_id: Option<&str>) -> Vec<VarItem> {
+        let collection_variables = collection_id
+            .and_then(|id| self.collections.iter().find(|c| c.id == id))
+            .map_or(&[][..], |c| c.variables.as_slice());
+        items_of(&self.globals, collection_variables, self.active_env())
+    }
+
     /// Queues `changes` on the storage thread, as one transaction.
     pub(crate) fn write(&self, changes: Vec<loom_core::store::Change>) {
         if changes.iter().any(changes_a_mock) {
@@ -641,4 +656,39 @@ pub(crate) fn settle(state: &mut AppState, task: iced::Task<crate::message::Mess
         let next = crate::app::update::update(state, message);
         settle(state, next);
     }
+}
+
+pub(crate) fn items_of(
+    globals: &[Variable],
+    collection_variables: &[Variable],
+    environment: Option<&AppEnvironment>,
+) -> Vec<VarItem> {
+    let mut names: Vec<String> = layered_with_globals(globals, collection_variables, environment)
+        .map(|layered| layered.variables.into_keys().collect())
+        .unwrap_or_default();
+    names.sort_unstable();
+    let defined = names.into_iter().map(|name| {
+        let found = lookup(globals, collection_variables, environment, &name);
+        let scope = match found.scope {
+            Scope::Collection => "collection",
+            Scope::Globals => "global",
+            _ => "environment",
+        };
+        let value = if found.secret {
+            "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}".to_owned()
+        } else {
+            found.value.unwrap_or_default().replace(['\r', '\n'], " ")
+        };
+        VarItem {
+            detail: format!("{scope}  {}", value.chars().take(20).collect::<String>()),
+            name,
+        }
+    });
+    let generated = loom_core::dynamic::DYNAMIC_NAMES
+        .iter()
+        .map(|name| VarItem {
+            name: (*name).to_owned(),
+            detail: "generated".to_owned(),
+        });
+    defined.chain(generated).collect()
 }

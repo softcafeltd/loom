@@ -3,6 +3,7 @@ use iced::{Alignment, Element, Length};
 use loom_core::matrix::{Cell, Matrix, build};
 
 use crate::app::AppState;
+use crate::app::items_of;
 use crate::message::{EnvMsg, Message};
 use crate::state::env_tools::EnvCompare;
 use crate::state::protection::acknowledgement_label;
@@ -16,6 +17,7 @@ use crate::ui::theme::{
     SPACE_2XL, SPACE_LG, SPACE_MD, SPACE_XL, SPACE_XS, TEXT_MD, TEXT_SM, TEXT_XL, Tokens,
     UI_FONT_MEDIUM,
 };
+use crate::ui::widgets::var_suggest::{ListStyle, Suggest};
 
 const COMPARE_WIDTH: f32 = 520.0;
 const MATRIX_WIDTH: f32 = 1040.0;
@@ -179,7 +181,7 @@ fn matrix_view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Messa
             .color(t.on_raised.text_muted)
             .into()
     } else {
-        scroll::both(t, table(t, matrix))
+        scroll::both(t, table(state, t, matrix))
             .height(Length::Fill)
             .into()
     };
@@ -202,7 +204,20 @@ fn matrix_view<'a>(state: &'a AppState, t: &'static Tokens) -> Element<'a, Messa
     modal(t, card.into(), EnvMsg::MatrixClosed)
 }
 
-fn table<'a>(t: &'static Tokens, matrix: Matrix) -> Element<'a, Message> {
+fn table<'a>(state: &'a AppState, t: &'static Tokens, matrix: Matrix) -> Element<'a, Message> {
+    let suggests: Vec<Suggest> = matrix
+        .environments
+        .iter()
+        .map(|(env_id, _)| Suggest {
+            items: items_of(
+                &state.globals,
+                &[],
+                state.environments.iter().find(|e| &e.id == env_id),
+            )
+            .into(),
+            style: ListStyle::of(t),
+        })
+        .collect();
     let mut head = row![
         container(
             text("Variable")
@@ -238,8 +253,20 @@ fn table<'a>(t: &'static Tokens, matrix: Matrix) -> Element<'a, Message> {
         ]
         .spacing(SPACE_XS)
         .align_y(Alignment::Center);
-        for ((env_id, _), cell) in matrix.environments.iter().zip(matrix_row.cells) {
-            line = line.push(cell_input(t, env_id.clone(), matrix_row.name.clone(), cell));
+        for (((env_id, _), suggest), cell) in matrix
+            .environments
+            .iter()
+            .zip(&suggests)
+            .zip(matrix_row.cells)
+        {
+            let others = suggest.without(&matrix_row.name);
+            line = line.push(cell_input(
+                t,
+                &others,
+                env_id.clone(),
+                matrix_row.name.clone(),
+                cell,
+            ));
         }
         rows = rows.push(line);
     }
@@ -248,6 +275,7 @@ fn table<'a>(t: &'static Tokens, matrix: Matrix) -> Element<'a, Message> {
 
 fn cell_input<'a>(
     t: &'static Tokens,
+    suggest: &Suggest,
     env_id: String,
     name: String,
     cell: Cell,
@@ -256,7 +284,8 @@ fn cell_input<'a>(
         Cell::Missing => (String::new(), false, "—"),
         Cell::Value { value, secret, .. } => (value, secret, "(empty)"),
     };
-    text_input(placeholder, &value)
+    let typed = value.clone();
+    let input = text_input(placeholder, &value)
         .on_input(move |value| {
             send(EnvMsg::CellEdited {
                 env_id: env_id.clone(),
@@ -268,6 +297,6 @@ fn cell_input<'a>(
         .size(TEXT_SM)
         .padding([SPACE_XS, SPACE_MD])
         .width(VALUE_COLUMN)
-        .style(move |_: &iced::Theme, s| field::field_on(t, s, Surface::Raised))
-        .into()
+        .style(move |_: &iced::Theme, s| field::field_on(t, s, Surface::Raised));
+    suggest.input(typed, input)
 }
