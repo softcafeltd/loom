@@ -62,9 +62,11 @@ pub(crate) enum AuthDialogMsg {
     ApiKeyLocationChanged(String),
     GrantChanged(String),
     FetchToken,
+    RefreshToken,
+    CancelToken,
     TokenFetched {
         generation: u64,
-        result: Result<String, String>,
+        result: Result<loom_core::domain::oauth2::TokenSet, String>,
     },
     Saved,
     Closed,

@@ -1,6 +1,7 @@
 /// What a run's scripts left behind, to keep when it ends.
 #[derive(Debug, Clone)]
 pub(crate) struct RunChanges {
+    pub refreshed: Vec<loom_core::run::Refreshed>,
     pub env: crate::domain::environment::AppEnvironment,
     pub globals: Vec<crate::domain::variable::Variable>,
     /// The run's collection's variables, when a request of it ran.

@@ -508,6 +508,7 @@ fn results_of_a_replaced_run_are_dropped_and_stopping_and_closing_cancel() {
         pre_request: loom_core::script::ScriptsOutcome::default(),
         response: None,
         tests: loom_core::script::ScriptsOutcome::default(),
+        refreshed: None,
     };
     let stale = RunResult {
         outcome: loom_core::batch::Outcome::new("One", String::new(), &run),

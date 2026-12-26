@@ -4,13 +4,14 @@ use iced::{Alignment, Element, Length};
 use crate::app::AppState;
 use crate::app::update::runner::collection_of_group;
 use crate::domain::model::{AuthField, AuthKind, AuthSettings};
-use crate::domain::oauth2::{OAuth2Field, OAuth2Grant};
+use crate::domain::oauth2::{OAuth2Auth, OAuth2Field, OAuth2Grant};
 use crate::message::{AuthDialogMsg, Message, SidebarMsg};
 use crate::state::sidebar::AuthTarget;
 use crate::state::tabs::TokenFetch;
 use crate::ui::components::Surface;
 use crate::ui::components::button::{Size, Variant, button_on};
 use crate::ui::components::field;
+use crate::ui::components::oauth::{redirect_address, token_state, waiting};
 use crate::ui::theme::{CONTROL_XL, LINE_MD, SPACE_LG, SPACE_MD, TEXT_MD, TEXT_SM, Tokens, line};
 use crate::ui::widgets::var_suggest::{ListStyle, Suggest};
 
@@ -85,6 +86,10 @@ const GRANTS: &[Choice] = &[
     Choice {
         id: "manual",
         label: "Access token",
+    },
+    Choice {
+        id: "authorization_code",
+        label: "Authorization code (PKCE)",
     },
     Choice {
         id: "client_credentials",
@@ -162,6 +167,85 @@ fn picker_row<'a>(
     .into()
 }
 
+fn sign_in_rows<'a>(
+    t: &'a Tokens,
+    suggest: &Suggest,
+    oauth2: &'a OAuth2Auth,
+) -> [Element<'a, Message>; 3] {
+    [
+        input_row(
+            t,
+            suggest,
+            "Auth URL",
+            "Where you sign in",
+            &oauth2.auth_url,
+            AuthField::OAuth2(OAuth2Field::AuthUrl),
+        ),
+        input_row(
+            t,
+            suggest,
+            "Redirect port",
+            "8765",
+            &oauth2.redirect_port,
+            AuthField::OAuth2(OAuth2Field::RedirectPort),
+        ),
+        row![
+            Space::new().width(LABEL_WIDTH),
+            redirect_address(t, oauth2, Surface::Raised)
+        ]
+        .spacing(SPACE_MD)
+        .into(),
+    ]
+}
+
+fn password_rows<'a>(
+    t: &'a Tokens,
+    suggest: &Suggest,
+    oauth2: &'a OAuth2Auth,
+) -> [Element<'a, Message>; 2] {
+    [
+        input_row(
+            t,
+            suggest,
+            "Username",
+            "Username",
+            &oauth2.username,
+            AuthField::OAuth2(OAuth2Field::Username),
+        ),
+        input_row(
+            t,
+            suggest,
+            "Password",
+            "Password",
+            &oauth2.password,
+            AuthField::OAuth2(OAuth2Field::Password),
+        ),
+    ]
+}
+
+fn held_token_row<'a>(
+    t: &'a Tokens,
+    oauth2: &OAuth2Auth,
+    fetch: &TokenFetch,
+) -> Element<'a, Message> {
+    let fetching = matches!(fetch, TokenFetch::Fetching | TokenFetch::AwaitingBrowser(_));
+    row![
+        Space::new().width(LABEL_WIDTH),
+        token_state(
+            t,
+            oauth2,
+            Surface::Raised,
+            (!fetching).then_some(send(AuthDialogMsg::RefreshToken)),
+            send(AuthDialogMsg::Edited(
+                AuthField::OAuth2(OAuth2Field::AccessToken),
+                String::new(),
+            )),
+        )
+    ]
+    .spacing(SPACE_MD)
+    .into()
+}
+
 fn oauth2_rows<'a>(
     t: &'a Tokens,
     suggest: &Suggest,
@@ -179,6 +263,9 @@ fn oauth2_rows<'a>(
         oauth2.grant.as_str(),
         |id| send(AuthDialogMsg::GrantChanged(id.to_owned())),
     )];
+    if oauth2.grant == OAuth2Grant::AuthorizationCode {
+        rows.extend(sign_in_rows(t, suggest, oauth2));
+    }
     if oauth2.grant != OAuth2Grant::Manual {
         rows.push(field(
             "Token URL",
@@ -206,18 +293,7 @@ fn oauth2_rows<'a>(
         ));
     }
     if oauth2.grant == OAuth2Grant::Password {
-        rows.push(field(
-            "Username",
-            "Username",
-            &oauth2.username,
-            OAuth2Field::Username,
-        ));
-        rows.push(field(
-            "Password",
-            "Password",
-            &oauth2.password,
-            OAuth2Field::Password,
-        ));
+        rows.extend(password_rows(t, suggest, oauth2));
     }
     rows.push(field(
         "Access token",
@@ -232,7 +308,10 @@ fn oauth2_rows<'a>(
         OAuth2Field::HeaderPrefix,
     ));
     if oauth2.grant != OAuth2Grant::Manual {
-        let fetching = *fetch == TokenFetch::Fetching;
+        rows.push(held_token_row(t, oauth2, fetch));
+    }
+    if oauth2.grant != OAuth2Grant::Manual {
+        let fetching = matches!(fetch, TokenFetch::Fetching | TokenFetch::AwaitingBrowser(_));
         let get = button_on(
             t,
             Surface::Raised,
@@ -247,6 +326,9 @@ fn oauth2_rows<'a>(
         .on_press_maybe((!fetching).then(|| send(AuthDialogMsg::FetchToken)));
         let status: Element<'a, Message> = match fetch {
             TokenFetch::Idle | TokenFetch::Fetching => Space::new().into(),
+            TokenFetch::AwaitingBrowser(link) => {
+                waiting(t, link, send(AuthDialogMsg::CancelToken), Surface::Raised)
+            }
             TokenFetch::Done => text("Token received. Save to keep it.")
                 .size(TEXT_SM)
                 .color(t.on_raised.text_muted)

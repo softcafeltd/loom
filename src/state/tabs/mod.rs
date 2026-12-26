@@ -206,6 +206,7 @@ pub(crate) enum TokenFetch {
     #[default]
     Idle,
     Fetching,
+    AwaitingBrowser(String),
     Done,
     Failed(String),
 }

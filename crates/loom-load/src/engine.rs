@@ -57,6 +57,8 @@ where
         silence_scripts(&mut plan);
         base.global_scripts = Scripts::default();
     }
+    base.refresh_tokens(&runner, &plan.collection, &plan.groups, &plan.requests)
+        .await;
     let names = plan.requests.iter().map(|r| r.name.clone()).collect();
     let shared = Arc::new(Shared {
         base,

@@ -260,6 +260,13 @@ fn run(options: &RunOptions) -> Result<usize, String> {
             plan.follow(next.as_ref())?;
         }
     }
+    let rotated = batch
+        .refreshed
+        .iter()
+        .any(|fresh| fresh.auth.refresh_token != fresh.used);
+    if rotated {
+        eprintln!("loom-cli: the server replaced a refresh token, so sign in again in the app");
+    }
     if options.json {
         report::json(&mut out, &outcomes)
     } else {

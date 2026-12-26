@@ -332,6 +332,7 @@ fn pause(job: &Job, runtime: &Runtime) {
 
 pub(super) fn changes(mut job: Job) -> RunChanges {
     RunChanges {
+        refreshed: job.batch.refreshed,
         env: job.batch.env,
         globals: job.batch.globals,
         collection_vars: job.batch.collection_vars.remove(&job.collection.id),

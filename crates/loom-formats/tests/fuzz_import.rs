@@ -1228,7 +1228,11 @@ fn random_request(rng: &mut Rng, i: usize) -> SavedRequest {
         scope: plain(rng),
         username: plain(rng),
         password: plain(rng),
+        ..OAuth2Auth::default()
     };
+    if req.oauth2.grant == OAuth2Grant::AuthorizationCode {
+        req.oauth2.auth_url = plain(rng);
+    }
     req.bearer_token = plain(rng);
     req.basic_user = plain(rng);
     req.basic_pass = plain(rng);

@@ -13,7 +13,7 @@ use crate::{
     domain::environment::AppEnvironment,
     domain::group::inherited_auth,
     domain::model::{AuthKind, Request},
-    domain::oauth2::{OAuth2Auth, parse_token_response},
+    domain::oauth2::{Authorization, OAuth2Auth, OAuth2Grant, TokenSet, parse_token_response},
     domain::resolved::ResolvedRequest,
     jobs::JobKind,
     message::{AppMsg, FormatTarget, Message},
@@ -21,7 +21,10 @@ use crate::{
     services::http::{HttpResult, ReqwestTransport},
     state::tabs::{RequestTabState, TokenFetch},
 };
+use loom_core::leaks::HostRule;
+use loom_core::run::Refreshed;
 use loom_http::{BodyFile, EventSink, StreamUpdate};
+use loom_serve::Callback;
 
 use super::AppState;
 use super::scripting::{self, Engine};
@@ -94,11 +97,31 @@ pub(crate) fn send_request(state: &mut AppState) -> Task<Message> {
     let (generation, cancel) = tab.jobs.start(JobKind::Request);
     let tab_id = tab.id.clone();
 
+    let refresher = model_runner(state);
+    let tab_variables = state.effective_env();
+
     Task::perform(
-        run_pre_request_scripts(cancel, engine, model, chain, env),
+        async move {
+            let (mut model, env, mut scripts) =
+                run_pre_request_scripts(cancel, engine, model, chain, env).await?;
+            let mut refreshed = None;
+            if let Some(refresher) =
+                refresher.filter(|_| scripts.error.is_none() && !scripts.skipped)
+            {
+                match refresher
+                    .refresh_token(&mut model.auth, tab_variables.as_ref())
+                    .await
+                {
+                    Ok(fresh) => refreshed = fresh,
+                    Err(error) => scripts.error = Some(error),
+                }
+            }
+            Some((model, env, scripts, refreshed))
+        },
         move |ran| {
             Message::App(match ran {
-                Some((model, env, scripts)) => AppMsg::PreRequestDone {
+                Some((model, env, scripts, refreshed)) => AppMsg::PreRequestDone {
+                    refreshed,
                     generation,
                     tab_id: tab_id.clone(),
                     collection_id: collection_id.clone(),
@@ -110,6 +133,49 @@ pub(crate) fn send_request(state: &mut AppState) -> Task<Message> {
             })
         },
     )
+}
+
+fn model_runner(state: &mut AppState) -> Option<Runner<ReqwestTransport>> {
+    let timeout = state.request_timeout();
+    let client = state.http().ok()?.clone();
+    Some(Runner::new(
+        ReqwestTransport::new(client),
+        send_options(timeout, None),
+    ))
+}
+
+pub(crate) fn store_tokens(state: &mut AppState, fresh: &Refreshed) {
+    let mut changes = Vec::new();
+    let holds = |oauth2: &OAuth2Auth| oauth2.refresh_token == fresh.used;
+    for tab in &mut state.tabs.tabs {
+        if holds(&tab.oauth2) {
+            tab.oauth2.take_tokens(&fresh.auth);
+        }
+    }
+    for collection in &mut state.collections {
+        if holds(&collection.auth.oauth2) {
+            collection.auth.oauth2.take_tokens(&fresh.auth);
+            changes.push(Change::PutCollection(collection.clone()));
+        }
+    }
+    for group in &mut state.groups {
+        if holds(&group.auth.oauth2) {
+            group.auth.oauth2.take_tokens(&fresh.auth);
+            changes.push(Change::SetGroupAuth {
+                id: group.id.clone(),
+                auth: group.auth.clone(),
+            });
+        }
+    }
+    for requests in state.requests.values_mut() {
+        for request in requests {
+            if holds(&request.oauth2) {
+                request.oauth2.take_tokens(&fresh.auth);
+                changes.push(Change::PutRequest(Box::new(request.clone())));
+            }
+        }
+    }
+    state.write(changes);
 }
 
 /// Runs `chain` off the UI thread; `None` once cancelled.
@@ -408,27 +474,89 @@ impl AppState {
 }
 
 pub(crate) struct TokenCall {
-    request: ResolvedRequest<'static>,
+    step: TokenStep,
     runner: Runner<ReqwestTransport>,
 }
 
+enum TokenStep {
+    Post(Box<ResolvedRequest<'static>>),
+    Login {
+        authorization: Authorization,
+        oauth2: Box<OAuth2Auth>,
+        env: Option<Box<AppEnvironment>>,
+    },
+}
+
+type Tokens = Result<TokenSet, String>;
+
+async fn exchange(runner: &Runner<ReqwestTransport>, request: ResolvedRequest<'static>) -> Tokens {
+    let response = runner
+        .execute(request)
+        .await
+        .outcome
+        .map_err(|error| error.to_string())?;
+    parse_token_response(response.status, &response.body).map_err(|error| error.to_string())
+}
+
+fn open_browser(url: &str) -> Result<(), String> {
+    if cfg!(test) {
+        return Ok(());
+    }
+    open::that_detached(url)
+        .map_err(|error| format!("Couldn't open the browser, so copy the link: {error}"))
+}
+
+async fn log_in(
+    runner: &Runner<ReqwestTransport>,
+    authorization: Authorization,
+    oauth2: &OAuth2Auth,
+    env: Option<&AppEnvironment>,
+    cancel: CancellationToken,
+) -> Tokens {
+    let callback = Callback::bind(authorization.port).await?;
+    let waiting = callback.code(authorization.state.clone(), cancel);
+    let url = authorization.url.clone();
+    tokio::task::spawn_blocking(move || {
+        let _ = open_browser(&url);
+    });
+    let code = waiting.await?;
+    let request = oauth2
+        .code_request(env, &authorization, &code)
+        .map_err(|error| error.to_string())?;
+    exchange(runner, request).await
+}
+
 impl TokenCall {
+    pub(crate) fn link(&self) -> Option<String> {
+        match &self.step {
+            TokenStep::Post(_) => None,
+            TokenStep::Login { authorization, .. } => Some(authorization.url.clone()),
+        }
+    }
+
     pub(crate) fn run(
         self,
         cancel: CancellationToken,
-        done: impl FnOnce(Result<String, String>) -> Message + Send + 'static,
+        done: impl FnOnce(Tokens) -> Message + Send + 'static,
     ) -> Task<Message> {
-        let Self { request, runner } = self;
+        let Self { step, runner } = self;
         Task::perform(
             async move {
+                let stop = cancel.clone();
+                let work = async {
+                    match step {
+                        TokenStep::Post(request) => exchange(&runner, *request).await,
+                        TokenStep::Login {
+                            authorization,
+                            oauth2,
+                            env,
+                        } => log_in(&runner, authorization, &oauth2, env.as_deref(), stop).await,
+                    }
+                };
                 tokio::select! {
                     biased;
                     () = cancel.cancelled() => None,
-                    execution = runner.execute(request) => Some(match execution.outcome {
-                        Ok(response) => parse_token_response(response.status, &response.body)
-                            .map_err(|error| error.to_string()),
-                        Err(error) => Err(error.to_string()),
-                    }),
+                    tokens = work => Some(tokens),
                 }
             },
             move |outcome| match outcome {
@@ -443,10 +571,37 @@ pub(crate) fn token_call(
     state: &mut AppState,
     oauth2: &OAuth2Auth,
     env: Option<&AppEnvironment>,
+    refresh: bool,
 ) -> Result<TokenCall, String> {
-    let request = oauth2
-        .token_request(env)
-        .map_err(|error| error.to_string())?;
+    let step = if refresh {
+        TokenStep::Post(Box::new(
+            oauth2
+                .refresh_request(env)
+                .map_err(|error| error.to_string())?,
+        ))
+    } else if oauth2.grant == OAuth2Grant::AuthorizationCode {
+        let authorization = oauth2
+            .authorization(env)
+            .map_err(|error| error.to_string())?;
+        HostRule::of(env)
+            .check_address(&authorization.url)
+            .map_err(|refused| refused.to_string())?;
+        state
+            .policy
+            .check_address(&authorization.url)
+            .map_err(|refused| refused.to_string())?;
+        TokenStep::Login {
+            authorization,
+            oauth2: Box::new(oauth2.clone()),
+            env: env.cloned().map(Box::new),
+        }
+    } else {
+        TokenStep::Post(Box::new(
+            oauth2
+                .token_request(env)
+                .map_err(|error| error.to_string())?,
+        ))
+    };
     let client = state
         .http()
         .map_err(|error| format!("Couldn't set up the HTTP client: {error}"))?
@@ -455,21 +610,22 @@ pub(crate) fn token_call(
         ReqwestTransport::new(client),
         send_options(state.request_timeout(), None),
     );
-    Ok(TokenCall { request, runner })
+    Ok(TokenCall { step, runner })
 }
 
-pub(crate) fn fetch_oauth2_token(state: &mut AppState) -> Task<Message> {
+pub(crate) fn fetch_oauth2_token(state: &mut AppState, refresh: bool) -> Task<Message> {
     let env = state.effective_env();
     let oauth2 = state.tabs.active_tab().oauth2.clone();
-    let call = match token_call(state, &oauth2, env.as_ref()) {
+    let call = match token_call(state, &oauth2, env.as_ref(), refresh) {
         Ok(call) => call,
         Err(error) => {
             state.tabs.active_tab_mut().token_fetch = TokenFetch::Failed(error);
             return Task::none();
         }
     };
+    let link = call.link();
     let tab = state.tabs.active_tab_mut();
-    tab.token_fetch = TokenFetch::Fetching;
+    tab.token_fetch = link.map_or(TokenFetch::Fetching, TokenFetch::AwaitingBrowser);
     let (generation, cancel) = tab.jobs.start(JobKind::Token);
     let tab_id = tab.id.clone();
     call.run(cancel, move |result| {
@@ -1227,5 +1383,83 @@ mod tests {
         crate::test_window::TestWindow::new().save(&state, "policy_unreadable");
         state.settings_page = Some(crate::ui::settings::Page::Security);
         crate::test_window::TestWindow::new().save(&state, "policy_nothing_saved");
+    }
+}
+
+#[cfg(test)]
+mod login_tests {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_browser_answer_is_exchanged_for_tokens() {
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let token_url = format!("http://{}/token", server.local_addr().unwrap());
+        let endpoint = tokio::spawn(async move {
+            let (mut stream, _) = server.accept().await.unwrap();
+            let mut received = Vec::new();
+            let mut chunk = [0; 1024];
+            while !String::from_utf8_lossy(&received).contains("code_verifier=") {
+                let read = stream.read(&mut chunk).await.unwrap();
+                assert!(read > 0, "the request ended early");
+                received.extend_from_slice(&chunk[..read]);
+            }
+            let body = r#"{"access_token":"at","refresh_token":"rt","expires_in":60}"#;
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(answer.as_bytes()).await.unwrap();
+            String::from_utf8_lossy(&received).into_owned()
+        });
+
+        let port = Callback::bind(0).await.unwrap().port();
+        let oauth2 = OAuth2Auth {
+            grant: OAuth2Grant::AuthorizationCode,
+            auth_url: "http://127.0.0.1:1/authorize".into(),
+            token_url,
+            client_id: "app".into(),
+            redirect_port: port.to_string(),
+            ..OAuth2Auth::default()
+        };
+        let authorization = oauth2.authorization(None).unwrap();
+        let back = format!(
+            "{}?state={}&code=the-code",
+            authorization.redirect_uri, authorization.state
+        );
+        let browser = tokio::spawn(async move {
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            for _ in 0..100 {
+                if client.get(&back).send().await.is_ok() {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        });
+        let runner = Runner::new(
+            ReqwestTransport::new(reqwest::Client::builder().no_proxy().build().unwrap()),
+            send_options(std::time::Duration::from_secs(10), None),
+        );
+
+        let tokens = log_in(
+            &runner,
+            authorization,
+            &oauth2,
+            None,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+
+        browser.await.unwrap();
+        assert_eq!(tokens.access_token, "at");
+        assert_eq!(tokens.refresh_token.as_deref(), Some("rt"));
+        assert!(
+            endpoint
+                .await
+                .unwrap()
+                .contains("grant_type=authorization_code&code=the-code")
+        );
     }
 }

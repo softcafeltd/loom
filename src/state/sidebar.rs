@@ -250,6 +250,7 @@ pub(crate) struct AuthDialog {
     pub token_fetch: super::tabs::TokenFetch,
     /// Numbers the token fetches, so only the latest answer is applied.
     pub generation: u64,
+    pub cancel: tokio_util::sync::CancellationToken,
 }
 
 pub(crate) struct ScriptsDialog {

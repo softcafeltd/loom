@@ -5,6 +5,7 @@ use iced::{Alignment, Element, Length};
 use iced_code_editor::{CodeEditor, Decoration};
 use loom_core::domain::environment::Scope;
 
+use crate::domain::environment::AppEnvironment;
 use crate::message::{Message, VarCardMsg};
 use crate::state::var_card::VarCard;
 use crate::ui::components::Surface;
@@ -271,6 +272,14 @@ pub(crate) fn view<'a>(
         );
     }
     body = body.push(value_row);
+    if let Some(sent) = expanded(card, suggest) {
+        body = body.push(
+            text(format!("Sends as {sent}"))
+                .font(MONO)
+                .size(TEXT_CAPTION)
+                .color(t.text_muted),
+        );
+    }
     if undefined {
         body = body.push(target_choices(card, t));
     }
@@ -291,6 +300,22 @@ pub(crate) fn view<'a>(
     );
     body = body.push(actions);
     panel(body, t)
+}
+
+fn expanded(card: &VarCard, suggest: &Suggest) -> Option<String> {
+    if card.masked() || !card.draft.contains("{{") {
+        return None;
+    }
+    let known = AppEnvironment {
+        variables: suggest
+            .items
+            .iter()
+            .filter_map(|item| Some((item.name.clone(), item.value.clone()?)))
+            .collect(),
+        ..AppEnvironment::default()
+    };
+    let sent = loom_core::template::substitute(&card.draft, Some(&known));
+    (sent != card.draft).then_some(sent)
 }
 
 fn target_choices<'a>(card: &'a VarCard, t: &'a Tokens) -> Element<'a, Message> {

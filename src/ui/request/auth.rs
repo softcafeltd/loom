@@ -3,6 +3,8 @@ use iced::{
     widget::{Space, button, column, container, pick_list, row, text, text_input},
 };
 
+use crate::ui::components::Surface;
+use crate::ui::components::oauth::{redirect_address, token_state, waiting};
 use crate::{
     domain::model::AuthField,
     domain::oauth2::{OAuth2Auth, OAuth2Field, OAuth2Grant},
@@ -84,6 +86,10 @@ const GRANTS: &[Choice] = &[
     Choice {
         id: "manual",
         label: "Access token",
+    },
+    Choice {
+        id: "authorization_code",
+        label: "Authorization code (PKCE)",
     },
     Choice {
         id: "client_credentials",
@@ -333,6 +339,18 @@ fn oauth2_fields<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, M
         .align_y(Alignment::Center),
     ]
     .spacing(6);
+    if oauth2.grant == OAuth2Grant::AuthorizationCode {
+        fields = fields
+            .push(input("Auth URL", "Where you sign in", OAuth2Field::AuthUrl))
+            .push(input("Redirect port", "8765", OAuth2Field::RedirectPort))
+            .push(
+                row![
+                    Space::new().width(LABEL_WIDTH),
+                    redirect_address(vars.t, oauth2, Surface::Canvas)
+                ]
+                .spacing(8),
+            );
+    }
     if oauth2.grant != OAuth2Grant::Manual {
         fields = fields
             .push(input(
@@ -361,38 +379,74 @@ fn oauth2_fields<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, M
         ))
         .push(input("Header prefix", "Bearer", OAuth2Field::HeaderPrefix));
     if oauth2.grant != OAuth2Grant::Manual {
-        let fetching = tab.token_fetch == TokenFetch::Fetching;
-        let get = button(
-            text(if fetching {
-                "Getting token…"
-            } else {
-                "Get token"
-            })
-            .size(TEXT_SM),
-        )
-        .on_press_maybe((!fetching).then_some(Message::Request(RequestMsg::FetchOAuth2Token)))
-        .style(styles::ghost_button)
-        .padding([5, 10]);
-        let status: Element<Message> = match &tab.token_fetch {
-            TokenFetch::Idle | TokenFetch::Fetching => Space::new().into(),
-            TokenFetch::Done => text("Token received")
-                .size(TEXT_CAPTION)
-                .color(Palette::text_muted())
-                .into(),
-            TokenFetch::Failed(error) => text(error.as_str())
-                .size(TEXT_CAPTION)
-                .color(Palette::error())
-                .into(),
-        };
-        fields = fields.push(
-            row![Space::new().width(LABEL_WIDTH), get, status]
-                .spacing(8)
-                .align_y(Alignment::Center),
-        );
+        fields = fields
+            .push(token_row(tab, vars))
+            .push(held_token_row(tab, vars));
     }
     fields
         .push(hint("Sent as  Authorization: <prefix> <access token>"))
         .into()
+}
+
+fn token_row<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {
+    let fetching = matches!(
+        tab.token_fetch,
+        TokenFetch::Fetching | TokenFetch::AwaitingBrowser(_)
+    );
+    let get = button(
+        text(if fetching {
+            "Getting token…"
+        } else {
+            "Get token"
+        })
+        .size(TEXT_SM),
+    )
+    .on_press_maybe((!fetching).then_some(Message::Request(RequestMsg::FetchOAuth2Token)))
+    .style(styles::ghost_button)
+    .padding([5, 10]);
+    let status: Element<Message> = match &tab.token_fetch {
+        TokenFetch::Idle | TokenFetch::Fetching => Space::new().into(),
+        TokenFetch::AwaitingBrowser(link) => waiting(
+            vars.t,
+            link,
+            Message::Request(RequestMsg::CancelOAuth2Token),
+            Surface::Canvas,
+        ),
+        TokenFetch::Done => text("Token received")
+            .size(TEXT_CAPTION)
+            .color(Palette::text_muted())
+            .into(),
+        TokenFetch::Failed(error) => text(error.as_str())
+            .size(TEXT_CAPTION)
+            .color(Palette::error())
+            .into(),
+    };
+    row![Space::new().width(LABEL_WIDTH), get, status]
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .into()
+}
+
+fn held_token_row<'a>(tab: &'a RequestTabState, vars: &Vars<'a>) -> Element<'a, Message> {
+    let fetching = matches!(
+        tab.token_fetch,
+        TokenFetch::Fetching | TokenFetch::AwaitingBrowser(_)
+    );
+    row![
+        Space::new().width(LABEL_WIDTH),
+        token_state(
+            vars.t,
+            &tab.oauth2,
+            Surface::Canvas,
+            (!fetching).then_some(Message::Request(RequestMsg::RefreshOAuth2Token)),
+            Message::Request(RequestMsg::OAuth2Edited(
+                OAuth2Field::AccessToken,
+                String::new(),
+            )),
+        )
+    ]
+    .spacing(8)
+    .into()
 }
 
 fn oauth2_value(oauth2: &OAuth2Auth, field: OAuth2Field) -> &str {
@@ -405,6 +459,8 @@ fn oauth2_value(oauth2: &OAuth2Auth, field: OAuth2Field) -> &str {
         OAuth2Field::Scope => &oauth2.scope,
         OAuth2Field::Username => &oauth2.username,
         OAuth2Field::Password => &oauth2.password,
+        OAuth2Field::AuthUrl => &oauth2.auth_url,
+        OAuth2Field::RedirectPort => &oauth2.redirect_port,
     }
 }
 

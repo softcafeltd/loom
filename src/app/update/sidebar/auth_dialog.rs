@@ -1,3 +1,4 @@
+use crate::domain::model::AuthField;
 use std::str::FromStr;
 
 use iced::Task;
@@ -13,13 +14,27 @@ use crate::domain::request::{ApiKeyLocation, AuthType};
 use crate::message::{AuthDialogMsg, Message, SidebarMsg};
 use crate::state::sidebar::{AuthDialog, AuthTarget};
 use crate::state::tabs::TokenFetch;
+use loom_core::domain::oauth2::TokenSet;
+use loom_core::domain::oauth2::unix_now;
 
 pub(super) fn handle(state: &mut AppState, msg: AuthDialogMsg) -> Task<Message> {
     match msg {
         AuthDialogMsg::Opened(target) => open(state, target),
         AuthDialogMsg::Saved => save(state),
-        AuthDialogMsg::Closed => state.sidebar.auth_dialog = None,
-        AuthDialogMsg::FetchToken => return fetch_token(state),
+        AuthDialogMsg::Closed => {
+            if let Some(dialog) = state.sidebar.auth_dialog.take() {
+                dialog.cancel.cancel();
+            }
+        }
+        AuthDialogMsg::CancelToken => {
+            if let Some(dialog) = state.sidebar.auth_dialog.as_mut() {
+                dialog.cancel.cancel();
+                dialog.generation = dialog.generation.wrapping_add(1);
+                dialog.token_fetch = TokenFetch::Idle;
+            }
+        }
+        AuthDialogMsg::FetchToken => return fetch_token(state, false),
+        AuthDialogMsg::RefreshToken => return fetch_token(state, true),
         AuthDialogMsg::TokenFetched { generation, result } => {
             token_fetched(state, generation, result);
         }
@@ -52,6 +67,7 @@ fn open(state: &mut AppState, target: AuthTarget) {
         draft,
         token_fetch: TokenFetch::Idle,
         generation: 0,
+        cancel: CancellationToken::new(),
     });
 }
 
@@ -69,6 +85,7 @@ fn edit_draft(state: &mut AppState, msg: AuthDialogMsg) {
                 draft.active = kind;
             }
         }
+        AuthDialogMsg::Edited(AuthField::OAuth2(field), text) => draft.oauth2.edit(field, text),
         AuthDialogMsg::Edited(field, text) => *draft.text_mut(field) = text,
         AuthDialogMsg::ApiKeyLocationChanged(id) => {
             draft.api_key.location =
@@ -77,6 +94,8 @@ fn edit_draft(state: &mut AppState, msg: AuthDialogMsg) {
         AuthDialogMsg::GrantChanged(id) => draft.oauth2.grant = OAuth2Grant::from_id(&id),
         AuthDialogMsg::Opened(_)
         | AuthDialogMsg::FetchToken
+        | AuthDialogMsg::RefreshToken
+        | AuthDialogMsg::CancelToken
         | AuthDialogMsg::TokenFetched { .. }
         | AuthDialogMsg::Saved
         | AuthDialogMsg::Closed => {}
@@ -94,7 +113,7 @@ fn collection_of_group<'a>(groups: &'a [Group], id: &str) -> Option<&'a str> {
     None
 }
 
-fn fetch_token(state: &mut AppState) -> Task<Message> {
+fn fetch_token(state: &mut AppState, refresh: bool) -> Task<Message> {
     let Some(dialog) = state.sidebar.auth_dialog.as_ref() else {
         return Task::none();
     };
@@ -107,7 +126,7 @@ fn fetch_token(state: &mut AppState) -> Task<Message> {
         .and_then(|id| state.collections.iter().find(|c| c.id == id))
         .map_or(&[][..], |c| c.variables.as_slice());
     let env = crate::domain::environment::layered(collection_variables, state.active_env());
-    let call = match token_call(state, &oauth2, env.as_ref()) {
+    let call = match token_call(state, &oauth2, env.as_ref(), refresh) {
         Ok(call) => call,
         Err(error) => {
             if let Some(dialog) = state.sidebar.auth_dialog.as_mut() {
@@ -116,13 +135,16 @@ fn fetch_token(state: &mut AppState) -> Task<Message> {
             return Task::none();
         }
     };
+    let link = call.link();
     let Some(dialog) = state.sidebar.auth_dialog.as_mut() else {
         return Task::none();
     };
     dialog.generation = dialog.generation.wrapping_add(1);
-    dialog.token_fetch = TokenFetch::Fetching;
+    dialog.token_fetch = link.map_or(TokenFetch::Fetching, TokenFetch::AwaitingBrowser);
+    dialog.cancel.cancel();
+    dialog.cancel = CancellationToken::new();
     let generation = dialog.generation;
-    call.run(CancellationToken::new(), move |result| {
+    call.run(dialog.cancel.clone(), move |result| {
         Message::Sidebar(SidebarMsg::AuthDialog(AuthDialogMsg::TokenFetched {
             generation,
             result,
@@ -130,7 +152,7 @@ fn fetch_token(state: &mut AppState) -> Task<Message> {
     })
 }
 
-fn token_fetched(state: &mut AppState, generation: u64, result: Result<String, String>) {
+fn token_fetched(state: &mut AppState, generation: u64, result: Result<TokenSet, String>) {
     let Some(dialog) = state.sidebar.auth_dialog.as_mut() else {
         return;
     };
@@ -139,7 +161,7 @@ fn token_fetched(state: &mut AppState, generation: u64, result: Result<String, S
     }
     match result {
         Ok(token) => {
-            dialog.draft.oauth2.access_token = token;
+            dialog.draft.oauth2.accept(token, unix_now());
             dialog.token_fetch = TokenFetch::Done;
         }
         Err(error) => dialog.token_fetch = TokenFetch::Failed(error),
@@ -150,6 +172,7 @@ fn save(state: &mut AppState) {
     let Some(dialog) = state.sidebar.auth_dialog.take() else {
         return;
     };
+    dialog.cancel.cancel();
     match dialog.target {
         AuthTarget::Collection(id) => {
             let Some(collection) = state.collections.iter_mut().find(|c| c.id == id) else {
@@ -198,6 +221,14 @@ mod tests {
         let group_id = group.id.clone();
         state.groups.push(group);
         (state, dir, collection_id, group_id)
+    }
+
+    fn tokens(access_token: &str) -> loom_core::domain::oauth2::TokenSet {
+        loom_core::domain::oauth2::TokenSet {
+            access_token: access_token.into(),
+            refresh_token: None,
+            expires_in: None,
+        }
     }
 
     #[test]
@@ -290,7 +321,7 @@ mod tests {
             &mut state,
             AuthDialogMsg::TokenFetched {
                 generation: 1,
-                result: Ok("stale".into()),
+                result: Ok(tokens("stale")),
             },
         );
         assert_eq!(
@@ -308,7 +339,7 @@ mod tests {
             &mut state,
             AuthDialogMsg::TokenFetched {
                 generation: 2,
-                result: Ok("fresh".into()),
+                result: Ok(tokens("fresh")),
             },
         );
         assert_eq!(

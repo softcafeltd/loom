@@ -93,6 +93,7 @@ pub fn request_credential_fields(request: &mut SavedRequest) -> impl Iterator<It
         Field::new("oauth2/access_token", &mut request.oauth2.access_token),
         Field::new("oauth2/client_secret", &mut request.oauth2.client_secret),
         Field::new("oauth2/password", &mut request.oauth2.password),
+        Field::new("oauth2/refresh_token", &mut request.oauth2.refresh_token),
         Field::new("digest/pass", &mut request.digest.pass),
         Field::new("aws_sigv4/secret_key", &mut request.aws_sigv4.secret_key),
         Field::new(
@@ -160,6 +161,7 @@ pub fn auth_credential_fields(auth: &mut AuthSettings) -> impl Iterator<Item = F
         Field::new("oauth2/access_token", &mut auth.oauth2.access_token),
         Field::new("oauth2/client_secret", &mut auth.oauth2.client_secret),
         Field::new("oauth2/password", &mut auth.oauth2.password),
+        Field::new("oauth2/refresh_token", &mut auth.oauth2.refresh_token),
         Field::new("digest/pass", &mut auth.digest.pass),
         Field::new("aws_sigv4/secret_key", &mut auth.aws_sigv4.secret_key),
         Field::new("aws_sigv4/session_token", &mut auth.aws_sigv4.session_token),
@@ -261,7 +263,7 @@ mod tests {
         assert_eq!(
             names.join(" "),
             "bearer_token basic_pass api_key_value jwt_secret cookie_string oauth2/access_token \
-             oauth2/client_secret oauth2/password digest/pass aws_sigv4/secret_key \
+             oauth2/client_secret oauth2/password oauth2/refresh_token digest/pass aws_sigv4/secret_key \
              aws_sigv4/session_token socket_io/auth mqtt/password cookies/0 headers/1 \
              body graphql_variables socket_io/emit_args mqtt/publish \
              examples/0/body examples/0/headers/0"
@@ -272,7 +274,7 @@ mod tests {
         assert_eq!(
             names.join(" "),
             "bearer/token basic/pass api_key/value jwt/secret cookie/cookies oauth2/access_token \
-             oauth2/client_secret oauth2/password digest/pass aws_sigv4/secret_key \
+             oauth2/client_secret oauth2/password oauth2/refresh_token digest/pass aws_sigv4/secret_key \
              aws_sigv4/session_token"
         );
     }
@@ -371,8 +373,11 @@ mod tests {
         request.jwt_secret = "signing".into();
         request.jwt_subject = "user-1".into();
         request.cookie_string = "sid=abc".into();
+        request.oauth2.refresh_token = "refresh-me".into();
 
         strip_secrets(&mut request);
+
+        assert_eq!(request.oauth2.refresh_token, "");
 
         assert_eq!(request.bearer_token, "");
         assert_eq!(request.basic_pass, "{{password}}");

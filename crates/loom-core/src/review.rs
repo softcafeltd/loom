@@ -116,13 +116,16 @@ impl Tree<'_> {
     /// collection's own variables filled in.
     fn hosts(&self) -> BTreeSet<String> {
         let variables = layered(&self.collection.variables, None);
-        let requests = self
-            .requests
-            .iter()
-            .flat_map(|request| [&request.url, &request.oauth2.token_url]);
+        let requests = self.requests.iter().flat_map(|request| {
+            [
+                &request.url,
+                &request.oauth2.token_url,
+                &request.oauth2.auth_url,
+            ]
+        });
         let owners = std::iter::once(&self.collection.auth)
             .chain(self.groups.iter().map(|group| &group.auth))
-            .map(|auth| &auth.oauth2.token_url);
+            .flat_map(|auth| [&auth.oauth2.token_url, &auth.oauth2.auth_url]);
         let assigned = self.flows.iter().flat_map(|flow| {
             flow.nodes.iter().flat_map(|node| match &node.kind {
                 NodeKind::SetVariables { assignments } => assignments.as_slice(),

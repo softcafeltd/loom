@@ -682,6 +682,7 @@ pub(crate) fn items_of(
         VarItem {
             detail: format!("{scope}  {}", value.chars().take(20).collect::<String>()),
             name,
+            value: Some(value),
         }
     });
     let generated = loom_core::dynamic::DYNAMIC_NAMES
@@ -689,6 +690,7 @@ pub(crate) fn items_of(
         .map(|name| VarItem {
             name: (*name).to_owned(),
             detail: "generated".to_owned(),
+            value: None,
         });
     defined.chain(generated).collect()
 }

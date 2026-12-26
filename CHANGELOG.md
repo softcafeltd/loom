@@ -7,6 +7,8 @@ Notable changes to Loom. The format follows [Keep a Changelog](https://keepachan
 ### Added
 
 - First version of the Loom desktop app.
+- OAuth 2.0 sign-in through the system browser (authorization code with PKCE). Postman, Insomnia and Bruno imports keep the authorization address.
+- An access token with a refresh token is renewed before it expires, in the app, the runner, flows, load tests and `loom-cli`. The auth tab shows the expiry, with "Refresh now" and "Clear token".
 - A variable can refer to other variables, such as `{{base_url}}/v1`, up to 10 levels. One that refers back to itself is left as written.
 - Typing `{{` lists the variables in scope, with their scope and value. Pick one with the arrow keys and Enter, or with the mouse. It works in the URL, parameters, headers, bodies, authorization fields, variable values, WebSocket, Socket.IO and MQTT.
 - `loom-cli`, which runs collections, flows, load tests and mock servers from a terminal or CI.

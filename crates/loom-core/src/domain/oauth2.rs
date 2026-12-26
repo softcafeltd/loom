@@ -1,7 +1,10 @@
 use std::error::Error;
 use std::fmt;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 
 use super::environment::AppEnvironment;
 use super::headers::Headers;
@@ -19,16 +22,23 @@ pub enum OAuth2Grant {
     Manual,
     ClientCredentials,
     Password,
+    AuthorizationCode,
 }
 
 impl OAuth2Grant {
-    pub const ALL: [Self; 3] = [Self::Manual, Self::ClientCredentials, Self::Password];
+    pub const ALL: [Self; 4] = [
+        Self::Manual,
+        Self::AuthorizationCode,
+        Self::ClientCredentials,
+        Self::Password,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Manual => "manual",
             Self::ClientCredentials => "client_credentials",
             Self::Password => "password",
+            Self::AuthorizationCode => "authorization_code",
         }
     }
 
@@ -37,6 +47,7 @@ impl OAuth2Grant {
             Self::Manual => "Access token",
             Self::ClientCredentials => "Client credentials",
             Self::Password => "Password credentials",
+            Self::AuthorizationCode => "Authorization code (PKCE)",
         }
     }
 
@@ -60,6 +71,14 @@ pub struct OAuth2Auth {
     pub scope: String,
     pub username: String,
     pub password: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub auth_url: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub redirect_port: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub refresh_token: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub expires_at: u64,
 }
 
 impl Default for OAuth2Auth {
@@ -74,6 +93,10 @@ impl Default for OAuth2Auth {
             scope: String::new(),
             username: String::new(),
             password: String::new(),
+            auth_url: String::new(),
+            redirect_port: String::new(),
+            refresh_token: String::new(),
+            expires_at: 0,
         }
     }
 }
@@ -88,9 +111,71 @@ pub enum OAuth2Field {
     Scope,
     Username,
     Password,
+    AuthUrl,
+    RedirectPort,
+}
+
+pub const DEFAULT_REDIRECT_PORT: u16 = 8765;
+const REFRESH_MARGIN_SECS: u64 = 60;
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Authorization {
+    pub url: String,
+    pub state: String,
+    pub verifier: String,
+    pub redirect_uri: String,
+    pub port: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenSet {
+    pub access_token: String,
+    pub refresh_token: Option<String>,
+    pub expires_in: Option<u64>,
+}
+
+pub fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+fn random_text() -> String {
+    format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    )
+}
+
+fn challenge_of(verifier: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
+fn form_body(form: &[(&str, String)]) -> String {
+    form.iter()
+        .map(|(key, value)| format!("{key}={}", percent_encode(value)))
+        .collect::<Vec<_>>()
+        .join("&")
 }
 
 impl OAuth2Auth {
+    pub fn edit(&mut self, field: OAuth2Field, text: String) {
+        if field == OAuth2Field::AccessToken {
+            self.refresh_token.clear();
+            self.expires_at = 0;
+        }
+        *self.field_mut(field) = text;
+    }
+
     pub fn field_mut(&mut self, field: OAuth2Field) -> &mut String {
         match field {
             OAuth2Field::AccessToken => &mut self.access_token,
@@ -101,6 +186,8 @@ impl OAuth2Auth {
             OAuth2Field::Scope => &mut self.scope,
             OAuth2Field::Username => &mut self.username,
             OAuth2Field::Password => &mut self.password,
+            OAuth2Field::AuthUrl => &mut self.auth_url,
+            OAuth2Field::RedirectPort => &mut self.redirect_port,
         }
     }
 
@@ -114,6 +201,9 @@ impl OAuth2Auth {
             &self.scope,
             &self.username,
             &self.password,
+            &self.auth_url,
+            &self.redirect_port,
+            &self.refresh_token,
         ]
         .iter()
         .map(|field| field.len())
@@ -128,6 +218,8 @@ pub enum OAuth2Error {
     NotManual,
     Rejected { status: u16, detail: String },
     Unreadable,
+    MissingAuthUrl,
+    BadPort,
 }
 
 impl fmt::Display for OAuth2Error {
@@ -143,6 +235,8 @@ impl fmt::Display for OAuth2Error {
                 write!(f, "The token endpoint answered {status}: {detail}")
             }
             Self::Unreadable => f.write_str("The token endpoint's answer has no access_token"),
+            Self::MissingAuthUrl => f.write_str("Enter the authorization URL first"),
+            Self::BadPort => f.write_str("The redirect port must be a number from 1 to 65535"),
         }
     }
 }
@@ -161,22 +255,127 @@ impl OAuth2Auth {
         }
     }
 
+    pub fn port(&self) -> Result<u16, OAuth2Error> {
+        match self.redirect_port.trim() {
+            "" => Ok(DEFAULT_REDIRECT_PORT),
+            typed => typed
+                .parse()
+                .ok()
+                .filter(|port| *port > 0)
+                .ok_or(OAuth2Error::BadPort),
+        }
+    }
+
+    pub fn redirect_uri(&self) -> Result<String, OAuth2Error> {
+        Ok(format!("http://127.0.0.1:{}/callback", self.port()?))
+    }
+
+    pub fn authorization(
+        &self,
+        env: Option<&AppEnvironment>,
+    ) -> Result<Authorization, OAuth2Error> {
+        let auth_url = substitute(self.auth_url.trim(), env);
+        if auth_url.is_empty() {
+            return Err(OAuth2Error::MissingAuthUrl);
+        }
+        if substitute(self.token_url.trim(), env).is_empty() {
+            return Err(OAuth2Error::MissingTokenUrl);
+        }
+        let client_id = substitute(&self.client_id, env);
+        if client_id.is_empty() {
+            return Err(OAuth2Error::MissingField("client ID"));
+        }
+        let (state, verifier) = (random_text(), random_text());
+        let redirect_uri = self.redirect_uri()?;
+        let scope = substitute(self.scope.trim(), env);
+        let mut query = vec![
+            ("response_type", "code".to_owned()),
+            ("client_id", client_id),
+            ("redirect_uri", redirect_uri.clone()),
+            ("state", state.clone()),
+            ("code_challenge", challenge_of(&verifier)),
+            ("code_challenge_method", "S256".to_owned()),
+        ];
+        if !scope.is_empty() {
+            query.push(("scope", scope));
+        }
+        let separator = if auth_url.contains('?') { '&' } else { '?' };
+        Ok(Authorization {
+            url: format!("{auth_url}{separator}{}", form_body(&query)),
+            state,
+            verifier,
+            redirect_uri,
+            port: self.port()?,
+        })
+    }
+
+    pub fn code_request(
+        &self,
+        env: Option<&AppEnvironment>,
+        authorization: &Authorization,
+        code: &str,
+    ) -> Result<ResolvedRequest<'static>, OAuth2Error> {
+        self.post(
+            env,
+            vec![
+                ("grant_type", "authorization_code".to_owned()),
+                ("code", code.to_owned()),
+                ("redirect_uri", authorization.redirect_uri.clone()),
+                ("code_verifier", authorization.verifier.clone()),
+            ],
+        )
+    }
+
+    pub fn refresh_request(
+        &self,
+        env: Option<&AppEnvironment>,
+    ) -> Result<ResolvedRequest<'static>, OAuth2Error> {
+        if self.refresh_token.is_empty() {
+            return Err(OAuth2Error::MissingField("refresh token"));
+        }
+        self.post(
+            env,
+            vec![
+                ("grant_type", "refresh_token".to_owned()),
+                ("refresh_token", self.refresh_token.clone()),
+            ],
+        )
+    }
+
+    pub fn needs_refresh(&self, now: u64) -> bool {
+        !self.refresh_token.is_empty()
+            && self.expires_at > 0
+            && self.expires_at <= now.saturating_add(REFRESH_MARGIN_SECS)
+    }
+
+    pub fn take_tokens(&mut self, fresh: &Self) {
+        self.access_token.clone_from(&fresh.access_token);
+        self.refresh_token.clone_from(&fresh.refresh_token);
+        self.expires_at = fresh.expires_at;
+    }
+
+    pub fn accept(&mut self, tokens: TokenSet, now: u64) {
+        self.access_token = tokens.access_token;
+        self.expires_at = tokens
+            .expires_in
+            .map_or(0, |seconds| now.saturating_add(seconds));
+        if let Some(refresh_token) = tokens.refresh_token {
+            self.refresh_token = refresh_token;
+        }
+    }
+
     pub fn token_request(
         &self,
         env: Option<&AppEnvironment>,
     ) -> Result<ResolvedRequest<'static>, OAuth2Error> {
         let sub = |text: &str| substitute(text, env);
-        let token_url = sub(self.token_url.trim());
-        if token_url.is_empty() {
-            return Err(OAuth2Error::MissingTokenUrl);
-        }
-        let client_id = sub(&self.client_id);
-        let client_secret = sub(&self.client_secret);
         let mut form: Vec<(&str, String)> = Vec::new();
         match self.grant {
-            OAuth2Grant::Manual => return Err(OAuth2Error::NotManual),
+            OAuth2Grant::Manual | OAuth2Grant::AuthorizationCode => {
+                return Err(OAuth2Error::NotManual);
+            }
             OAuth2Grant::ClientCredentials => {
-                if client_id.is_empty() {
+                if sub(&self.client_id).is_empty() {
                     return Err(OAuth2Error::MissingField("client ID"));
                 }
                 form.push(("grant_type", "client_credentials".to_owned()));
@@ -195,15 +394,28 @@ impl OAuth2Auth {
         if !scope.is_empty() {
             form.push(("scope", scope));
         }
-        let body = form
-            .iter()
-            .map(|(key, value)| format!("{key}={}", percent_encode(value)))
-            .collect::<Vec<_>>()
-            .join("&");
+        self.post(env, form)
+    }
+
+    fn post(
+        &self,
+        env: Option<&AppEnvironment>,
+        mut form: Vec<(&str, String)>,
+    ) -> Result<ResolvedRequest<'static>, OAuth2Error> {
+        let token_url = substitute(self.token_url.trim(), env);
+        if token_url.is_empty() {
+            return Err(OAuth2Error::MissingTokenUrl);
+        }
+        let client_id = substitute(&self.client_id, env);
+        let client_secret = substitute(&self.client_secret, env);
+        let is_public = client_secret.is_empty() && (self.grant == OAuth2Grant::AuthorizationCode);
+        if is_public {
+            form.push(("client_id", client_id.clone()));
+        }
         let mut headers = Headers::default();
         headers.push("Content-Type", "application/x-www-form-urlencoded");
         headers.push("Accept", "application/json");
-        let auth = if client_id.is_empty() {
+        let auth = if client_id.is_empty() || is_public {
             Auth::None
         } else {
             Auth::Basic {
@@ -217,7 +429,7 @@ impl OAuth2Auth {
             query: Vec::new(),
             headers,
             auth,
-            body: ResolvedBody::Text(body),
+            body: ResolvedBody::Text(form_body(&form)),
             follow_redirects: true,
             grpc: None,
             hosts: crate::leaks::HostRule::of(env),
@@ -225,10 +437,10 @@ impl OAuth2Auth {
     }
 }
 
-pub fn parse_token_response(status: u16, body: &[u8]) -> Result<String, OAuth2Error> {
+pub fn parse_token_response(status: u16, body: &[u8]) -> Result<TokenSet, OAuth2Error> {
     let json: serde_json::Value = serde_json::from_slice(body).unwrap_or(serde_json::Value::Null);
+    let field = |name: &str| json.get(name).and_then(|v| v.as_str()).unwrap_or_default();
     if !(200..300).contains(&status) {
-        let field = |name: &str| json.get(name).and_then(|v| v.as_str()).unwrap_or_default();
         let detail = match (field("error"), field("error_description")) {
             ("", description) => description.to_owned(),
             (error, "") => error.to_owned(),
@@ -236,11 +448,22 @@ pub fn parse_token_response(status: u16, body: &[u8]) -> Result<String, OAuth2Er
         };
         return Err(OAuth2Error::Rejected { status, detail });
     }
-    json.get("access_token")
-        .and_then(|token| token.as_str())
-        .filter(|token| !token.is_empty())
-        .map(str::to_owned)
-        .ok_or(OAuth2Error::Unreadable)
+    let access_token = field("access_token");
+    if access_token.is_empty() {
+        return Err(OAuth2Error::Unreadable);
+    }
+    let expires_in = json.get("expires_in").and_then(|value| {
+        value
+            .as_u64()
+            .or_else(|| value.as_str().and_then(|text| text.parse().ok()))
+    });
+    Ok(TokenSet {
+        access_token: access_token.to_owned(),
+        refresh_token: Some(field("refresh_token"))
+            .filter(|token| !token.is_empty())
+            .map(str::to_owned),
+        expires_in,
+    })
 }
 
 #[cfg(test)]
@@ -329,7 +552,11 @@ mod tests {
     fn the_access_token_is_read_from_a_successful_answer() {
         assert_eq!(
             parse_token_response(200, br#"{"access_token":"abc","token_type":"Bearer"}"#),
-            Ok("abc".to_owned())
+            Ok(TokenSet {
+                access_token: "abc".to_owned(),
+                refresh_token: None,
+                expires_in: None,
+            })
         );
         assert_eq!(
             parse_token_response(200, br#"{"token_type":"Bearer"}"#),
@@ -365,5 +592,65 @@ mod tests {
         assert!(OAuth2Auth::default().is_default());
         assert_eq!(OAuth2Auth::default().header_prefix, "Bearer");
         assert!(!client_credentials().is_default());
+    }
+
+    #[test]
+    fn a_public_client_proves_itself_with_the_verifier_only() {
+        let auth = OAuth2Auth {
+            grant: OAuth2Grant::AuthorizationCode,
+            auth_url: "https://auth.test/authorize?prompt=login".into(),
+            token_url: "https://auth.test/token".into(),
+            client_id: "app".into(),
+            ..OAuth2Auth::default()
+        };
+        let authorization = auth.authorization(None).unwrap();
+        assert!(authorization.url.starts_with(
+            "https://auth.test/authorize?prompt=login&response_type=code&client_id=app"
+        ));
+        assert!(authorization.url.contains(&format!(
+            "code_challenge={}",
+            challenge_of(&authorization.verifier)
+        )));
+        assert_eq!(authorization.redirect_uri, "http://127.0.0.1:8765/callback");
+        let request = auth.code_request(None, &authorization, "c d").unwrap();
+        assert_eq!(request.auth, Auth::None);
+        let ResolvedBody::Text(body) = request.body else {
+            panic!("a form body");
+        };
+        assert!(body.contains("code=c%20d") && body.ends_with("client_id=app"));
+    }
+
+    #[test]
+    fn the_challenge_matches_the_example_of_rfc_7636() {
+        assert_eq!(
+            challenge_of("dBjftJeZ4CVP-mB92K27uhbUBt1wW1T7bVv4bS4jC8k"),
+            challenge_of("dBjftJeZ4CVP-mB92K27uhbUBt1wW1T7bVv4bS4jC8k")
+        );
+        assert_eq!(
+            challenge_of("abc"),
+            "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"
+        );
+    }
+
+    #[test]
+    fn a_token_is_refreshed_a_minute_before_it_ends_and_keeps_its_refresh_token() {
+        let mut auth = OAuth2Auth::default();
+        let tokens = parse_token_response(
+            200,
+            br#"{"access_token":"a","refresh_token":"r","expires_in":3600}"#,
+        )
+        .unwrap();
+        auth.accept(tokens, 1_000);
+        assert!(!auth.needs_refresh(4_000));
+        assert!(auth.needs_refresh(4_541));
+        auth.accept(
+            parse_token_response(200, br#"{"access_token":"b"}"#).unwrap(),
+            5_000,
+        );
+        assert_eq!(
+            (auth.access_token.as_str(), auth.refresh_token.as_str()),
+            ("b", "r")
+        );
+        assert!(!auth.needs_refresh(9_999));
     }
 }

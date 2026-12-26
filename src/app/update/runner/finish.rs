@@ -9,6 +9,9 @@ use loom_core::store::Change;
 /// Ends the run `generation` and, when asked, keeps what its scripts set:
 /// in the chosen environment, the globals and the collection's variables.
 pub(super) fn finish(state: &mut AppState, generation: u64, changes: RunChanges) {
+    for fresh in &changes.refreshed {
+        crate::app::request_ops::store_tokens(state, fresh);
+    }
     let Some(runner) = current(state, generation) else {
         return;
     };

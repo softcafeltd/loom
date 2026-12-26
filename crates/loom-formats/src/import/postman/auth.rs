@@ -82,6 +82,9 @@ fn oauth2_from_postman(settings: Option<&AuthSettings>) -> Option<ParsedAuth> {
     let (grant, note) = match grant_type.as_str() {
         "client_credentials" => (OAuth2Grant::ClientCredentials, None),
         "password_credentials" | "password" => (OAuth2Grant::Password, None),
+        "authorization_code" | "authorization_code_with_pkce" => {
+            (OAuth2Grant::AuthorizationCode, None)
+        }
         "" => (OAuth2Grant::Manual, None),
         other => (
             OAuth2Grant::Manual,
@@ -108,6 +111,8 @@ fn oauth2_from_postman(settings: Option<&AuthSettings>) -> Option<ParsedAuth> {
         scope: setting("scope"),
         username: setting("username"),
         password: setting("password"),
+        auth_url: setting("authUrl"),
+        ..OAuth2Auth::default()
     };
     Some(ParsedAuth { auth, note })
 }
@@ -224,6 +229,7 @@ pub(super) fn export_auth(auth: &RequestAuth) -> Value {
                 OAuth2Grant::Manual => None,
                 OAuth2Grant::ClientCredentials => Some("client_credentials"),
                 OAuth2Grant::Password => Some("password_credentials"),
+                OAuth2Grant::AuthorizationCode => Some("authorization_code_with_pkce"),
             };
             if let Some(grant) = grant {
                 settings.push(setting("grant_type", grant));
@@ -231,6 +237,9 @@ pub(super) fn export_auth(auth: &RequestAuth) -> Value {
                 settings.push(setting("clientId", &oauth2.client_id));
                 settings.push(setting("clientSecret", &oauth2.client_secret));
                 settings.push(setting("scope", &oauth2.scope));
+            }
+            if oauth2.grant == OAuth2Grant::AuthorizationCode {
+                settings.push(setting("authUrl", &oauth2.auth_url));
             }
             if oauth2.grant == OAuth2Grant::Password {
                 settings.push(setting("username", &oauth2.username));

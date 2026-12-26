@@ -223,6 +223,7 @@ fn work(mut job: Job, out: &UnboundedSender<Report>) {
         Err(e) => eprintln!("loom: the flow couldn't start: {e}"),
     }
     let _ = out.send(Report::Finished(Box::new(RunChanges {
+        refreshed: job.batch.refreshed,
         collection_vars: job.batch.collection_vars.remove(&job.collection.id),
         env: job.batch.env,
         globals: job.batch.globals,
@@ -269,6 +270,9 @@ fn cut_body(response: &mut HttpResponse) -> bool {
 }
 
 fn finish(state: &mut AppState, generation: u64, changes: RunChanges) {
+    for fresh in &changes.refreshed {
+        crate::app::request_ops::store_tokens(state, fresh);
+    }
     let Some(editor) = &mut state.flow_editor else {
         return;
     };

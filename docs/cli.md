@@ -32,6 +32,10 @@ loom-cli run collection.json --secret token=API_TOKEN
 
 `--secret API_TOKEN` sets the variable `API_TOKEN` from the environment variable of the same name. A name that is not set stops the run with status 2.
 
+## OAuth 2.0 tokens
+
+`loom-cli` never opens a browser. It sends the access token saved in the collection, and renews it with the saved refresh token when it is about to expire. It does not save the new tokens. If the server replaces the refresh token on each use, `loom-cli` says so at the end of the run, and you sign in again in the app.
+
 ## Exit status
 
 `run` exits with status 0 when every request passed, 1 when one failed, and 2 when nothing could be run. That is enough to fail a CI step.

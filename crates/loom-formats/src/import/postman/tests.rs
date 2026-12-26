@@ -997,12 +997,12 @@ fn oauth2_grants_loom_can_run_import_with_their_settings() {
 }
 
 #[test]
-fn an_oauth2_grant_needing_a_browser_keeps_only_the_token_and_says_so() {
+fn an_oauth2_grant_loom_cannot_run_keeps_only_the_token_and_says_so() {
     let text = r#"{
             "info": {"name": "OAuth"},
             "item": [{"name": "Browser", "request": {"url": "https://example.invalid", "auth": {
                 "type": "oauth2", "oauth2": [
-                    {"key": "grant_type", "value": "authorization_code"},
+                    {"key": "grant_type", "value": "implicit"},
                     {"key": "accessToken", "value": "kept"}
                 ]
             }}}]
@@ -1017,7 +1017,7 @@ fn an_oauth2_grant_needing_a_browser_keeps_only_the_token_and_says_so() {
     assert_eq!(
         warnings,
         [
-            "\"Browser\" uses the authorization_code OAuth 2.0 grant, which Loom can't run, so only its access token was kept"
+            "\"Browser\" uses the implicit OAuth 2.0 grant, which Loom can't run, so only its access token was kept"
         ]
     );
 }

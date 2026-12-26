@@ -9,6 +9,7 @@ pub(crate) mod icon_button;
 pub(crate) mod kbd;
 pub(crate) mod kv_table;
 pub(crate) mod menu;
+pub(crate) mod oauth;
 pub(crate) mod protection;
 pub(crate) mod script_editor;
 pub(crate) mod scroll;

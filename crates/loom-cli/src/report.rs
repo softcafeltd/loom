@@ -118,6 +118,7 @@ mod tests {
     fn outcome(status: u16, error: Option<&str>, tests: &[(&str, bool)]) -> Outcome {
         let request = SavedRequest::new_in("c".into(), "List items".into()).into();
         let run = Run {
+            refreshed: None,
             request,
             pre_request: ScriptsOutcome::default(),
             response: Some(HttpResponse {

@@ -108,6 +108,8 @@ pub(crate) enum RequestMsg {
     AuthEdited(crate::domain::model::AuthField, String),
     OAuth2GrantChanged(String),
     FetchOAuth2Token,
+    RefreshOAuth2Token,
+    CancelOAuth2Token,
     // Form file upload
     FormFieldTypeToggled(usize),
     FormFieldPickFile(usize), // open file dialog for row index

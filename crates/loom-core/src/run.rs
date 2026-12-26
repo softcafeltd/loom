@@ -12,6 +12,8 @@ use crate::domain::environment::AppEnvironment;
 use crate::domain::grpc::GrpcStatus;
 use crate::domain::headers::Headers;
 use crate::domain::model::Request;
+use crate::domain::model::{AuthKind, AuthSettings};
+use crate::domain::oauth2::{OAuth2Auth, parse_token_response, unix_now};
 use crate::domain::resolved::ResolvedRequest;
 use crate::domain::response::{HttpResponse, Redirect, SentRequest, Timings};
 use crate::retry::Retry;
@@ -234,6 +236,7 @@ impl<T: HttpTransport, C: Clock> Runner<T, C> {
         let protocol = request.protocol.or_from_url(&request.url);
         if !protocol.answers_once() {
             return Run {
+                refreshed: None,
                 request,
                 pre_request: ScriptsOutcome::default(),
                 response: Some(HttpResponse {
@@ -246,9 +249,17 @@ impl<T: HttpTransport, C: Clock> Runner<T, C> {
                 tests: ScriptsOutcome::default(),
             };
         }
-        let pre_request = prepare(host, pre, &mut request, env.as_deref_mut());
+        let mut pre_request = prepare(host, pre, &mut request, env.as_deref_mut());
+        let mut refreshed = None;
+        if pre_request.error.is_none() && !pre_request.skipped {
+            match self.refresh_token(&mut request.auth, env.as_deref()).await {
+                Ok(fresh) => refreshed = fresh,
+                Err(error) => pre_request.error = Some(error),
+            }
+        }
         if pre_request.error.is_some() || pre_request.skipped {
             return Run {
+                refreshed,
                 request,
                 pre_request,
                 response: None,
@@ -262,7 +273,37 @@ impl<T: HttpTransport, C: Clock> Runner<T, C> {
             pre_request,
             response: Some(response),
             tests,
+            refreshed,
         }
+    }
+
+    pub async fn refresh_token(
+        &self,
+        auth: &mut AuthSettings,
+        env: Option<&AppEnvironment>,
+    ) -> Result<Option<Box<Refreshed>>, String> {
+        let now = unix_now();
+        if auth.active != AuthKind::OAuth2 || !auth.oauth2.needs_refresh(now) {
+            return Ok(None);
+        }
+        let failed = |error: String| format!("Couldn't refresh the access token: {error}");
+        let request = auth
+            .oauth2
+            .refresh_request(env)
+            .map_err(|error| failed(error.to_string()))?;
+        let response = self
+            .execute(request)
+            .await
+            .outcome
+            .map_err(|error| failed(error.to_string()))?;
+        let tokens = parse_token_response(response.status, &response.body)
+            .map_err(|error| failed(error.to_string()))?;
+        let used = auth.oauth2.refresh_token.clone();
+        auth.oauth2.accept(tokens, now);
+        Ok(Some(Box::new(Refreshed {
+            used,
+            auth: auth.oauth2.clone(),
+        })))
     }
 }
 
@@ -275,6 +316,13 @@ pub struct Run {
     /// `None` when a pre-request script failed, so nothing was sent.
     pub response: Option<HttpResponse>,
     pub tests: ScriptsOutcome,
+    pub refreshed: Option<Box<Refreshed>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Refreshed {
+    pub used: String,
+    pub auth: OAuth2Auth,
 }
 
 impl Run {

@@ -415,7 +415,8 @@ fn for_each(
         let Some(text) = scope.variables.get(variable.trim()) else {
             return Finished::failed(format!("The variable {variable} is not defined"));
         };
-        let Ok(root) = serde_json::from_str::<Value>(text) else {
+        let text = crate::template::substitute(text, Some(&scope));
+        let Ok(root) = serde_json::from_str::<Value>(&text) else {
             return Finished::failed(format!("The variable {variable} does not hold JSON"));
         };
         let selector = match JsonPath::parse(path) {

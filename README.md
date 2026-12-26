@@ -57,7 +57,7 @@ Per-request timeouts, proxies, custom certificate authorities and client certifi
 
 ### Authentication
 
-Bearer token, Basic, Digest, API key, Cookie, JWT, OAuth 2.0 (existing token, client credentials, password grant) and AWS Signature v4. A request can inherit auth from its folder or collection.
+Bearer token, Basic, Digest, API key, Cookie, JWT, OAuth 2.0 (browser sign-in with PKCE, client credentials, password grant or an existing token, with automatic refresh) and AWS Signature v4. A request can inherit auth from its folder or collection.
 
 ### Organise your work
 
@@ -133,7 +133,6 @@ Loom fits if you want an API client that works without an account, keeps data on
 Loom is not the right choice yet if you need:
 
 - Cloud sync, hosted team workspaces or hosted documentation
-- OAuth 2.0 sign-in through the browser with automatic token refresh (planned)
 - Separate workspaces (planned)
 - Scripts that use `pm.vault`, `pm.visualizer`, or libraries such as lodash and moment
 - A mobile or web version

@@ -85,6 +85,7 @@ fn oauth2(auth: &Value, mut settings: AuthSettings) -> Converted {
     let (grant, note) = match text(auth, "grantType").as_str() {
         "client_credentials" => (OAuth2Grant::ClientCredentials, None),
         "password" => (OAuth2Grant::Password, None),
+        "authorization_code" => (OAuth2Grant::AuthorizationCode, None),
         other => (
             OAuth2Grant::Manual,
             Some(format!(
@@ -106,6 +107,8 @@ fn oauth2(auth: &Value, mut settings: AuthSettings) -> Converted {
         scope: text(auth, "scope"),
         username: text(auth, "username"),
         password: text(auth, "password"),
+        auth_url: text(auth, "authorizationUrl"),
+        ..OAuth2Auth::default()
     };
     (settings, note)
 }

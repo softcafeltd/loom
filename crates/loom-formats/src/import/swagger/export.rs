@@ -371,6 +371,7 @@ impl<'a> Writer<'a> {
                 let flow = match auth.oauth2.grant {
                     OAuth2Grant::ClientCredentials => "clientCredentials",
                     OAuth2Grant::Password => "password",
+                    OAuth2Grant::AuthorizationCode => "authorizationCode",
                     OAuth2Grant::Manual => {
                         self.notes.add(
                             name,
@@ -388,7 +389,11 @@ impl<'a> Writer<'a> {
                     .collect();
                 let described: Map<String, Value> =
                     scopes.iter().map(|s| (s.clone(), json!(""))).collect();
-                let flow_entry = json!({ "tokenUrl": auth.oauth2.token_url, "scopes": described });
+                let mut flow_entry =
+                    json!({ "tokenUrl": auth.oauth2.token_url, "scopes": described });
+                if auth.oauth2.grant == OAuth2Grant::AuthorizationCode {
+                    flow_entry["authorizationUrl"] = json!(auth.oauth2.auth_url);
+                }
                 let mut flows = Map::new();
                 flows.insert(flow.to_owned(), flow_entry);
                 vec![(

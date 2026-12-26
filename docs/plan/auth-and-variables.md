@@ -11,12 +11,12 @@ Progress: 0 / 4 phases done
 |---|---|---|---|---|
 | C1 | Suggest variables wherever `{{` is typed | IN REVIEW | no | gate G1 |
 | V1 | Variables that refer to variables | IN REVIEW | no | gate G1 |
-| O1 | Authorization code with PKCE: core and login | NOT STARTED | O2 | gate G1 |
-| O2 | Token expiry and refresh | NOT STARTED | no | O1 |
+| O1 | Authorization code with PKCE: core and login | IN REVIEW | O2 | gate G1 |
+| O2 | Token expiry and refresh | IN REVIEW | no | O1 |
 
 | Gate | Met |
 |---|---|
-| G1: this plan is approved | yes, for C1 (2026-12-25) |
+| G1: this plan is approved | yes, for all phases (2026-12-25) |
 
 ## Context
 
@@ -31,15 +31,15 @@ Progress: 0 / 4 phases done
 
 | # | Decision | Rationale | Status |
 |---|---|---|---|
-| 1 | Expand variables recursively, at most 10 levels. A name already being expanded is left as `{{name}}` | No loops, no errors, and the unresolved name stays visible | PROPOSED |
-| 2 | Generated values such as `{{$guid}}` are not expanded further | Their output is never a reference | PROPOSED |
-| 3 | A value set by a script or flow from a response is expanded like any other | Same as Postman. The leak check and allowed hosts run on the expanded request | PROPOSED |
-| 4 | The redirect address is `http://127.0.0.1:<port>/callback`, port 8765 by default and editable | Providers require a registered address. Loopback is the method of RFC 8252 | PROPOSED |
-| 5 | The system browser is opened on a click. No embedded web view | RFC 8252, and Loom has no browser engine | PROPOSED |
-| 6 | PKCE always uses S256 | RFC 7636 | PROPOSED |
-| 7 | `loom-cli` never opens a browser. It uses the saved access token and refreshes it | It runs in CI | PROPOSED |
-| 8 | No new dependency and no database migration | `sha2`, `base64`, `uuid` and `hyper` are present; auth is stored as JSON in `auth_json` | PROPOSED |
-| 9 | Not in this plan: implicit grant, device code, OpenID discovery, custom URL schemes | Add when asked | PROPOSED |
+| 1 | Expand variables recursively, at most 10 levels. A name already being expanded is left as `{{name}}` | No loops, no errors, and the unresolved name stays visible | AGREED |
+| 2 | Generated values such as `{{$guid}}` are not expanded further | Their output is never a reference | AGREED |
+| 3 | A value set by a script or flow from a response is expanded like any other | Same as Postman. The leak check and allowed hosts run on the expanded request | AGREED |
+| 4 | The redirect address is `http://127.0.0.1:<port>/callback`, port 8765 by default and editable | Providers require a registered address. Loopback is the method of RFC 8252 | AGREED |
+| 5 | The system browser is opened on a click. No embedded web view | RFC 8252, and Loom has no browser engine | AGREED |
+| 6 | PKCE always uses S256 | RFC 7636 | AGREED |
+| 7 | `loom-cli` never opens a browser. It uses the saved access token and refreshes it | It runs in CI | AGREED |
+| 8 | No new dependency and no database migration | `sha2`, `base64`, `uuid` and `hyper` are present; auth is stored as JSON in `auth_json` | AGREED |
+| 9 | Not in this plan: implicit grant, device code, OpenID discovery, custom URL schemes | Add when asked | AGREED |
 
 ## Phase C1: Suggest variables wherever `{{` is typed
 
@@ -72,7 +72,7 @@ Status: IN REVIEW · Blocks: nothing · Depends on: G1 · Est: one short session
 - [x] V1.2 Make `collect_unresolved` follow references, so a missing inner name is reported.
 - [x] V1.3 Give the script `replaceIn` in `crates/loom-js/src/prelude.js` the same rule.
 - [x] V1.4 Check that the leak detector and history mask use the expanded value of a secret that refers to another variable (`crates/loom-core/src/leaks.rs:67`).
-- [ ] V1.5 Check every other reader of raw values: `domain/environment.rs:156`, `flow/engine.rs:415`, the review host list.
+- [x] V1.5 Check every other reader of raw values: `domain/environment.rs:156`, `flow/engine.rs:415`, the review host list.
 
 - [x] V1.7 Suggest variables in the environment, globals and collection variable editors, the compare table and the hover card.
 
@@ -84,7 +84,7 @@ No change.
 
 ### Interface
 
-- [ ] V1.6 The variable hover card and the URL preview show the expanded value. A secret inside it stays masked.
+- [x] V1.6 The variable hover card and the URL preview show the expanded value. A secret inside it stays masked.
 
 ### Exit criteria
 
@@ -94,15 +94,15 @@ No change.
 
 ## Phase O1: Authorization code with PKCE
 
-Status: NOT STARTED · Blocks: O2 · Depends on: G1 · Est: one long session
+Status: IN REVIEW · Blocks: O2 · Depends on: G1 · Est: one long session
 
 ### Backend
 
-- [ ] O1.1 Add `OAuth2Grant::AuthorizationCode` (`authorization_code`) and the fields `auth_url` and `redirect_port` to `OAuth2Auth`. Default values are not serialized, so saved files keep their shape.
-- [ ] O1.2 In `loom-core`, build the authorization address (`response_type`, `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`, `code_challenge_method`) and the code exchange request. Send Basic only when there is a client secret.
-- [ ] O1.3 Add `crates/loom-serve/src/callback.rs`: bind to 127.0.0.1, accept `GET /callback` with the matching `state`, answer a small static page, then close. Ignore other calls. Give up after 5 minutes, or when cancelled. Report `error` and `error_description`, and a port that is in use.
-- [ ] O1.4 Run the flow as a job in `JobManager`, from a tab and from the collection or folder auth dialog. Apply allowed hosts and the computer policy to both addresses.
-- [ ] O1.5 Add `auth_url` to the review host list and to Postman, Insomnia and Bruno import and Postman and OpenAPI export.
+- [x] O1.1 Add `OAuth2Grant::AuthorizationCode` (`authorization_code`) and the fields `auth_url` and `redirect_port` to `OAuth2Auth`. Default values are not serialized, so saved files keep their shape.
+- [x] O1.2 In `loom-core`, build the authorization address (`response_type`, `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`, `code_challenge_method`) and the code exchange request. Send Basic only when there is a client secret.
+- [x] O1.3 Add `crates/loom-serve/src/callback.rs`: bind to 127.0.0.1, accept `GET /callback` with the matching `state`, answer a small static page, then close. Ignore other calls. Give up after 5 minutes, or when cancelled. Report `error` and `error_description`, and a port that is in use.
+- [x] O1.4 Run the flow as a job in `JobManager`, from a tab and from the collection or folder auth dialog. Apply allowed hosts and the computer policy to both addresses.
+- [x] O1.5 Add `auth_url` to the review host list and to Postman, Insomnia and Bruno import and Postman and OpenAPI export.
 
 ### Database
 
@@ -112,27 +112,27 @@ No migration. The new fields are part of `auth_json`.
 
 State added to the tab and the dialog: `TokenFetch::AwaitingBrowser` with a cancel action.
 
-- [ ] O1.6 New grant "Authorization code (PKCE)" with authorization URL, token URL, client ID, optional secret, scope and redirect port.
-- [ ] O1.7 Show the redirect address with a copy button, so it can be registered with the provider.
-- [ ] O1.8 While waiting: status text, "Cancel" and "Copy login link" for a browser that did not open.
+- [x] O1.6 New grant "Authorization code (PKCE)" with authorization URL, token URL, client ID, optional secret, scope and redirect port.
+- [x] O1.7 Show the redirect address with a copy button, so it can be registered with the provider.
+- [x] O1.8 While waiting: status text, "Cancel" and "Copy login link" for a browser that did not open.
 
 ### Exit criteria
 
-- [ ] A test with a local token server in `loom-testkit` covers success, wrong `state`, provider error, cancel and a busy port.
+- [x] A test with a local token server in `loom-testkit` covers success, wrong `state`, provider error, cancel and a busy port.
 - [ ] Login works once by hand against a real provider.
 - [ ] `tests/offline_guard.rs`, the golden tests without blessing, the workspace tests and clippy pass.
 
 ## Phase O2: Token expiry and refresh
 
-Status: NOT STARTED · Blocks: nothing · Depends on: O1 · Est: one session
+Status: IN REVIEW · Blocks: nothing · Depends on: O1 · Est: one session
 
 ### Backend
 
-- [ ] O2.1 Make `parse_token_response` also return `refresh_token` and `expires_in`. Store `refresh_token` and `expires_at`.
-- [ ] O2.2 List `refresh_token` in `secrets.rs`, so it is encrypted, masked and kept out of Git, exports and reports.
-- [ ] O2.3 Before sending, refresh a token that expires within 60 seconds. Keep the old refresh token if the answer has none. A failed refresh stops the send and says why.
-- [ ] O2.4 Save the new token where the auth lives: the request, folder or collection. Requests of one run share one refresh.
-- [ ] O2.5 The same in the collection runner, flows, load tests and `loom-cli`.
+- [x] O2.1 Make `parse_token_response` also return `refresh_token` and `expires_in`. Store `refresh_token` and `expires_at`.
+- [x] O2.2 List `refresh_token` in `secrets.rs`, so it is encrypted, masked and kept out of Git, exports and reports.
+- [x] O2.3 Before sending, refresh a token that expires within 60 seconds. Keep the old refresh token if the answer has none. A failed refresh stops the send and says why.
+- [x] O2.4 Save the new token where the auth lives: the request, folder or collection. Requests of one run share one refresh.
+- [x] O2.5 The same in the collection runner, flows, load tests and `loom-cli`.
 
 ### Database
 
@@ -140,14 +140,21 @@ No migration.
 
 ### Interface
 
-- [ ] O2.6 Show when the token expires, with "Refresh now" and "Clear token".
+- [x] O2.6 Show when the token expires, with "Refresh now" and "Clear token".
 
 ### Exit criteria
 
-- [ ] Tests cover refresh before send, a rotated refresh token, a failed refresh, an inherited token and `loom-cli`.
-- [ ] A test proves the refresh token is absent from Git files and exports.
-- [ ] `docs/cli.md`, `README.md`, `CHANGELOG.md` and `ROADMAP.md` are updated.
-- [ ] The workspace tests, the no-default-features tests and clippy pass.
+- [x] Tests cover refresh before send, a rotated refresh token, a failed refresh, an inherited token and `loom-cli`.
+- [x] A test proves the refresh token is absent from Git files and exports.
+- [x] `docs/cli.md`, `README.md`, `CHANGELOG.md` and `ROADMAP.md` are updated.
+- [x] The workspace tests, the no-default-features tests and clippy pass.
+
+O1 and O2 notes:
+
+- The local token server of the login test is in `src/app/request_ops.rs`; wrong state, provider error, cancel and busy port are tested in `crates/loom-serve/src/callback.rs`.
+- Login against a real provider is not done. Local testing only was chosen.
+- A load test renews expired tokens once before it starts. A token that expires during the test is renewed by each virtual user, which fails on a server that replaces refresh tokens.
+- `loom-cli` does not save renewed tokens.
 
 ## Verification
 

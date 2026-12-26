@@ -234,7 +234,7 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
             }
         }
         RequestMsg::OAuth2Edited(field, text) => {
-            *tab.oauth2.field_mut(field) = text;
+            tab.oauth2.edit(field, text);
             tab.modified = true;
         }
         RequestMsg::OAuth2GrantChanged(id) => {
@@ -242,7 +242,16 @@ pub(super) fn handle(state: &mut AppState, msg: RequestMsg) -> Task<Message> {
             tab.modified |= tab.oauth2.grant != grant;
             tab.oauth2.grant = grant;
         }
-        RequestMsg::FetchOAuth2Token => return crate::app::request_ops::fetch_oauth2_token(state),
+        RequestMsg::FetchOAuth2Token => {
+            return crate::app::request_ops::fetch_oauth2_token(state, false);
+        }
+        RequestMsg::RefreshOAuth2Token => {
+            return crate::app::request_ops::fetch_oauth2_token(state, true);
+        }
+        RequestMsg::CancelOAuth2Token => {
+            tab.jobs.cancel(JobKind::Token);
+            tab.token_fetch = crate::state::tabs::TokenFetch::Idle;
+        }
 
         RequestMsg::BodyTypeChanged(chosen) => body_type_changed(tab, chosen),
         RequestMsg::FormatBody => {

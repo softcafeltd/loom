@@ -28,6 +28,7 @@ const DETAIL_CHARS: usize = 34;
 pub(crate) struct VarItem {
     pub name: String,
     pub detail: String,
+    pub value: Option<String>,
 }
 
 pub(crate) enum Source<'a> {
@@ -716,6 +717,7 @@ mod tests {
         names
             .iter()
             .map(|name| VarItem {
+                value: None,
                 name: (*name).to_owned(),
                 detail: String::new(),
             })

@@ -322,6 +322,7 @@ pub fn full_saved_request() -> SavedRequest {
             scope: "products:write".into(),
             username: "alice".into(),
             password: "oauth-password".into(),
+            ..OAuth2Auth::default()
         },
         digest: DigestAuth {
             user: "digest-user".into(),

@@ -71,6 +71,7 @@ pub(crate) enum AppMsg {
 
     /// The pre-request scripts of a send finished, off the UI thread.
     PreRequestDone {
+        refreshed: Option<Box<loom_core::run::Refreshed>>,
         generation: u64,
         tab_id: String,
         collection_id: Option<String>,
@@ -91,7 +92,7 @@ pub(crate) enum AppMsg {
     OAuth2TokenFetched {
         generation: u64,
         tab_id: String,
-        result: Result<String, String>,
+        result: Result<loom_core::domain::oauth2::TokenSet, String>,
     },
 
     ViewerReady {
@@ -129,6 +130,7 @@ pub(crate) enum AppMsg {
     /// Window is closing — persist session before the process exits.
     WindowCloseRequested(iced::window::Id),
     AutoSaveSession,
+    CopyText(String),
     Frame(iced::time::Instant),
     SplashSkipped,
     /// A status-bar toast timed out. Carries the text it was shown for, so a

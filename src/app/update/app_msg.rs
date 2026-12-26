@@ -14,6 +14,8 @@ use crate::message::{AppMsg, FlowMsg, FormatTarget, Message};
 use crate::services::http::HttpResult;
 use crate::state::message_log::LogPhase;
 use crate::state::tabs::TestResult;
+use loom_core::domain::oauth2::TokenSet;
+use loom_core::domain::oauth2::unix_now;
 
 /// Largest binary response, in bytes, we will try to render a rich preview for.
 ///
@@ -221,6 +223,7 @@ pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
             progress,
         } => super::download::progressed(state, generation, &tab_id, progress),
         AppMsg::PreRequestDone {
+            refreshed,
             generation,
             tab_id,
             collection_id,
@@ -228,6 +231,9 @@ pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
             env,
             scripts,
         } => {
+            if let Some(fresh) = &refreshed {
+                crate::app::request_ops::store_tokens(state, fresh);
+            }
             return crate::app::request_ops::finish_pre_request(
                 state,
                 generation,
@@ -281,6 +287,7 @@ pub(super) fn handle(state: &mut AppState, msg: AppMsg) -> Task<Message> {
             text,
         } => return formatted(state, generation, &tab_id, target, text),
         AppMsg::WindowCloseRequested(id) => return close_window(state, id),
+        AppMsg::CopyText(text) => return iced::clipboard::write(text),
         AppMsg::AutoSaveSession => {
             if state.session_changed_at.elapsed() >= AUTOSAVE_PAUSE {
                 persist_session(state);
@@ -492,14 +499,14 @@ fn token_fetched(
     state: &mut AppState,
     generation: u64,
     tab_id: &str,
-    result: Result<String, String>,
+    result: Result<TokenSet, String>,
 ) {
     if let Some(tab) = state.tabs.get_mut(tab_id)
         && tab.jobs.is_current(JobKind::Token, generation)
     {
         match result {
             Ok(token) => {
-                tab.oauth2.access_token = token;
+                tab.oauth2.accept(token, unix_now());
                 tab.modified = true;
                 tab.token_fetch = crate::state::tabs::TokenFetch::Done;
             }

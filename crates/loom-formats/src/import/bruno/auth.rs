@@ -70,6 +70,7 @@ fn oauth2(fields: &Value, oauth2: &mut OAuth2Auth) -> Option<String> {
     let known = match grant.as_str() {
         "client_credentials" => Some(OAuth2Grant::ClientCredentials),
         "password" => Some(OAuth2Grant::Password),
+        "authorization_code" => Some(OAuth2Grant::AuthorizationCode),
         _ => None,
     };
     *oauth2 = OAuth2Auth {
@@ -85,6 +86,8 @@ fn oauth2(fields: &Value, oauth2: &mut OAuth2Auth) -> Option<String> {
         scope: field("scope", "scope"),
         username: field("username", "username"),
         password: field("password", "password"),
+        auth_url: field("authorizationUrl", "authorization_url"),
+        ..OAuth2Auth::default()
     };
     known
         .is_none()

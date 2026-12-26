@@ -13,10 +13,12 @@ use crate::contract::ContractHandle;
 use crate::domain::collection::{Collection, SavedRequest};
 use crate::domain::environment::{AppEnvironment, layered_with_globals};
 use crate::domain::group::{Group, inherited_auth};
+use crate::domain::model::AuthSettings;
 use crate::domain::model::{Request, Scripts};
 use crate::domain::request::HttpMethod;
 use crate::domain::variable::{Variable, apply_script_changes};
 use crate::iteration::Iteration;
+use crate::run::Refreshed;
 use crate::run::{Clock, HttpTransport, Run, Runner};
 use crate::script::{FetchHandle, Next, ScriptHost};
 use crate::script_chain::{Listen, build_chain, variable_pairs};
@@ -38,6 +40,7 @@ pub enum BaselineMode {
 /// collection's variables, and the global scripts.
 #[derive(Debug, Clone)]
 pub struct Batch {
+    pub refreshed: Vec<Refreshed>,
     pub env: AppEnvironment,
     pub globals: Vec<Variable>,
     /// Each collection's variables as the run changed them, by collection id,
@@ -77,6 +80,7 @@ impl Batch {
     /// scripts yet.
     pub fn new(env: AppEnvironment) -> Self {
         Self {
+            refreshed: Vec::new(),
             env,
             globals: Vec::new(),
             collection_vars: HashMap::new(),
@@ -87,6 +91,40 @@ impl Batch {
             baseline: BaselineMode::Off,
             baselines: HashMap::new(),
             recorded: Vec::new(),
+        }
+    }
+
+    fn auth_of(
+        &self,
+        collection: &Collection,
+        groups: &[Group],
+        saved: &SavedRequest,
+    ) -> AuthSettings {
+        let parent = inherited_auth(collection, groups, saved.group_id.as_deref());
+        let mut auth = Request::from(saved.clone()).auth.resolved_against(&parent);
+        for fresh in &self.refreshed {
+            if auth.oauth2.refresh_token == fresh.used {
+                auth.oauth2.take_tokens(&fresh.auth);
+            }
+        }
+        auth
+    }
+
+    pub async fn refresh_tokens<T, C>(
+        &mut self,
+        runner: &Runner<T, C>,
+        collection: &Collection,
+        groups: &[Group],
+        requests: &[SavedRequest],
+    ) where
+        T: HttpTransport,
+        C: Clock,
+    {
+        for request in requests {
+            let mut auth = self.auth_of(collection, groups, request);
+            if let Ok(Some(fresh)) = runner.refresh_token(&mut auth, Some(&self.env)).await {
+                self.refreshed.push(*fresh);
+            }
         }
     }
 
@@ -106,9 +144,8 @@ impl Batch {
         C: Clock + Clone,
     {
         let group_id = saved.group_id.as_deref();
-        let parent_auth = inherited_auth(collection, groups, group_id);
         let mut request = Request::from(saved.clone());
-        request.auth = request.auth.resolved_against(&parent_auth);
+        request.auth = self.auth_of(collection, groups, saved);
 
         let vars = self
             .collection_vars
@@ -154,6 +191,7 @@ impl Batch {
             .run(host, &pre, &test, request, Some(&mut scope))
             .await;
 
+        self.refreshed.extend(run.refreshed.as_deref().cloned());
         apply_script_changes(vars, &run.pre_request.collection_vars);
         apply_script_changes(vars, &run.tests.collection_vars);
         apply_script_changes(&mut self.globals, &run.pre_request.globals);
@@ -463,6 +501,10 @@ mod tests {
 
     use super::*;
     use crate::domain::headers::Headers;
+    use crate::domain::model::Auth;
+    use crate::domain::model::AuthKind;
+    use crate::domain::oauth2::OAuth2Auth;
+    use crate::domain::request::AuthType;
     use crate::domain::request::KeyValue;
     use crate::domain::resolved::ResolvedRequest;
     use crate::run::{BodySize, Response, SendOptions, TransportError};
@@ -741,5 +783,104 @@ mod tests {
         assert_eq!(step.outcome.iteration, None);
         let json = serde_json::to_value(&step.outcome).unwrap();
         assert!(json.get("iteration").is_none());
+    }
+
+    #[derive(Clone)]
+    struct Issuer {
+        status: u16,
+    }
+
+    impl HttpTransport for Issuer {
+        fn send(
+            &self,
+            request: ResolvedRequest<'_>,
+            _options: &SendOptions,
+        ) -> impl Future<Output = Result<Response, TransportError>> + Send {
+            let body = if request.url.ends_with("/token") {
+                r#"{"access_token":"new","refresh_token":"next","expires_in":3600,"error":"invalid_grant"}"#
+                    .to_owned()
+            } else {
+                match &request.auth {
+                    Auth::OAuth2 { token, .. } => token.clone(),
+                    _ => String::new(),
+                }
+            };
+            let status = if request.url.ends_with("/token") {
+                self.status
+            } else {
+                200
+            };
+            ready(Ok(Response {
+                status,
+                reason: String::new(),
+                headers: Headers::default(),
+                body: body.into_bytes(),
+                truncated: false,
+                size: BodySize::default(),
+                redirects: Vec::new(),
+                sent: None,
+                attempts: 1,
+                timings: None,
+                grpc: None,
+            }))
+        }
+    }
+
+    fn expired_login() -> (Collection, SavedRequest) {
+        let mut collection = Collection::new("c".into());
+        collection.auth.active = AuthKind::OAuth2;
+        collection.auth.oauth2 = OAuth2Auth {
+            token_url: "http://auth.test/token".into(),
+            access_token: "old".into(),
+            refresh_token: "first".into(),
+            expires_at: 1,
+            ..OAuth2Auth::default()
+        };
+        let mut request = saved(&collection, "me", "");
+        request.auth_type = AuthType::Inherit;
+        (collection, request)
+    }
+
+    #[test]
+    fn an_expired_inherited_token_is_refreshed_once_for_the_run() {
+        let (collection, request) = expired_login();
+        let runner = Runner::with_clock(
+            Issuer { status: 200 },
+            Still::default(),
+            SendOptions::default(),
+        );
+        let host = FakeHost::default();
+        let mut batch = Batch::new(env());
+
+        let first = block_on(batch.run_step(&runner, &host, &collection, &[], &request));
+        let second = block_on(batch.run_step(&runner, &host, &collection, &[], &request));
+
+        assert_eq!(first.run.response.unwrap().body, "new");
+        assert_eq!(second.run.response.unwrap().body, "new");
+        assert_eq!(batch.refreshed.len(), 1);
+        assert_eq!(batch.refreshed[0].auth.refresh_token, "next");
+    }
+
+    #[test]
+    fn a_failed_refresh_stops_the_request_with_the_reason() {
+        let (collection, request) = expired_login();
+        let runner = Runner::with_clock(
+            Issuer { status: 400 },
+            Still::default(),
+            SendOptions::default(),
+        );
+        let mut batch = Batch::new(env());
+
+        let step =
+            block_on(batch.run_step(&runner, &FakeHost::default(), &collection, &[], &request));
+
+        assert!(step.run.response.is_none());
+        assert!(
+            step.run
+                .pre_request
+                .error
+                .unwrap()
+                .contains("invalid_grant")
+        );
     }
 }
