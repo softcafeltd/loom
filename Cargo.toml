@@ -207,6 +207,11 @@ iced_runtime = "0.14"
 # The spreadsheet tests hand-build a minimal .xlsx at runtime.
 zip.workspace = true
 
+[profile.dev]
+debug = false
+strip = true
+incremental = false
+
 [profile.release]
 opt-level = 3
 strip = true
