@@ -3676,7 +3676,7 @@ dependencies = [
 
 [[package]]
 name = "loom"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "calamine",
@@ -3716,7 +3716,7 @@ dependencies = [
 
 [[package]]
 name = "loom-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "loom-core",
@@ -3736,7 +3736,7 @@ dependencies = [
 
 [[package]]
 name = "loom-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "hmac 0.13.0",
@@ -3752,7 +3752,7 @@ dependencies = [
 
 [[package]]
 name = "loom-formats"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "loom-core",
@@ -3765,7 +3765,7 @@ dependencies = [
 
 [[package]]
 name = "loom-git"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "git2",
  "loom-core",
@@ -3777,7 +3777,7 @@ dependencies = [
 
 [[package]]
 name = "loom-graphql"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3785,7 +3785,7 @@ dependencies = [
 
 [[package]]
 name = "loom-http"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-compression",
  "base64 0.23.1",
@@ -3819,7 +3819,7 @@ dependencies = [
 
 [[package]]
 name = "loom-js"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "boa_engine",
  "hmac 0.13.0",
@@ -3834,7 +3834,7 @@ dependencies = [
 
 [[package]]
 name = "loom-load"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "loom-core",
  "tokio",
@@ -3843,11 +3843,11 @@ dependencies = [
 
 [[package]]
 name = "loom-sandbox"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "loom-serve"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -3871,7 +3871,7 @@ dependencies = [
 
 [[package]]
 name = "loom-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "chacha20poly1305",
@@ -3891,7 +3891,7 @@ dependencies = [
 
 [[package]]
 name = "loom-testkit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",

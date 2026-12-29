@@ -4,13 +4,31 @@ Notable changes to Loom. The format follows [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
+### Added
+
+- OAuth 2.0 sign-in through the system browser (authorization code with PKCE), from a request or from the auth settings of a collection or folder. The redirect address is `http://127.0.0.1:8765/callback`, with a port you can change. While Loom waits, you can cancel or copy the login link.
+- An access token with a refresh token is renewed before it expires, in the app, the runner, flows, load tests and `loom-cli`. The auth tab shows the expiry, with "Refresh now" and "Clear token". `loom-cli` does not save renewed tokens, and says so when the server replaces the refresh token.
+- Postman, Insomnia and Bruno imports keep the authorization address, and Postman and OpenAPI exports write it.
+- Typing `{{` lists the variables in scope, with their scope and value. Pick one with the arrow keys and Enter or Tab, or with the mouse. It works in the URL, parameters, headers, bodies, authorization fields, variable values, WebSocket, Socket.IO, gRPC and MQTT.
+- A variable can refer to other variables, such as `{{base_url}}/v1`, up to 10 levels. One that refers back to itself is left as written. `pm.variables.replaceIn` in scripts follows the same rule.
+
+### Changed
+
+- A variable value that contains `{{name}}` is now expanded. Version 0.1.0 sent it as written.
+- The list at the field replaces the row of variable buttons under the URL bar.
+
+### Security
+
+- Refresh tokens are encrypted, and kept out of Git and exports.
+- The authorization address of an imported collection is listed with its other hosts for review.
+
+## [0.1.0] - 2026-12-24
+
 ### Added
 
 - First version of the Loom desktop app.
-- OAuth 2.0 sign-in through the system browser (authorization code with PKCE). Postman, Insomnia and Bruno imports keep the authorization address.
-- An access token with a refresh token is renewed before it expires, in the app, the runner, flows, load tests and `loom-cli`. The auth tab shows the expiry, with "Refresh now" and "Clear token".
-- A variable can refer to other variables, such as `{{base_url}}/v1`, up to 10 levels. One that refers back to itself is left as written.
-- Typing `{{` lists the variables in scope, with their scope and value. Pick one with the arrow keys and Enter, or with the mouse. It works in the URL, parameters, headers, bodies, authorization fields, variable values, WebSocket, Socket.IO and MQTT.
 - `loom-cli`, which runs collections, flows, load tests and mock servers from a terminal or CI.
 - About page with company details and open-source licences.
 - GraphQL schema explorer, with names suggested and mistakes marked while typing. A schema comes from the server or from a file, and stays available offline.
@@ -56,3 +74,7 @@ Notable changes to Loom. The format follows [Keep a Changelog](https://keepachan
 - Typing while a dialog is open no longer changes the request behind it.
 - `loom-cli <command> --help` shows the help of that command.
 - Source Control shows the name of a changed flow, and the right branch before the first commit.
+
+[Unreleased]: https://github.com/softcafeltd/loom/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/softcafeltd/loom/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/softcafeltd/loom/releases/tag/v0.1.0

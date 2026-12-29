@@ -18,7 +18,7 @@ It comes as a desktop app and as `loom-cli`, which runs the same collections in 
 
 Made by [SoftCafe IT Solution Ltd.](https://softcafesolution.com/)
 
-> Current release: [Loom 0.1.0](https://github.com/softcafeltd/loom/releases/latest) for Windows, macOS and Linux. Loom is young and under active development.
+> Current release: [Loom 0.2.0](https://github.com/softcafeltd/loom/releases/latest) for Windows, macOS and Linux. Loom is young and under active development.
 
 [Download](#download) · [Features](#features) · [Command line](#command-line-and-ci) · [Is Loom for you?](#is-loom-a-postman-alternative-for-you) · [FAQ](#faq) · [Build from source](#build-from-source)
 
@@ -32,7 +32,7 @@ Get the files from the [latest release](https://github.com/softcafeltd/loom/rele
 | macOS (Apple silicon and Intel) | `Loom-macos-universal.dmg` | `loom-cli-macos-universal.zip` |
 | Linux (x86_64) | `loom-linux-x86_64.tar.gz` | `loom-cli-linux-x86_64.tar.gz` |
 
-The Windows and macOS builds of 0.1.0 are not code-signed, so SmartScreen or Gatekeeper warns when you first open them. Each release lists SHA-256 checksums, and you can check that a file was built by this repository:
+The Windows and macOS builds of 0.2.0 are not code-signed, so SmartScreen or Gatekeeper warns when you first open them. Each release lists SHA-256 checksums, and you can check that a file was built by this repository:
 
 ```sh
 gh attestation verify <file> --repo softcafeltd/loom
