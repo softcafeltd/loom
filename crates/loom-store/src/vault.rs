@@ -8,6 +8,10 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use chacha20poly1305::aead::{Aead, Generate, Key, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+#[cfg(not(target_os = "linux"))]
+use keyring::{Entry as KeyringEntry, Error as KeyringError};
+#[cfg(target_os = "linux")]
+use keyring_core::{Entry as KeyringEntry, Error as KeyringError};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 pub use zeroize::Zeroizing;
@@ -234,28 +238,46 @@ pub trait KeyStore: Send + Sync {
 /// that folder did not exist yet, and after its resolved path from the second
 /// start on. `first_start` is the entry under the former name.
 pub struct OsKeyring {
-    entry: keyring::Entry,
-    first_start: keyring::Entry,
+    entry: KeyringEntry,
+    first_start: KeyringEntry,
 }
 
 impl OsKeyring {
     pub fn for_data_dir(data_dir: &Path) -> Result<Self, KeyStoreError> {
-        let entry = |account: &str| {
-            keyring::Entry::new(crate::APP_ID, account).map_err(|e| KeyStoreError(e.to_string()))
-        };
-        Ok(Self {
-            entry: entry(&account_for(data_dir))?,
-            first_start: entry(&account_of_path(data_dir))?,
-        })
+        let accounts = [account_for(data_dir), account_of_path(data_dir)];
+        let [entry, first_start] =
+            keyring_entries(&accounts).map_err(|e| KeyStoreError(e.to_string()))?;
+        Ok(Self { entry, first_start })
     }
 }
 
-fn read_entry(entry: &keyring::Entry) -> Result<Option<VaultKey>, KeyStoreError> {
+#[cfg(not(target_os = "linux"))]
+fn keyring_entries(accounts: &[String; 2]) -> Result<[KeyringEntry; 2], KeyringError> {
+    let [current, former] = accounts;
+    Ok([
+        KeyringEntry::new(crate::APP_ID, current)?,
+        KeyringEntry::new(crate::APP_ID, former)?,
+    ])
+}
+
+#[cfg(target_os = "linux")]
+fn keyring_entries(accounts: &[String; 2]) -> Result<[KeyringEntry; 2], KeyringError> {
+    use keyring_core::api::CredentialStoreApi as _;
+
+    let store = zbus_secret_service_keyring_store::Store::new()?;
+    let [current, former] = accounts;
+    Ok([
+        store.build(crate::APP_ID, current, None)?,
+        store.build(crate::APP_ID, former, None)?,
+    ])
+}
+
+fn read_entry(entry: &KeyringEntry) -> Result<Option<VaultKey>, KeyStoreError> {
     match entry.get_secret() {
         Ok(bytes) => VaultKey::from_slice(&Zeroizing::new(bytes))
             .map(Some)
             .map_err(|_| KeyStoreError("the keyring entry is not a vault key".to_owned())),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(KeyringError::NoEntry) => Ok(None),
         Err(e) => Err(KeyStoreError(e.to_string())),
     }
 }

@@ -23,6 +23,7 @@ Notable changes to Loom. The format follows [Keep a Changelog](https://keepachan
 
 - Refresh tokens are encrypted, and kept out of Git and exports.
 - The authorization address of an imported collection is listed with its other hosts for review.
+- The D-Bus library is updated, so that one unusual message can no longer cut Loom off from the system bus on Linux (RUSTSEC-2026-0724). Saved keys are still found.
 
 ## [0.1.0] - 2026-12-24
 

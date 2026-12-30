@@ -363,13 +363,21 @@ fn without_a_keyring_secrets_stay_plaintext_and_sealed_data_locks() {
 #[test]
 #[ignore = "needs a Secret Service, which CI starts"]
 fn the_secret_service_keeps_the_key() {
-    let entry = keyring::secret_service::default_credential_builder()
-        .build(None, "loom-test", "round-trip")
+    use keyring_core::api::CredentialStoreApi as _;
+
+    let store = zbus_secret_service_keyring_store::Store::new().unwrap();
+    let entry = store.build("loom-test", "round-trip", None).unwrap();
+    let as_stored_by_0_1 = std::collections::HashMap::from([("target", "default")]);
+    let older = store
+        .build("loom-test", "round-trip", Some(&as_stored_by_0_1))
         .unwrap();
-    entry.set_secret(&[7; 32]).unwrap();
+    older.set_secret(&[7; 32]).unwrap();
     assert_eq!(entry.get_secret().unwrap(), [7; 32]);
     entry.delete_credential().unwrap();
-    assert!(matches!(entry.get_secret(), Err(keyring::Error::NoEntry)));
+    assert!(matches!(
+        entry.get_secret(),
+        Err(keyring_core::Error::NoEntry)
+    ));
 
     let dir = TempDir::new("vault-secret-service");
     let conn = loom_store::open(dir.path()).unwrap();
